@@ -92,6 +92,10 @@ const PRAZNO_SLAJD = 'Nema beležaka za ovaj slajd.';
             <button type="button" [disabled]="!ima('OTVORI_ZATVORI')" (click)="dodir('OTVORI_ZATVORI')">{{ otvoriZatvori() }}</button>
             <button type="button" [disabled]="!ima('REZULTATI')" [attr.aria-pressed]="s.rezultatiPrikazani" (click)="dodir('REZULTATI')">Rezultati</button>
             <button type="button" [disabled]="!ima('TACAN')" [attr.aria-pressed]="s.tacanPrikazan" (click)="dodir('TACAN')">Tačan</button>
+            @if (ima('PRESKOCI')) {
+              <!-- sledeći slajd bez otvaranja: preskočeno pitanje ili zadatak ne ulazi u rang i „Tačno x od y” -->
+              <button type="button" data-preskoci (click)="dodir('PRESKOCI')">Preskoči</button>
+            }
             @if (vrsta === 'Zadatak') {
               <button type="button" [disabled]="!ima('RESENJE')" [attr.aria-pressed]="s.zadatak?.resenjePrikazano ?? false"
                       (click)="dodir('RESENJE')">Rešenje</button>

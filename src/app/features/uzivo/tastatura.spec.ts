@@ -35,6 +35,12 @@ describe('tasterUAkciju (mapa iz spec-a 6.4)', () => {
     }
   }
 
+  it('Shift+→ preskače (PRESKOCI); Shift+PageDown i Shift+Enter ostaju SLEDECI (klikeri)', () => {
+    expect(tasterUAkciju({ ...taster('ArrowRight'), shiftKey: true }, 5)).toEqual({ komanda: 'PRESKOCI' });
+    expect(tasterUAkciju({ ...taster('PageDown'), shiftKey: true }, 5)).toEqual({ komanda: 'SLEDECI' });
+    expect(tasterUAkciju({ ...taster('Enter'), shiftKey: true }, 5)).toEqual({ komanda: 'SLEDECI' });
+  });
+
   it('End sa 5 slajdova -> IDI_NA 4', () => {
     expect(tasterUAkciju(taster('End'), 5)).toEqual({ komanda: 'IDI_NA', vrednost: 4 });
   });

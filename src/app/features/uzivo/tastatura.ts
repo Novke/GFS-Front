@@ -34,12 +34,14 @@ export function kljucPrecice(e: Pick<Taster, 'key' | 'code'>): string {
  * Mapa iz spec-a 6.4. `G` + cifre + Enter vodi `GotoBafer`; ovde ga ne obrađujemo. Slova i na ćirilici (`kljucPrecice`).
  * `Shift+R` je rešenje zadatka; `R` bez Shift-a (i veliko pod Caps Lock-om) ostaje ponavljanje, pa Caps Lock ne pali rešenje.
  * Crtanje (plan crtanja, dopune): `D` je crtanje (lokalno), `Shift+D` dozvola „Detalja”, `Shift+M` prikaz na telefonu;
- * samo `M` (i `M` pod Caps Lock-om) ne radi ništa.
+ * samo `M` (i `M` pod Caps Lock-om) ne radi ništa. `Shift+→` preskače pitanje ili zadatak bez otvaranja runde (ne ulazi u
+ * računanje); `PageDown` i `Enter` sa Shift-om ostaju `SLEDECI` (klikeri šalju samo njih).
  */
 export function tasterUAkciju(e: Taster, brojSlajdova: number): TasterAkcija | null {
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   switch (kljucPrecice(e)) {
-    case 'ArrowRight': case 'PageDown': case 'Enter': return { komanda: 'SLEDECI' };
+    case 'ArrowRight': return { komanda: e.shiftKey ? 'PRESKOCI' : 'SLEDECI' };
+    case 'PageDown': case 'Enter': return { komanda: 'SLEDECI' };
     case 'ArrowLeft': case 'PageUp': return { komanda: 'PRETHODNI' };
     case 'Home': return { komanda: 'IDI_NA', vrednost: -1 };
     case 'End': return { komanda: 'IDI_NA', vrednost: Math.max(brojSlajdova - 1, -1) };
