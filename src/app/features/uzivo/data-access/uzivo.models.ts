@@ -33,7 +33,9 @@ export type TipKomande = 'SLEDECI' | 'PRETHODNI' | 'IDI_NA' | 'OTVORI_ZATVORI' |
    */
   | 'RANG_PREDAVANJA' | 'RANG_BROJ'
   /** Traka sa linkom fajlova na trenutnom slajdu ili prijavi (K): pali ili gasi do sledeće promene slajda. */
-  | 'FAJLOVI';
+  | 'FAJLOVI'
+  /** Sledeći slajd bez otvaranja runde (Shift+→, „Preskoči” na daljinskom): preskočeno pitanje ili zadatak se ne računa. */
+  | 'PRESKOCI';
 
 export interface MedijInfo { id: string; naziv: string; mime: string; velicina: number; }
 export interface PredmetKratko { id: number; naziv: string; }
@@ -245,10 +247,15 @@ export interface PitanjeSnimak {
   odstupanjeTip: OdstupanjeTip | null; jedinica: string | null; tekstPrikaz: TekstPrikaz | null;
   prihvatljiviOdgovori: string[] | null; skalaMinOznaka: string | null; skalaMaxOznaka: string | null;
 }
-/** Runda u pregledu; za Zadatak rundu `pitanje` i `rezultat` su `null`, a sve je u `zadatak`. */
+/**
+ * Runda u pregledu; za Zadatak rundu `pitanje` i `rezultat` su `null`, a sve je u `zadatak`. `poslednjaRunda`: runda koja važi
+ * za svoj slajd (samo nju nastavnik može da isključi); `neRacunaSe`: isključena iz ranga tačnosti, „Tačno x od y” i poena.
+ * Oba nedostaju kod starijeg backenda.
+ */
 export interface RezultatPitanja {
   rundaId: number; slajdId: number | null; rbSlajda: number | null; redniBroj: number; pitanje: PitanjeSnimak | null;
   rezultat: Rezultat | null; brojOdgovora: number; procenatTacnih: number | null; zadatak?: PregledZadatka | null;
+  poslednjaRunda?: boolean; neRacunaSe?: boolean;
 }
 /** `takmicenje`: podešavanje izvođenja zapamćeno pri pokretanju (pregled po tome prikazuje poene i rang-listu). */
 export interface IzvodjenjeRezultati {
