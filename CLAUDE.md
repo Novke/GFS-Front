@@ -1240,6 +1240,13 @@ is wrong) is shown, never ranked. Teacher only, nothing public.
   a finished lecture. Student profile tab `/studenti/:id/uzivo` (`StudentUzivoTab`: totals and one row per class with "2 od 4") and group tab
   `/grupe/:id/uzivo` (`GrupaUzivoTab`, roster rank with "Časova"); both filter by subject and school year locally (not in the URL).
 - e2e: `e2e/mock-api.ts` answers the four endpoints with empty ranks (an unknown route fails a test).
+- **Skipped and excluded rounds (backend V29, spec `2026-12-02-runda-ne-racuna-se-design.md` in the deploy repo):** `Shift+→` is `PRESKOCI`
+  (`tastatura.ts`; `Shift+PageDown`/`Shift+Enter` stay `SLEDECI` for clickers), offered by `dozvoljeneKomande` only on a round slide in `CEKA`; the
+  console has a short "Preskoči" as the 8th button of "Pitanje" (a new row or a two-line label makes the console taller than 768 px at 1366
+  and breaks `e2e/uzivo-formule-tekst.spec.ts`), the remote a "Preskoči" button in the question row (only while allowed). The run overview
+  shows "Ne računaj" / "Vrati u računanje" (`[data-prekidac-racunanja]`, `aria-pressed`) only on `RezultatPitanja.poslednjaRunda` rounds that would
+  count (`rundaSeRacuna`: zadatak, or a question with a correct answer) or are already excluded (`imaPrekidacRacunanja`), plus the chip
+  `[data-ne-racuna-se]`; `IzvodjenjaApi.neRacunaSe` answers the whole overview and the page reloads the rank. Styles are in the page's own `styles`.
 - **Zadatak level (same revision):** every student of a round gets the same level; without a level on the slide or in the console the server
   draws one per opening. The level picker's `null` option is "Nasumično" (`app-nivo ... saSvima nasumicno`, no total count) on the Zadatak form and
   the console panel; the counts with no level are the largest per-level count (as the server's `brojZaOtvaranje`). The form shows the server text

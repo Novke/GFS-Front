@@ -84,6 +84,22 @@ describe('dozvoljeneKomande', () => {
   });
 });
 
+describe('PRESKOCI (Shift+→)', () => {
+  it('samo na pitanju ili zadatku pre otvaranja', () => {
+    expect(dozvoljeneKomande(naPitanju('CEKA')).has('PRESKOCI')).toBe(true);
+    expect(dozvoljeneKomande(naZadatku('CEKA')).has('PRESKOCI')).toBe(true);
+    expect(dozvoljeneKomande(naPitanju('OTVORENO')).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(naPitanju('ZATVORENO')).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(naZadatku('ZATVORENO')).has('PRESKOCI')).toBe(false);
+  });
+
+  it('ne na prijavi, kraju ni na slajdu bez runde', () => {
+    expect(dozvoljeneKomande(stanje()).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(stanje({ prikaz: 'KRAJ', indeks: 3 })).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(stanje({ prikaz: 'SLAJD', indeks: 0, trenutniSlajd: infoSlajd() })).has('PRESKOCI')).toBe(false);
+  });
+});
+
 describe('dozvoljeneKomande na Zadatak slajdu', () => {
   it('CEKA: otvori i broj različitih da; rešenje, tačan, ponovi, rezultati i tajmer ne', () => {
     const d = dozvoljeneKomande(naZadatku('CEKA'));

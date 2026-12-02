@@ -37,6 +37,8 @@ export function dozvoljeneKomande(s: NastavnickoStanje | null): ReadonlySet<TipK
   UVEK.forEach(k => d.add(k));
   d.add('IDI_NA');
   if (s.prikaz !== 'KRAJ') d.add('SLEDECI');
+  // preskakanje (Shift+→) samo sa slajda sa rundama pre otvaranja: drugde je isto što i →
+  if (s.prikaz === 'SLAJD' && saRundama(s.trenutniSlajd) && (s.faza ?? 'CEKA') === 'CEKA') d.add('PRESKOCI');
   if (s.prikaz !== 'PRIJAVA') d.add('PRETHODNI');
 
   const sl = s.prikaz === 'SLAJD' ? s.trenutniSlajd : null;
