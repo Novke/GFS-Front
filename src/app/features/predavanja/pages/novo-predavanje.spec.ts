@@ -46,18 +46,24 @@ describe('NovoPredavanje', () => {
   const el = () => harness.fixture.nativeElement as HTMLElement;
   const rbZahtev = () => http.expectOne(r => r.url === 'api/predavanja/pretraga');
 
-  /** `rb`: odgovor na predlog rednog broja (jedan zahtev pri otvaranju, bez obzira na izbor). */
-  async function otvori(url = '/predavanja/novo', rb: Strana<PredavanjeListItem> | 'greska' = strana([])) {
+  /** Otvara stranu: bez izabrane grupe nema zahteva za predlog rednog broja. */
+  async function otvori(url = '/predavanja/novo') {
     harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
+    http.expectOne('api/predmeti').flush([{ id: 1, naziv: 'UPR' }, { id: 2, naziv: 'Informatika' }]);
+    http.expectOne('api/grupe').flush([{ id: 4, naziv: 'GD-2025', godinaUpisa: 2025, brojStudenata: 38 }, { id: 5, naziv: 'AR-2025', godinaUpisa: 2025, brojStudenata: 20 }]);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  /** Odgovor na predlog rednog broja izabrane grupe. */
+  async function odgovoriRb(rb: Strana<PredavanjeListItem> | 'greska' = strana([])) {
     const z = rbZahtev();
     if (rb === 'greska') {
       z.flush({ reason: 'x' }, { status: 500, statusText: 'Server Error' });
     } else {
       z.flush(rb);
     }
-    http.expectOne('api/predmeti').flush([{ id: 1, naziv: 'UPR' }, { id: 2, naziv: 'Informatika' }]);
-    http.expectOne('api/grupe').flush([{ id: 4, naziv: 'GD-2025', godinaUpisa: 2025, brojStudenata: 38 }, { id: 5, naziv: 'AR-2025', godinaUpisa: 2025, brojStudenata: 20 }]);
     await harness.fixture.whenStable();
     harness.detectChanges();
   }
@@ -72,11 +78,23 @@ describe('NovoPredavanje', () => {
     forma: { controls: { predmet: { setValue(v: number | null): void }; grupa: { setValue(v: number | null): void } } };
   };
 
-  async function izaberi(predmet: number, grupa: number) {
+  /** Bira predmet i grupu; nova grupa traži predlog rednog broja, na koji odgovara `rb`. */
+  async function izaberi(predmet: number, grupa: number, rb: Strana<PredavanjeListItem> | 'greska' = strana([])) {
     komponenta().forma.controls.predmet.setValue(predmet);
     komponenta().forma.controls.grupa.setValue(grupa);
     await harness.fixture.whenStable();
     harness.detectChanges();
+    const zahtevi = http.match(r => r.url === 'api/predavanja/pretraga');
+    expect(zahtevi.length).toBeLessThanOrEqual(1);
+    if (zahtevi.length === 1) {
+      if (rb === 'greska') {
+        zahtevi[0].flush({ reason: 'x' }, { status: 500, statusText: 'Server Error' });
+      } else {
+        zahtevi[0].flush(rb);
+      }
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
   }
 
   it('bez predmeta i grupe ne šalje zahtev i prikazuje poruke "obavezno"', async () => {
@@ -95,44 +113,54 @@ describe('NovoPredavanje', () => {
     expect(el().textContent).toContain('Grupa je obavezno.');
   });
 
-  it('predlaže max(rb) + 1 kao server: jedan zahtev pri otvaranju, size=1, sort=rb,desc, bez ikakvih filtera', async () => {
-    harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/predavanja/novo');
+  it('bez izabrane grupe nema predloga ni zahteva', async () => {
+    await otvori();
+    http.expectNone(r => r.url === 'api/predavanja/pretraga');
+    expect(el().querySelector('[data-rb]')).toBeNull();
+    expect(el().textContent).toContain('Datum: danas');
+  });
+
+  it('predlaže max(rb) + 1 izabrane grupe: zahtev sa grupaId, size=1, sort=rb,desc, bez ostalih filtera', async () => {
+    await otvori();
+    komponenta().forma.controls.grupa.setValue(4);
+    await harness.fixture.whenStable();
     const z = rbZahtev();
     const p = z.request.params;
+    expect(p.get('grupaId')).toBe('4');
     expect(p.get('size')).toBe('1');
     expect(p.get('sort')).toBe('rb,desc');
     expect(p.get('page')).toBe('0');
-    for (const k of ['predmetId', 'grupaId', 'godina', 'zavrseno', 'q', 'od', 'do']) {
+    for (const k of ['predmetId', 'godina', 'zavrseno', 'q', 'od', 'do']) {
       expect(p.has(k), k).toBe(false);
     }
     expect(z.request.context.get(LOCAL_ERRORS)).toBe(true);
-    z.flush(strana([{ id: 9, rb: 41 }]));
-    http.expectOne('api/predmeti').flush([{ id: 1, naziv: 'UPR' }]);
-    http.expectOne('api/grupe').flush([{ id: 4, naziv: 'GD-2025', godinaUpisa: 2025, brojStudenata: 38 }]);
+    z.flush(strana([{ id: 9, rb: 3 }]));
     await harness.fixture.whenStable();
     harness.detectChanges();
-    expect(el().querySelector('[data-rb]')!.textContent).toContain('Biće predavanje broj 42');
+    expect(el().querySelector('[data-rb]')!.textContent).toContain('Biće predavanje broj 4');
   });
 
-  it('izbor predmeta i grupe ne pravi nove zahteve za predlog', async () => {
-    await otvori('/predavanja/novo', strana([{ id: 9, rb: 41 }]));
-    await izaberi(1, 4);
-    await izaberi(2, 5);
+  it('promena grupe traži novi predlog; promena predmeta ne', async () => {
+    await otvori();
+    await izaberi(1, 4, strana([{ id: 9, rb: 3 }]));
+    expect(el().querySelector('[data-rb]')!.textContent).toContain('Biće predavanje broj 4');
+    await izaberi(2, 4);
     http.expectNone(r => r.url === 'api/predavanja/pretraga');
-    expect(el().querySelector('[data-rb]')!.textContent).toContain('Biće predavanje broj 42');
+    await izaberi(2, 5, strana([{ id: 12, rb: 14 }]));
+    expect(el().querySelector('[data-rb]')!.textContent).toContain('Biće predavanje broj 15');
   });
 
-  it('bez ijednog predavanja predlog je 1', async () => {
-    await otvori('/predavanja/novo', strana([]));
+  it('grupa bez ijednog predavanja: predlog je 1', async () => {
+    await otvori();
+    await izaberi(1, 4, strana([]));
     expect(el().querySelector('[data-rb]')!.textContent).toContain('Biće predavanje broj 1');
   });
 
   it('greška predloga je tiha (bez poruke) i ne sprečava započinjanje', async () => {
-    await otvori('/predavanja/novo', 'greska');
+    await otvori();
+    await izaberi(1, 4, 'greska');
     expect(el().querySelector('[data-rb]')).toBeNull();
     expect(el().querySelector('[role=alert]')).toBeNull();
-    await izaberi(1, 4);
     await posalji();
     http.expectOne('api/predavanja/start').flush({ id: 77, rb: 1 });
     await harness.fixture.whenStable();
@@ -176,9 +204,10 @@ describe('NovoPredavanje', () => {
     await otvori('/predavanja/novo?predmet=2&grupa=4');
     harness.detectChanges();
     await harness.fixture.whenStable();
-    harness.detectChanges();
+    await odgovoriRb(strana([{ id: 9, rb: 6 }]));
     expect(el().querySelector('[data-predmet]')!.textContent).toContain('Informatika');
     expect(el().querySelector('[data-grupa]')!.textContent).toContain('GD-2025');
+    expect(el().querySelector('[data-rb]')!.textContent).toContain('Biće predavanje broj 7');
   });
 
   it('neispravan ili nepostojeći predizbor se ignoriše', async () => {
