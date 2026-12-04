@@ -1,0 +1,65 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+
+import { porukaGreske } from '../data-access/nalog.pravila';
+import { putanjaPrijave, status } from '../data-access/portal.pravila';
+import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
+import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
+import { RezultatTesta } from '../ui/rezultat-testa.component';
+
+/**
+ * Rezultat testa (`nalog/test/:id/rezultat`, u ljusci tabova; spec online testova 14 i 24.4): zbir (do objave „privremeno“), a kad
+ * server dozvoli poeni po zadatku i ✓ / ✗ po polju; tačne vrednosti i slika rešenja samo uz objavu sa „Pokaži tačne odgovore“.
+ * Test na papiru: samo ukupni poeni. 404 dok rezultat nije dozvoljen.
+ */
+@Component({
+  selector: 'app-rezultat-testa-page',
+  imports: [RouterLink, RezultatTesta],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <a class="nazad" routerLink="/nalog/predmeti">← Predmeti</a>
+    @if (greska(); as g) {
+      <p class="greska" role="alert" data-greska>{{ g }}</p>
+    } @else if (r(); as r) {
+      <app-rezultat-testa [rezultat]="r" />
+    } @else {
+      <p class="tiho">Učitavam…</p>
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: 12px; }
+    .nazad { align-self: flex-start; color: var(--primary); font-weight: 600; }
+    .tiho { margin: 0; color: var(--ink-2); }
+    .greska { margin: 0; padding: 12px 16px; border: 1px solid var(--danger); border-radius: 8px; background: var(--danger-soft); }
+  `,
+})
+export class RezultatTestaPage {
+  readonly id = input.required({ transform: numberAttribute });
+
+  private readonly api = inject(TestoviStudentaApi);
+  private readonly router = inject(Router);
+  protected readonly r = signal<RezultatTestaStudenta | null>(null);
+  protected readonly greska = signal<string | null>(null);
+  private zahtev?: Subscription;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.zahtev?.unsubscribe());
+    effect(() => {
+      const id = this.id();
+      untracked(() => {
+        this.zahtev?.unsubscribe();
+        this.zahtev = this.api.rezultat(id).subscribe({
+          next: r => this.r.set(r),
+          error: (e: unknown) => {
+            if (status(e) === 401) {
+              void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+            } else {
+              this.greska.set(status(e) === 404 ? 'Rezultat još nije objavljen.' : porukaGreske(e));
+            }
+          },
+        });
+      });
+    });
+  }
+}
