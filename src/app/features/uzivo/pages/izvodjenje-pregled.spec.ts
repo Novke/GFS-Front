@@ -7,7 +7,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { IzvodjenjeInfo, IzvodjenjeRezultati, PitanjeSnimak, PregledZadatka, RezultatPitanja } from '../data-access/uzivo.models';
 import {
-  IzvodjenjePregledPage, imaPrekidacRacunanja, ishodUkupno, oznakeRundi, procenatTacnihTekst, rundaSeRacuna, unetoUcesnika,
+  IzvodjenjePregledPage, delimicnihRunde, imaPrekidacRacunanja, ishodUkupno, oznakeRundi, procenatTacnihTekst, rundaSeRacuna,
+  unetoUcesnika,
 } from './izvodjenje-pregled.page';
 import { CrtezIzvodjenja } from '../crtanje/crtanje.models';
 import { oznakaStrane } from '../crtanje/crtezi-izvodjenja.component';
@@ -80,6 +81,18 @@ describe('procenatTacnihTekst', () => {
   it('bez tačnog odgovora ili bez odgovora nema procenta', () => {
     expect(procenatTacnihTekst({ brojOdgovora: 12, procenatTacnih: null })).toBe('Odgovora 12');
     expect(procenatTacnihTekst({ brojOdgovora: 0, procenatTacnih: null })).toBe('Odgovora 0');
+  });
+});
+
+describe('delimicnihRunde', () => {
+  it('broj delimičnih samo kad ih ima', () => {
+    const r = (delimicnih: number | null | undefined) =>
+      ({ rezultat: { delimicnih } }) as unknown as Parameters<typeof delimicnihRunde>[0];
+    expect(delimicnihRunde(r(3))).toBe(3);
+    expect(delimicnihRunde(r(0))).toBeNull();
+    expect(delimicnihRunde(r(null))).toBeNull();
+    expect(delimicnihRunde(r(undefined))).toBeNull();
+    expect(delimicnihRunde({ rezultat: null } as unknown as Parameters<typeof delimicnihRunde>[0])).toBeNull();
   });
 });
 
