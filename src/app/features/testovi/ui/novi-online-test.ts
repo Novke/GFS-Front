@@ -13,8 +13,9 @@ import { ReferenceStore } from '../../../core/state/reference.store';
 import { FormErrorBanner } from '../../../shared/forms/form-error-banner';
 import { StudentPicker } from '../../../shared/ui/student-picker';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
-import { Rezim, SablonInfo, StudentKratko } from '../data-access/online.models';
+import { PodesavanjaTesta, Rezim, SablonInfo, StudentKratko } from '../data-access/online.models';
 import { NAZIV_REZIMA, formatPoena } from '../data-access/online.pravila';
+import { PODRAZUMEVANA_PODESAVANJA, PodesavanjaTestaComponent } from './podesavanja-testa';
 
 function danas(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -27,7 +28,7 @@ function danas(d = new Date()): string {
  */
 @Component({
   selector: 'app-novi-online-test',
-  imports: [FormErrorBanner, MatButton, MatCheckbox, MatIcon, MatProgressSpinner, RouterLink],
+  imports: [FormErrorBanner, MatButton, MatCheckbox, MatIcon, MatProgressSpinner, PodesavanjaTestaComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="forma" data-online-forma>
@@ -81,6 +82,8 @@ function danas(d = new Date()): string {
         <p class="napomena">Nema šablona za ovaj predmet. <a routerLink="/testovi/sabloni/novo" [queryParams]="{ predmet: predmetId() }">Napravi šablon</a>.</p>
       }
 
+      <app-podesavanja-testa class="podesavanja" [vrednost]="podesavanja()" (promena)="promeniPodesavanja($event)" />
+
       <section class="studenti" data-o-studenti>
         <header class="glava">
           <strong>Studenti ({{ izabrani().size }})</strong>
@@ -112,6 +115,7 @@ function danas(d = new Date()): string {
     </div>
   `,
   styles: `
+    .podesavanja { margin: 12px 0; }
     .forma { display: flex; flex-direction: column; gap: 12px; max-width: 760px; padding: 20px 16px; border: 1px solid var(--line);
       border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
     .polja { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
@@ -144,6 +148,8 @@ export class NoviOnlineTest {
   protected readonly trajanje = signal(45);
   protected readonly rezim = signal<Rezim>('GRUPE');
   protected readonly brojGrupa = signal(2);
+  /** „Šta student vidi“ i „Ko sme da radi test“: iz šablona, menjaju se ovde (spec 24.4) */
+  protected readonly podesavanja = signal<PodesavanjaTesta>(PODRAZUMEVANA_PODESAVANJA);
   protected readonly sviSabloni = signal<SablonInfo[]>([]);
   protected readonly sabloniUcitani = signal(false);
   protected readonly studenti = signal<StudentKratko[]>([]);
@@ -154,6 +160,7 @@ export class NoviOnlineTest {
   protected readonly poeni = formatPoena;
   /** Forma je dirnuta (čuvar napuštanja). */
   dirnuto = false;
+  private sablonPodesavanja?: Subscription;
 
   protected readonly tipovi = computed(() => {
     const p = this.predmetId();
@@ -247,7 +254,19 @@ export class NoviOnlineTest {
       this.rezim.set(s.rezim);
       this.brojGrupa.set(s.brojGrupa);
       if (this.tipId() === null && s.tipTestaId !== null) this.tipId.set(s.tipTestaId);
+      this.sablonPodesavanja?.unsubscribe();
+      this.sablonPodesavanja = this.api.sablon(s.id, { tiho: true }).subscribe({
+        next: d => this.podesavanja.set({
+          samoRacunar: true, potvrdaIdentiteta: d.potvrdaIdentiteta, prikazPoena: d.prikazPoena, prikazNetacnih: d.prikazNetacnih,
+        }),
+        error: () => undefined,
+      });
     }
+    this.dirnuto = true;
+  }
+
+  protected promeniPodesavanja(p: Partial<PodesavanjaTesta>): void {
+    this.podesavanja.set({ ...this.podesavanja(), ...p });
     this.dirnuto = true;
   }
 
@@ -292,7 +311,7 @@ export class NoviOnlineTest {
     this.salje.set(true);
     this.api.napravi({
       sablonId: sablonId!, grupaId: grupaId!, tipTestaId: tipTestaId!, datum: this.datum(), trajanjeMin: this.trajanje(),
-      rezim: this.rezim(), brojGrupa: this.rezim() === 'GRUPE' ? this.brojGrupa() : 1, studentIds: ids,
+      rezim: this.rezim(), brojGrupa: this.rezim() === 'GRUPE' ? this.brojGrupa() : 1, studentIds: ids, ...this.podesavanja(),
     }, { tiho: true }).subscribe({
       next: t => {
         this.dirnuto = false;

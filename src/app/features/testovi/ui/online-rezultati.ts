@@ -29,11 +29,13 @@ import { PrimerakDialog } from './primerak-dialog';
           </thead>
           <tbody>
             @for (s of r.studenti; track s.primerakId) {
-              <tr [attr.data-rezultat-studenta]="s.primerakId">
+              @let nepotvrdjen = test().potvrdaIdentiteta && s.identitetPotvrdjen === null && s.stanje !== 'PONISTEN';
+              <tr [attr.data-rezultat-studenta]="s.primerakId" [class.nepotvrdjen]="nepotvrdjen">
                 <td><button type="button" class="link" (click)="otvori(s)" data-otvori-primerak>{{ s.prezime }} {{ s.ime }}</button>
                   <span class="tiho">&nbsp;· {{ s.indeks }}</span></td>
                 <td>{{ s.grupaTesta ?? '—' }}</td>
-                <td><app-status-chip [tekst]="stanje(s)" [ton]="ton(s)" />@if (s.prepisivao) { <app-status-chip tekst="Prepisivao" ton="danger" /> }</td>
+                <td><app-status-chip [tekst]="stanje(s)" [ton]="ton(s)" />@if (s.prepisivao) { <app-status-chip tekst="Prepisivao" ton="danger" /> }
+                  @if (nepotvrdjen) { <app-status-chip tekst="Identitet nije potvrđen" ton="warn" data-nepotvrdjen /> }</td>
                 @for (z of s.zadaci; track z.rb) {
                   <td class="broj" [class.ceka]="z.rucno && z.poeni === null">{{ z.rucno && z.poeni === null ? 'ručno' : poeni(z.poeni) }}</td>
                 }
@@ -64,6 +66,7 @@ import { PrimerakDialog } from './primerak-dialog';
     .tabela td { padding: 6px 10px; border-bottom: 1px solid var(--line); }
     .broj { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
     .ceka { color: var(--warn); font-weight: 600; }
+    .nepotvrdjen .broj { color: var(--ink-2); opacity: .6; }
     .tiho { color: var(--ink-2); font-weight: 400; }
     .link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
     .link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

@@ -1711,7 +1711,29 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
 - **Deviations from the contract (chosen as closest):** `PolaganjeStudenta` has no `trebaKod`/`trajanjeMin`, so the test page takes them
   from `GET testovi`; `TestDetails.nacin`, `stanjeOnline`, `objavljeno`, `objavaTacni` are optional (an older backend omits them = paper);
   `StudentJa.nacin` is optional (missing = not RACUNAR).
-- **e2e:** `e2e/mock-online-testovi.ts` (`mock.online`, no online tests by default; helpers `napravi(stanje)`, `pokreniTest`,
+- **Dorada 4.12. (spec section 24, plan "Dorada 4.12."):**
+  - Student, computer: the header shows name and index in large type during the test. After "Predaj", while `potvrdaIdentiteta && !identitetPotvrdjen`,
+    a full-screen card "Predato u HH:MM · Pozovi nastavnika i pokaži indeks" (`data-ceka-potvrdu`, polls every 5 s); then, when
+    `rezultatDostupan`, `GET .../rezultat` once and `ui/rezultat-testa.component` (shared with `pages/rezultat-testa.page`: "Osvojio si X od Y",
+    "Privremeno: …", "Još N poena čeka pregled", per field ✓ / ✗ / delimično only when `detaljiVidljivi`, correct values only with `tacniPrikazani`).
+    With `sledeci`: "Sledi: <naziv>. Sačekaj da nastavnik otvori ulaz." (polls 5 s) and `navigateByUrl('/nalog/test/<id>', replaceUrl)` once
+    `ulazOtvoren`; the page resets its local state on `:id` change. Self logout (2 min) never while confirmation or `sledeci` is pending; it starts
+    when the result is shown (or the plain "Predato" message without a result).
+  - `ui/test-kartica.component`: a `samoRacunar` test that is not PREDATO, on a session that is not RACUNAR (`SesijaStudenta.racunar()`), shows
+    "Radi se na računaru: otvori <host>/r i skeniraj kod." (`data-test-racunar`) instead of the entry button. `ui/test-zadatak.component`:
+    `PRAVILO_VISE_TACNIH` under every VISE_TACNIH field (`aria-describedby`). `pages/racunar-odobri.page`: "Potvrdi samo ako sediš za tim
+    računarom. Nastavnik na kraju proverava indeks." Subject tab "Testovi": unpublished allowed results with "privremeno".
+  - Teacher: `ui/online-konzola` column "Indeks" (`Potvrdi` / `✓ HH:MM`, click = `ConfirmDialog` "Povuci"; after the smena closed `UnosDialog`
+    for the required note), button "Čekaju potvrdu: N" toggles a filter, "Prijavi računar umesto studenta" = `ui/racunar-dialog` (native select of
+    students, 4 digits, "Indeks proveren"; server errors stay in the dialog). Up to 600 px only name, index, state and Potvrdi stay (`.siroko`
+    columns hidden) and the other row actions move to a `mat-menu` (`data-meni-reda`). `ui/podesavanja-testa` ("Šta student vidi", "Ko sme da
+    radi test") in `ui/novi-online-test` (values from `GET sabloni-testa/{id}`), `pages/sablon-editor` (without "samo na računaru") and on tabs
+    Priprema and Uživo of `ui/online-test` (`PATCH .../podesavanja` at once). `ui/online-rezultati`: "Identitet nije potvrđen" and grey points.
+  - Budgets: the initial closure is byte-for-byte unchanged (828 260 B of initial files, same as the merge commit; Angular reports 799.90 kB
+    after the merge with `staging`); no e2e byte budget was touched.
+- **e2e:** `e2e/mock-online-testovi.ts` (`mock.online`, no online tests by default; helpers `napravi(stanje, izmena, podesavanja)` (default
+  `KLASICNA_PODESAVANJA` = behaviour before the dorada; `NOVA_PODESAVANJA` = new defaults), `zavrsiTest`, `otvoriUlaz`, `potvrdiIdentitet`,
+  `racunarOdNastavnika`, `pokreniTest`,
   `izmenaSaStrane`, `unetoStudenta`, `predaoStudent`, `odobriZahtev`, `drugiUredjaj`), specs `e2e/online-test-student.spec.ts` (network
   guard on `nalog/test/:id`, `nalog/racunar/:token` and `/r`, no answer key in any student response, stale 409, other device, result,
   axe day/night) and `e2e/online-test-nastavnik.spec.ts` (template, generate, flow, console, results, publish, projector, axe day/night).

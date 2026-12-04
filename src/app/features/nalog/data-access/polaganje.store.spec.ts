@@ -28,6 +28,7 @@ function polaganje(d: Partial<PolaganjeStudenta> = {}): PolaganjeStudenta {
   return {
     testId: 7, naziv: 'Kolokvijum 1', predmet: 'Uvod', faza: 'U_TOKU', ime: 'Ana', prezime: 'Kovač', indeks: 'GD5', grupaTesta: 'A',
     rokMs: Date.now() + 60_000, serverVremeMs: Date.now(), maxPoena: 8, zadaci: [zadatak(1), zadatak(2)], predato: null, racunar: false,
+    potvrdaIdentiteta: false, identitetPotvrdjen: false, rezultatDostupan: false, sledeci: null,
     ...d,
   };
 }

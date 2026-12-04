@@ -32,7 +32,25 @@ export interface SablonCmd {
   pragProlaza: number | null;
   /** 1-30 */
   stavke: StavkaSablonaCmd[];
+  /** podrazumevano novog testa (spec 24.4); `null` = uključeno / ODMAH / uključeno */
+  potvrdaIdentiteta: boolean | null;
+  prikazPoena: PrikazPoena | null;
+  prikazNetacnih: boolean | null;
 }
+
+/** Kad student vidi poene posle predaje (spec 24.4). */
+export type PrikazPoena = 'ODMAH' | 'NA_OBJAVI';
+
+/** „Šta student vidi“ i „Ko sme da radi test“ (spec 24.2-24.4); u šablonu bez `samoRacunar`. */
+export interface PodesavanjaTesta {
+  samoRacunar: boolean;
+  potvrdaIdentiteta: boolean;
+  prikazPoena: PrikazPoena;
+  prikazNetacnih: boolean;
+}
+
+/** `PATCH /test/{id}/online/podesavanja`: `null` = ne menja se; važi odmah, i posle testa. */
+export type PodesavanjaTestaCmd = { [K in keyof PodesavanjaTesta]?: PodesavanjaTesta[K] | null };
 
 export interface StavkaSablonaCmd {
   naziv: string;
@@ -86,6 +104,9 @@ export interface SablonDetails extends Omit<SablonInfo, 'brojStavki'> {
   pragProlaza: number | null;
   stavke: StavkaSablona[];
   upozorenja: string[];
+  potvrdaIdentiteta: boolean;
+  prikazPoena: PrikazPoena;
+  prikazNetacnih: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ 4.2 pravljenje i priprema
@@ -104,6 +125,11 @@ export interface NoviOnlineTestCmd {
   brojGrupa: number;
   /** 1-300 */
   studentIds: number[];
+  /** `null` = iz šablona (samo računar: uključeno) */
+  samoRacunar: boolean | null;
+  potvrdaIdentiteta: boolean | null;
+  prikazPoena: PrikazPoena | null;
+  prikazNetacnih: boolean | null;
 }
 
 export interface IzvuciCmd {
@@ -193,6 +219,10 @@ export interface OnlineTest {
   izbor: GrupaIzbora[];
   studenti: number;
   upozorenja: string[];
+  samoRacunar: boolean;
+  potvrdaIdentiteta: boolean;
+  prikazPoena: PrikazPoena;
+  prikazNetacnih: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ 4.3 tok i konzola
@@ -220,6 +250,8 @@ export interface StudentKonzole {
   drugaMreza: boolean;
   prepisivao: boolean;
   poeni: number | null;
+  /** potvrda indeksa (sopstvena ili sa drugog testa istog dana sa istog računara, spec 24.14); `null` = nije potvrđen */
+  identitetPotvrdjen: string | null;
 }
 
 export interface KonzolaTesta {
@@ -232,7 +264,16 @@ export interface KonzolaTesta {
   predalo: number;
   ukupno: number;
   studenti: StudentKonzole[];
+  /** test traži potvrdu indeksa (spec 24.3) */
+  potvrdaIdentiteta: boolean;
+  /** ušli, nisu poništeni, a identitet nije potvrđen */
+  cekajuPotvrdu: number;
 }
+
+/** `POST /test/{id}/online/primerci/{pid}/identitet`; napomena obavezna za potvrdu posle zatvaranja smene (do 200). */
+export interface IdentitetCmd { potvrdjen: boolean; napomena: string | null; }
+/** `POST /test/{id}/online/racunar`: „Prijavi računar umesto studenta“; `broj` = 4 cifre sa strane /r. */
+export interface RacunarCmd { studentId: number; broj: string; identitet: boolean; }
 
 // ------------------------------------------------------------------------------------------------ 4.4 rezultati i ispravke
 
@@ -250,6 +291,7 @@ export interface StudentRezultata {
   zadaci: ZadatakRezultata[];
   prepisivao: boolean;
   znaci: string[];
+  identitetPotvrdjen: string | null;
 }
 
 /** `tacnost` 0-1 */

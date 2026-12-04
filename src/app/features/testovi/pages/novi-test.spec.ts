@@ -173,12 +173,17 @@ describe('NoviTest', () => {
     expect(el().querySelector<HTMLInputElement>('[data-o-trajanje]')!.value).toBe('60');
     expect(el().textContent).toContain('Studenti (1)');
     expect(el().textContent).toContain('stariji');
+    // „Šta student vidi“ i „Ko sme da radi test“ dolaze iz šablona (spec 24.4)
+    http.expectOne('api/sabloni-testa/9').flush({ potvrdaIdentiteta: true, prikazPoena: 'NA_OBJAVI', prikazNetacnih: false });
+    harness.detectChanges();
+    expect(el().querySelector('[data-sta-student-vidi]')).not.toBeNull();
 
     el().querySelector<HTMLButtonElement>('button[data-generisi]')!.click();
     harness.detectChanges();
     const req = http.expectOne('api/test/online');
     expect(req.request.context.get(LOCAL_ERRORS)).toBe(true);
-    expect(req.request.body).toMatchObject({ sablonId: 9, grupaId: 4, tipTestaId: 2, trajanjeMin: 60, rezim: 'GRUPE', brojGrupa: 3, studentIds: [11] });
+    expect(req.request.body).toMatchObject({ sablonId: 9, grupaId: 4, tipTestaId: 2, trajanjeMin: 60, rezim: 'GRUPE', brojGrupa: 3, studentIds: [11],
+      samoRacunar: true, potvrdaIdentiteta: true, prikazPoena: 'NA_OBJAVI', prikazNetacnih: false });
     req.flush({ testId: 90 });
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/testovi/90'));
   });

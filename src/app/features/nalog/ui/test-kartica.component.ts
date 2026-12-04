@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { TestNaNalogu } from '../data-access/testovi-studenta.models';
 import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.pravila';
@@ -10,7 +11,8 @@ import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.prav
 /**
  * Kartica „Test je otvoren · Uđi“ na Početnoj i tabu Čas (online testovi, plan 6): sama pita `GET api/public/nalog/testovi`
  * na 20 s dok je strana vidljiva (i odmah kad se vrati u prvi plan). Bez otvorenog testa ne crta ništa; greške ćute (sledeći
- * upit redovno).
+ * upit redovno). Test „samo na računaru“ (spec 24.2) na uređaju koji nije prijavljen računar nema dugme za ulaz, nego uputstvo
+ * „Radi se na računaru: otvori gfs.trif.rs/r i skeniraj kod“; predat test i dalje ima „Pogledaj“ (rezultat se čita odasvud).
  */
 @Component({
   selector: 'app-test-kartica',
@@ -22,11 +24,15 @@ import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.prav
         <p class="tk-oznaka">{{ opis(t) }}</p>
         <h2 class="tk-naslov" [id]="'test-kartica-' + t.testId">{{ t.naziv }}</h2>
         <p class="tk-opis">{{ t.predmet }} · {{ t.trajanjeMin }} min</p>
-        <div class="tk-dno">
-          <a class="tk-dugme" [routerLink]="['/nalog/test', t.testId]" data-test-udji>
-            {{ t.faza === 'ULAZ' ? 'Uđi' : t.faza === 'PREDATO' ? 'Pogledaj' : 'Nastavi' }}
-          </a>
-        </div>
+        @if (t.samoRacunar && t.faza !== 'PREDATO' && !sesija.racunar()) {
+          <p class="tk-racunar" data-test-racunar>Radi se na računaru: otvori <strong>{{ adresaR }}</strong> i skeniraj kod.</p>
+        } @else {
+          <div class="tk-dno">
+            <a class="tk-dugme" [routerLink]="['/nalog/test', t.testId]" data-test-udji>
+              {{ t.faza === 'ULAZ' ? 'Uđi' : t.faza === 'PREDATO' ? 'Pogledaj' : 'Nastavi' }}
+            </a>
+          </div>
+        }
       </section>
     }
   `,
@@ -36,6 +42,7 @@ import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.prav
     .tk-oznaka { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--primary); }
     .tk-naslov { margin: 0 0 4px; font-size: 17px; overflow-wrap: anywhere; }
     .tk-opis { margin: 0; font-size: 14px; color: var(--ink-2); }
+    .tk-racunar { margin: 10px 0 0; font-size: 15px; overflow-wrap: anywhere; }
     .tk-dno { display: flex; justify-content: flex-end; margin-top: 10px; }
     .tk-dugme { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--primary);
       color: var(--primary-ink); font-weight: 700; text-decoration: none; }
@@ -45,6 +52,9 @@ import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.prav
 export class TestKarticaComponent {
   private readonly api = inject(TestoviStudentaApi);
   private readonly dokument = inject(DOCUMENT);
+  protected readonly sesija = inject(SesijaStudenta);
+  /** `gfs.trif.rs/r` na produ, `gfs.dev.trif.rs/r` na stejdžingu: adresa iz ovog prozora, bez šeme. */
+  protected readonly adresaR = new URL('r', this.dokument.baseURI).href.replace(/^https?:\/\//, '');
   protected readonly testovi = signal<TestNaNalogu[]>([]);
   protected readonly opis = (t: TestNaNalogu) => (t.faza === 'ULAZ' ? 'Test je otvoren' : opisFaze(t.faza));
   private zahtev: Subscription | null = null;

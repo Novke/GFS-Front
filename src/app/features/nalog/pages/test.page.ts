@@ -12,21 +12,26 @@ import { NalogApi } from '../data-access/nalog.api';
 import { PolaganjeStore } from '../data-access/polaganje.store';
 import { putanjaPrijave } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
+import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
   CEKAONICA_MS, formatPoena, formatSata, popunjenost, POSLE_ROKA_MS, preostaloMs, SAMOSTALNA_ODJAVA_MS, vremeIzIso,
 } from '../data-access/testovi-studenta.pravila';
+import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
 
 /**
  * Polaganje online testa (`nalog/test/:id`, van ljuske tabova, cela širina; spec online testova 11 i 17). Faze sa servera:
  * ULAZ (dugme „Uđi“, ulazni kod kad ga test traži), CEKANJE (čekaonica, pita na 5 s), U_TOKU (spisak zadataka levo, na telefonu
- * traka; zadatak desno; sat od `rokMs` po satu servera; „Predaj“ sa brojem praznih polja), PREDATO i ZAVRSEN („Predato u …“,
- * „Odjavi se sa ovog uređaja“; na RACUNAR sesiji sama odjava posle 2 min). Meki znaci: `visibilitychange` i `blur` prozora
- * šalju `dogadjaj` (napustio/vratio se). Nikakva povratna informacija o tačnosti. Zove samo `api/public/nalog/*` i slike.
+ * traka; zadatak desno; sat od `rokMs` po satu servera; „Predaj“ sa brojem praznih polja), PREDATO i ZAVRSEN. Posle predaje
+ * (spec 24.3, 24.4, 24.14): dok nastavnik ne potvrdi indeks ceo ekran „Predato u … · Pozovi nastavnika i pokaži indeks“ (provera
+ * na 5 s); zatim rezultat kad ga server dozvoli (`rezultatDostupan`); uz `sledeci` „Sledi: …“ i sam prelaz na ulaz drugog testa.
+ * Na RACUNAR sesiji sama odjava 2 min od prikaza rezultata, nikad dok se čeka potvrda ili sledeći test. Meki znaci:
+ * `visibilitychange` i `blur` prozora šalju `dogadjaj` (napustio/vratio se). Tokom testa nikakva povratna informacija o tačnosti.
+ * Zove samo `api/public/nalog/*` i slike.
  */
 @Component({
   selector: 'app-test-page',
-  imports: [RouterLink, TestZadatak],
+  imports: [RouterLink, RezultatTesta, TestZadatak],
   providers: [PolaganjeStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -42,7 +47,9 @@ import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
         <div class="naslov">
           <p class="nad">{{ p?.predmet ?? 'Online test' }}</p>
           <h1>{{ p?.naziv ?? 'Test' }}</h1>
-          @if (p) { <p class="ko" data-ko>{{ p.ime }} {{ p.prezime }} · {{ p.indeks }}@if (p.grupaTesta) { · grupa {{ p.grupaTesta }} }</p> }
+          @if (p) {
+            <p class="ko" data-ko><span class="ko-ime">{{ p.ime }} {{ p.prezime }}</span> · <span class="ko-indeks">{{ p.indeks }}</span>@if (p.grupaTesta) { · grupa {{ p.grupaTesta }} }</p>
+          }
         </div>
         @if (p?.faza === 'U_TOKU') {
           <div class="sat" [class.malo]="malo()" role="timer" aria-live="off" [attr.aria-label]="'Preostalo vreme ' + sat()" data-sat>
@@ -128,22 +135,43 @@ import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
             </footer>
           }
           @default {
-            <section class="kartica" data-predato>
-              @if (p.predato) {
-                <h2>Predato u {{ vreme(p.predato) }}</h2>
-                <p>Tvoji odgovori su sačuvani. Rezultate ćeš videti kad ih nastavnik objavi.</p>
-              } @else {
-                <h2>Test je završen</h2>
-                <p>Vreme je isteklo; važe odgovori koji su bili sačuvani. Rezultate ćeš videti kad ih nastavnik objavi.</p>
-              }
-              @if (p.racunar) {
-                <p class="tiho" data-sama-odjava>Ovaj računar se sam odjavljuje za {{ odjavaZa() }}.</p>
-              }
-              <div class="akcije">
-                <button type="button" class="dugme glavno" [disabled]="salje()" (click)="odjavi()" data-odjavi>Odjavi se sa ovog uređaja</button>
-                @if (!p.racunar) { <a routerLink="/nalog/pocetna" class="dugme">Nazad na nalog</a> }
-              </div>
-            </section>
+            @if (cekaPotvrdu()) {
+              <section class="potvrda" role="status" data-ceka-potvrdu>
+                <p class="potvrda-vreme">{{ p.predato ? 'Predato u ' + vreme(p.predato) : 'Test je završen' }}</p>
+                <p class="potvrda-ime">{{ p.ime }} {{ p.prezime }}</p>
+                <p class="potvrda-indeks" data-indeks>{{ p.indeks }}</p>
+                <p class="potvrda-poziv">Pozovi nastavnika i pokaži indeks. Rezultat stiže čim nastavnik potvrdi.</p>
+              </section>
+            } @else {
+              <section class="kartica" data-predato>
+                @if (p.predato) { <h2>Predato u {{ vreme(p.predato) }}</h2> } @else { <h2>Test je završen</h2> }
+                @if (p.rezultatDostupan) {
+                  @if (rezultat(); as r) {
+                    <app-rezultat-testa [rezultat]="r" [saSlikom]="false" />
+                  } @else {
+                    <p class="tiho">Učitavam rezultat…</p>
+                  }
+                } @else if (p.predato) {
+                  <p>Tvoji odgovori su sačuvani. Rezultate ćeš videti kad ih nastavnik objavi.</p>
+                } @else {
+                  <p>Vreme je isteklo; važe odgovori koji su bili sačuvani. Rezultate ćeš videti kad ih nastavnik objavi.</p>
+                }
+              </section>
+            }
+            @if (p.sledeci; as s) {
+              <section class="kartica" role="status" data-sledeci>
+                <p class="sledi">Sledi: {{ s.naziv }}. Sačekaj da nastavnik otvori ulaz.</p>
+                <p class="tiho">Ova strana sama prelazi na test kad se ulaz otvori.</p>
+              </section>
+            } @else if (p.racunar && krajOdjaveSignal() !== null) {
+              <p class="tiho" data-sama-odjava>Ovaj računar se sam odjavljuje za {{ odjavaZa() }}.</p>
+            }
+            <div class="akcije">
+              <button type="button" class="dugme" [class.glavno]="!p.sledeci" [disabled]="salje()" (click)="odjavi()" data-odjavi>
+                {{ p.racunar ? 'Odjavi se sa ovog računara' : 'Odjavi se sa ovog uređaja' }}
+              </button>
+              @if (!p.racunar) { <a routerLink="/nalog/pocetna" class="dugme">Nazad na nalog</a> }
+            </div>
           }
         }
       }
@@ -157,7 +185,15 @@ import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
     .naslov { min-width: 0; }
     .nad { margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
     h1 { margin: 0; color: inherit; font-size: 22px; overflow-wrap: anywhere; }
-    .ko { margin: 6px 0 0; opacity: .9; }
+    .ko { margin: 6px 0 0; font-size: 22px; }
+    .ko span, .potvrda-ime, .potvrda-indeks { font-weight: 700; }
+    .ko-indeks, .potvrda-indeks { font-family: var(--font-mono); }
+    .potvrda { display: grid; place-content: center; gap: 12px; min-height: 60vh; padding: 24px; border: 2px solid var(--warn);
+      border-radius: var(--radius); background: var(--warn-soft); text-align: center; }
+    .potvrda p { margin: 0; font-size: 20px; }
+    .potvrda .potvrda-ime { font-size: 40px; overflow-wrap: anywhere; }
+    .potvrda .potvrda-indeks { font-size: 48px; }
+    .sledi { font-size: 20px; }
     .sat { flex: none; padding: 6px 12px; border-radius: 8px; background: var(--surface); color: var(--ink);
       font-family: var(--font-mono); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .sat.malo { background: var(--warn-soft); color: var(--warn-ink, var(--ink)); }
@@ -226,6 +262,9 @@ export class TestPage {
   private osvezenoPosleRoka = false;
   private krajOdjave: number | null = null;
   private zahtev?: Subscription;
+  private zahtevRezultata?: Subscription;
+  /** rezultat posle predaje (kad ga server dozvoli) */
+  protected readonly rezultat = signal<RezultatTestaStudenta | null>(null);
 
   protected readonly trenutni = computed(() => this.store.zadaciTesta()[this.izabran()] ?? null);
   private readonly preostalo = computed(() => {
@@ -235,6 +274,11 @@ export class TestPage {
   protected readonly sat = computed(() => {
     const ms = this.preostalo();
     return ms === null ? '—' : formatSata(ms);
+  });
+  /** Predato, a test traži potvrdu indeksa koje još nema (spec 24.3). */
+  protected readonly cekaPotvrdu = computed(() => {
+    const p = this.store.polaganje();
+    return !!p && p.faza === 'PREDATO' && p.potvrdaIdentiteta && !p.identitetPotvrdjen;
   });
   protected readonly malo = computed(() => (this.preostalo() ?? Infinity) <= 5 * 60_000);
   protected readonly odjavaZa = computed(() => formatSata(Math.max(0, (this.krajOdjaveSignal() ?? 0) - this.sada())));
@@ -246,7 +290,15 @@ export class TestPage {
   constructor() {
     effect(() => {
       const id = this.id();
-      untracked(() => this.store.ucitaj(id));
+      untracked(() => {
+        // isti komponent i za drugi test istog termina (prelaz sa „Sledi: …“)
+        this.zahtevRezultata?.unsubscribe();
+        this.zahtevRezultata = undefined;
+        this.rezultat.set(null);
+        this.prekiniOdjavu();
+        this.osvezenoPosleRoka = false;
+        this.store.ucitaj(id);
+      });
     });
     effect(() => {
       if (this.store.odjavljen()) {
@@ -268,18 +320,46 @@ export class TestPage {
         });
       }
     });
-    // samostalna odjava računara posle predaje
+    // rezultat posle predaje, čim ga server dozvoli (potvrđen indeks, „odmah“ ili objavljeno)
     effect(() => {
       const p = this.store.polaganje();
-      if (p?.racunar && (p.faza === 'PREDATO' || p.faza === 'ZAVRSEN') && this.krajOdjave === null) {
-        this.krajOdjave = Date.now() + SAMOSTALNA_ODJAVA_MS;
-        this.krajOdjaveSignal.set(this.krajOdjave);
+      if (p?.faza === 'PREDATO' && p.rezultatDostupan && p.testId === this.id()) {
+        untracked(() => {
+          if (this.rezultat() !== null || this.zahtevRezultata) return;
+          this.zahtevRezultata = this.api.rezultat(p.testId).subscribe({
+            next: r => this.rezultat.set(r),
+            error: () => (this.zahtevRezultata = undefined),
+          });
+        });
       }
+    });
+    // drugi test istog termina: kad nastavnik otvori ulaz, pređi na njega (spec 24.14.2)
+    effect(() => {
+      const s = this.store.polaganje()?.sledeci;
+      if (s?.ulazOtvoren && s.testId !== this.id()) {
+        untracked(() => void this.router.navigateByUrl(`/nalog/test/${s.testId}`, { replaceUrl: true }));
+      }
+    });
+    // samostalna odjava računara: od prikaza rezultata (ili poruke „Predato“ bez rezultata); nikad dok se čeka potvrda ili sledeći test
+    effect(() => {
+      const p = this.store.polaganje();
+      const gotovo = !!p && (p.faza === 'PREDATO' || p.faza === 'ZAVRSEN');
+      const ceka = this.cekaPotvrdu() || !!p?.sledeci || (p?.faza === 'PREDATO' && p.rezultatDostupan && this.rezultat() === null);
+      untracked(() => {
+        if (!p?.racunar || !gotovo || ceka) {
+          this.prekiniOdjavu();
+        } else if (this.krajOdjave === null) {
+          this.krajOdjave = Date.now() + SAMOSTALNA_ODJAVA_MS;
+          this.krajOdjaveSignal.set(this.krajOdjave);
+        }
+      });
     });
     const tik = setInterval(() => this.otkucaj(), 1_000);
     const cekaonica = setInterval(() => {
       const f = this.store.faza();
-      if ((f === 'CEKANJE' || f === 'ULAZ') && this.dokument.visibilityState !== 'hidden') {
+      const p = this.store.polaganje();
+      const posle = f === 'PREDATO' && (this.cekaPotvrdu() || !!p?.sledeci);
+      if ((f === 'CEKANJE' || f === 'ULAZ' || posle) && this.dokument.visibilityState !== 'hidden') {
         this.store.osvezi();
       }
     }, CEKAONICA_MS);
@@ -287,7 +367,14 @@ export class TestPage {
       clearInterval(tik);
       clearInterval(cekaonica);
       this.zahtev?.unsubscribe();
+      this.zahtevRezultata?.unsubscribe();
     });
+  }
+
+  private prekiniOdjavu(): void {
+    if (this.krajOdjave === Number.POSITIVE_INFINITY) return; // odjava je već u toku
+    this.krajOdjave = null;
+    this.krajOdjaveSignal.set(null);
   }
 
   private otkucaj(): void {

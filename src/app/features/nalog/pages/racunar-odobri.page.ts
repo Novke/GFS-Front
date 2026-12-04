@@ -31,6 +31,7 @@ import { NalogOkvir } from '../ui/nalog-okvir.component';
         <h2>Prijaviti računar?</h2>
         <p class="pitanje" data-pitanje>Prijavi računar <strong class="broj">{{ r.broj }}</strong> kao <strong>{{ r.ime }} {{ r.prezime }}</strong> ({{ r.indeks }})?</p>
         <p class="tiho">Proveri da je broj isti kao na ekranu računara ispred tebe.</p>
+        <p class="upozorenje" data-upozorenje-indeks>Potvrdi samo ako sediš za tim računarom. Nastavnik na kraju proverava indeks.</p>
         <button mat-flat-button type="button" class="dugme" [disabled]="salje()" (click)="odobri()" data-potvrdi>Potvrdi</button>
         <a mat-button class="dugme" routerLink="/nalog/pocetna">Odustani</a>
       } @else {
@@ -43,6 +44,7 @@ import { NalogOkvir } from '../ui/nalog-okvir.component';
     .pitanje { margin: 0 0 8px; font-size: 18px; }
     .broj { font-family: var(--font-mono); font-size: 28px; letter-spacing: .1em; }
     .tiho { margin: 0 0 12px; color: var(--ink-2); }
+    .upozorenje { margin: 0 0 12px; font-weight: 600; }
     .dugme { width: 100%; min-height: 48px; margin-top: 8px; }
     .poruka { margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--danger-soft); }
   `,

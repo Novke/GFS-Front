@@ -19,7 +19,12 @@ export interface TestNaNalogu {
   trajanjeMin: number;
   faza: FazaTesta;
   trebaKod: boolean;
+  /** Test se radi samo na računaru (spec 24.2): kartica na telefonu nema dugme za ulaz. */
+  samoRacunar: boolean;
 }
+
+/** Drugi online test istog dana koji student još nije predao (spec 24.14): ekran „Predato“ čeka njegov ulaz. */
+export interface SledeciTest { testId: number; naziv: string; ulazOtvoren: boolean; }
 
 /** `poeniPolja`: deo poena zadatka koji polje nosi (2 decimale). */
 export interface PoljeTesta extends PoljeZadatka { poeniPolja: number; }
@@ -55,8 +60,14 @@ export interface PolaganjeStudenta {
   /** `null` pre U_TOKU */
   zadaci: ZadatakTesta[] | null;
   predato: string | null;
-  /** sesija je RACUNAR: posle predaje ponudi „Odjavi se“ i sam odjavi posle 2 min */
+  /** sesija je RACUNAR: posle predaje ponudi „Odjavi se“ i sam odjavi posle 2 min od prikaza rezultata */
   racunar: boolean;
+  /** test traži da nastavnik potvrdi indeks (spec 24.3) */
+  potvrdaIdentiteta: boolean;
+  identitetPotvrdjen: boolean;
+  /** u fazi PREDATO: rezultat se sme pročitati (`GET .../rezultat`) */
+  rezultatDostupan: boolean;
+  sledeci: SledeciTest | null;
 }
 
 export interface UlazCmd { kod: string | null; preuzmi: boolean; }
@@ -74,6 +85,8 @@ export interface RezultatTestaKratko {
   polozio: boolean | null;
   racunaSe: boolean;
   online: boolean;
+  /** neobjavljen sopstveni rezultat (spec 24.4) */
+  privremeno: boolean;
 }
 
 export interface PoljeRezultata {
@@ -84,16 +97,16 @@ export interface PoljeRezultata {
   jedinica: string | null;
   uneto: unknown;
   udeo: number;
-  /** samo uz objavu sa tacni */
-  tacno: OdgovorPolja | null;
+  /** samo uz objavu sa tacni (inače ključ izostaje) */
+  tacno?: OdgovorPolja | null;
 }
 
 export interface ZadatakRezultataStudenta {
   rb: number;
   naziv: string;
   svgId: string;
-  /** samo uz tacni */
-  resenjeSvgId: string | null;
+  /** samo uz tacni (inače ključ izostaje) */
+  resenjeSvgId?: string | null;
   poeni: number | null;
   maxPoena: number;
   polja: PoljeRezultata[];
@@ -108,8 +121,14 @@ export interface RezultatTestaStudenta {
   maxPoena: number;
   polozio: boolean | null;
   tacniPrikazani: boolean;
-  /** prazno za test na papiru */
+  /** prazno za test na papiru i dok `detaljiVidljivi` nije tačno */
   zadaci: ZadatakRezultataStudenta[];
+  /** do objave: „Privremeno: konačan rezultat stiže kad nastavnik objavi“ */
+  privremeno: boolean;
+  /** poeni ručnih zadataka koji čekaju pregled */
+  cekaPregled: number;
+  /** poeni po zadatku i ✓ / ✗ po polju (posle zatvaranja smene, uz „vidi netačno“, ili uz objavu sa tačnim) */
+  detaljiVidljivi: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ prijava računara (faza 2)
@@ -128,3 +147,4 @@ export const PORUKA_DRUGI_UREDJAJ = 'Test je otvoren na drugom uređaju.';
 export const PORUKA_ZASTARELA = 'Zastarela izmena.';
 export const PORUKA_ISTEKLO = 'Vreme je isteklo.';
 export const PORUKA_PREDAT = 'Test je predat.';
+export const PORUKA_SAMO_RACUNAR = 'Test se radi na računaru u učionici.';

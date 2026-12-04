@@ -14,9 +14,10 @@ import { NemaNesacuvanih } from '../../../shared/forms/unsaved-changes.guard';
 import { ErrorPanel, SkeletonRows } from '../../../shared/ui/list-states';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
-import { IzvorStavke, Rezim, SablonCmd, SablonDetails, StavkaSablona } from '../data-access/online.models';
+import { IzvorStavke, PodesavanjaTesta, Rezim, SablonCmd, SablonDetails, StavkaSablona } from '../data-access/online.models';
 import { greskaStavke, maxPoenaStavki, zvezdice } from '../data-access/online.pravila';
 import { IzvorDialog } from '../ui/izvor-dialog';
+import { PODRAZUMEVANA_PODESAVANJA, PodesavanjaTestaComponent } from '../ui/podesavanja-testa';
 import { HttpErrorResponse } from '@angular/common/http';
 
 /** Lokalna stavka u editoru (izvori sa nazivima za prikaz). */
@@ -49,7 +50,7 @@ const izDetalja = (s: StavkaSablona): StavkaForme => ({
  */
 @Component({
   selector: 'app-sablon-editor',
-  imports: [ErrorPanel, FormErrorBanner, MatButton, MatCheckbox, MatIcon, PageHeader, RouterLink, SkeletonRows],
+  imports: [ErrorPanel, FormErrorBanner, MatButton, MatCheckbox, MatIcon, PageHeader, PodesavanjaTestaComponent, RouterLink, SkeletonRows],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (greskaUcitavanja(); as g) {
@@ -103,6 +104,11 @@ const izDetalja = (s: StavkaSablona): StavkaForme => ({
         <label class="polje">Prag prolaza (poeni)
           <input type="number" min="0" [value]="prag() ?? ''" (input)="postaviPrag($any($event.target).value)" data-prag />
         </label>
+      </section>
+
+      <section class="kartica" data-podesavanja-sablona>
+        <p class="tiho-uvod">Podrazumevano za nov test iz ovog šablona; menja se i na svakom testu.</p>
+        <app-podesavanja-testa [vrednost]="podesavanja()" [saSamoRacunar]="false" (promena)="podesavanja.set({ ...podesavanja(), ...$event }); izmena()" />
       </section>
 
       @if (provera()?.upozorenja?.length) {
@@ -166,6 +172,7 @@ const izDetalja = (s: StavkaSablona): StavkaForme => ({
   styles: `
     :host { display: flex; flex-direction: column; gap: 12px; }
     .akcije { display: flex; gap: 8px; }
+    .tiho-uvod { margin: 0 0 8px; color: var(--ink-2); }
     .kartica { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
     .osnovno { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
     .polje { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
@@ -220,6 +227,7 @@ export class SablonEditor implements OnInit, NemaNesacuvanih {
   protected readonly rezim = signal<Rezim>('GRUPE');
   protected readonly brojGrupa = signal(2);
   protected readonly prag = signal<number | null>(null);
+  protected readonly podesavanja = signal<PodesavanjaTesta>(PODRAZUMEVANA_PODESAVANJA);
   protected readonly stavke = signal<StavkaForme[]>([novaStavka(1)]);
   protected readonly provera = signal<SablonDetails | null>(null);
   private izmenjen = false;
@@ -248,6 +256,9 @@ export class SablonEditor implements OnInit, NemaNesacuvanih {
         naziv: s.naziv.trim(), poeni: s.poeni, broj: s.broj, nivoi: [...s.nivoi].sort(), istiTip: s.istiTip, rucno: s.rucno,
         izvori: s.izvori.map(x => x.grupaId),
       })),
+      potvrdaIdentiteta: this.podesavanja().potvrdaIdentiteta,
+      prikazPoena: this.podesavanja().prikazPoena,
+      prikazNetacnih: this.podesavanja().prikazNetacnih,
     };
   });
 
@@ -308,6 +319,10 @@ export class SablonEditor implements OnInit, NemaNesacuvanih {
     this.rezim.set(d.rezim);
     this.brojGrupa.set(d.brojGrupa);
     this.prag.set(d.pragProlaza);
+    this.podesavanja.set({
+      samoRacunar: true, potvrdaIdentiteta: d.potvrdaIdentiteta ?? true, prikazPoena: d.prikazPoena ?? 'ODMAH',
+      prikazNetacnih: d.prikazNetacnih ?? true,
+    });
     this.stavke.set(d.stavke.length ? d.stavke.map(izDetalja) : [novaStavka(1)]);
     this.provera.set(d);
     this.spreman.set(true);

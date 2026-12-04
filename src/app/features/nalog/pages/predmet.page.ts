@@ -212,12 +212,12 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
                       @if (r.online) {
                         <a class="stavka" [routerLink]="['/nalog/test', r.testId, 'rezultat']" [attr.data-test]="r.testId">
                           <span class="naziv">{{ r.tipTesta }} · {{ r.datum | datum: 'kratko' }}</span>
-                          <span class="opis">{{ poeniTesta(r.poeni) }} od {{ poeniTesta(r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (!r.racunaSe) { · ne računa se }</span>
+                          <span class="opis">{{ poeniTesta(r.poeni) }} od {{ poeniTesta(r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (r.privremeno) { · <span class="privremeno" data-privremeno>privremeno</span> } @else if (!r.racunaSe) { · ne računa se }</span>
                         </a>
                       } @else {
                         <div class="stavka" [attr.data-test]="r.testId">
                           <span class="naziv">{{ r.tipTesta }} · {{ r.datum | datum: 'kratko' }} · na papiru</span>
-                          <span class="opis">{{ poeniTesta(r.poeni) }} od {{ poeniTesta(r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (!r.racunaSe) { · ne računa se }</span>
+                          <span class="opis">{{ poeniTesta(r.poeni) }} od {{ poeniTesta(r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (r.privremeno) { · <span class="privremeno" data-privremeno>privremeno</span> } @else if (!r.racunaSe) { · ne računa se }</span>
                         </div>
                       }
                     </li>
@@ -259,6 +259,7 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
     .stavka:hover { border-color: var(--primary); }
     .naziv { font-weight: 600; overflow-wrap: anywhere; }
     .opis { color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+    .privremeno { font-weight: 600; color: var(--ink); }
     .nivo + .nivo::before { content: ' · '; }
     .citac { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .odsutan .aktivnost { color: var(--danger); }

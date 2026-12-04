@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixture';
 import type { MockApi } from './mock-api';
-import { MockOnlineTestovi } from './mock-online-testovi';
+import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
 
 /*
  * Online test, strana nastavnika (plan online testova 4 i 6, spec 7-14): šabloni (spisak, editor sa izvorima iz banke namene
@@ -121,6 +121,67 @@ test.describe('online test: nastavnik', () => {
     await expect(page.locator('[data-ulazni-kod]')).toContainText(MockOnlineTestovi.KOD_ULAZA);
     await expect(page.locator('[data-predalo]')).toContainText('Predalo 1 od 4');
     await expect(page.locator('[data-projektor-testa]')).not.toContainText('Primerović');
+  });
+
+  test('dorada 4.12.: konzola na telefonu (360 px): čekaju potvrdu, Potvrdi -> ✓ hh:mm -> Povuci, meni reda, prijava računara', async ({ page, mock }) => {
+    test.slow();
+    await page.setViewportSize({ width: 360, height: 740 });
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    mock.online.predaoStudent(id, { 1: '13', 2: 2 });
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    const red = page.locator(`[data-primerak="${mock.online.primerakStudenta(id)!.primerakId}"]`);
+    await expect(red).toContainText('GD1');
+    await expect(page.locator('[data-cekaju-potvrdu]')).toHaveText(/Čekaju potvrdu: 1/);
+    // na 360 px: ime, indeks, stanje i Potvrdi; ostalo u meniju reda; strana se ne širi
+    await expect(red.locator('[data-potvrdi-identitet]')).toBeVisible();
+    await expect(red.locator('[data-prepisivao]')).toBeHidden();
+    await expect(red.locator('[data-meni-reda]')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    // filter „Čekaju potvrdu“: samo onaj ko je ušao a nije potvrđen
+    await page.locator('[data-cekaju-potvrdu]').click();
+    await expect(page.locator('[data-primerak]')).toHaveCount(1);
+    await page.locator('[data-cekaju-potvrdu]').click();
+
+    await red.locator('[data-potvrdi-identitet]').click();
+    await expect(red.locator('[data-potvrdjen]')).toHaveText(/✓ \d\d:\d\d/);
+    await expect(page.locator('[data-cekaju-potvrdu]')).toHaveText(/Čekaju potvrdu: 0/);
+    expect(mock.zahteviZa(/^test\/\d+\/online\/primerci\/\d+\/identitet$/, 'POST').at(-1)!.telo).toEqual({ potvrdjen: true, napomena: null });
+    await red.locator('[data-potvrdjen]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Povuci' }).click();
+    await expect(red.locator('[data-potvrdi-identitet]')).toBeVisible();
+
+    // meni reda: radnje koje na širokom ekranu stoje u redu
+    await red.locator('[data-meni-reda]').click();
+    await expect(page.getByRole('menuitem', { name: 'Označi „prepisivao“' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // student bez telefona: nastavnik upiše broj sa /r; pogrešan broj ostaje u dijalogu
+    mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
+    await page.locator('[data-prijavi-racunar]').click();
+    const dijalog = page.getByRole('dialog');
+    await dijalog.locator('[data-racunar-student]').selectOption({ index: 1 });
+    await dijalog.locator('[data-racunar-broj]').fill('1111');
+    await dijalog.locator('[data-potvrdi]').click();
+    await expect(dijalog.locator('[data-racunar-greska]')).toHaveText('Nema računara sa tim brojem. Osveži stranu /r na računaru.');
+    await dijalog.locator('[data-racunar-broj]').fill(MockOnlineTestovi.BROJ_RACUNARA);
+    await dijalog.locator('[data-potvrdi]').click();
+    await expect(dijalog).toHaveCount(0);
+    expect(mock.online.racunarOdNastavnika.at(-1)).toMatchObject({ broj: MockOnlineTestovi.BROJ_RACUNARA, identitet: true });
+    expect(mock.online.zahtev?.stanje).toBe('ODOBREN');
+    await bezOzbiljnihKrsenja(page);
+  });
+
+  test('dorada 4.12.: „Šta student vidi“ i „Ko sme da radi test“ menjaju se odmah na testu', async ({ page, mock }) => {
+    const id = mock.online.napravi('ZAVRSEN', {}, NOVA_PODESAVANJA);
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="priprema"]').click();
+    await page.locator('[data-prikaz-na-objavi]').click();
+    await expect.poll(() => mock.zahteviZa(`test/${id}/online/podesavanja`, 'PATCH').at(-1)?.telo).toEqual({ prikazPoena: 'NA_OBJAVI' });
+    await page.locator('[data-samo-racunar] input').uncheck();
+    await expect.poll(() => mock.zahteviZa(`test/${id}/online/podesavanja`, 'PATCH').at(-1)?.telo).toEqual({ samoRacunar: false });
+    await expect(page.locator('[data-samo-racunar] input')).not.toBeChecked();
   });
 
   for (const rezim of ['dan', 'noc'] as const) {

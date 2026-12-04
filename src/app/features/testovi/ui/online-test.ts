@@ -13,13 +13,14 @@ import { PageHeader } from '../../../shared/ui/page-header';
 import { StatusChip } from '../../../shared/ui/status-chip';
 import { formatDatum } from '../../../shared/util/datum.pipe';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
-import { OnlineTest } from '../data-access/online.models';
+import { OnlineTest, PodesavanjaTesta } from '../data-access/online.models';
 import { NAZIV_REZIMA, NAZIV_STANJA, TabOnline, formatPoena, podrazumevaniTab, vremeIzIso } from '../data-access/online.pravila';
 import { ObjavaTesta } from './objava-testa';
 import { OnlineKonzola } from './online-konzola';
 import { OnlineOdgovori } from './online-odgovori';
 import { OnlinePriprema } from './online-priprema';
 import { OnlineRezultati } from './online-rezultati';
+import { PodesavanjaTestaComponent } from './podesavanja-testa';
 
 const TABOVI: { id: TabOnline; naziv: string }[] = [
   { id: 'priprema', naziv: 'Priprema' },
@@ -32,13 +33,14 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
  * Online test na `/testovi/:id` (plan 6, spec 7-14): zaglavlje sa stanjem i dugmadima toka (Otvori ulaz [ulazni kod], Pokreni,
  * Završi smenu, Završi evidentiranje, objava) i četiri taba: **Priprema** (izvučeno po grupi), **Uživo** (konzola na 3 s),
  * **Studenti** (rezultati, primerak, ručni poeni), **Po zadacima** (grupisani odgovori i ispravke ključa). Projektor je posebna
- * strana (`/testovi/:id/projektor`). Greške akcija idu u traku poruka (interceptor).
+ * strana (`/testovi/:id/projektor`). Greške akcija idu u traku poruka (interceptor). Na tabovima Priprema i Uživo stoje
+ * podešavanja „Šta student vidi“ i „Ko sme da radi test“ (spec 24.2-24.4): menjaju se odmah, i posle testa.
  */
 @Component({
   selector: 'app-online-test',
   imports: [
     ErrorPanel, FormsModule, MatButton, MatCheckbox, MatIcon, ObjavaTesta, OnlineKonzola, OnlineOdgovori, OnlinePriprema,
-    OnlineRezultati, PageHeader, RouterLink, SkeletonRows, StatusChip,
+    OnlineRezultati, PageHeader, PodesavanjaTestaComponent, RouterLink, SkeletonRows, StatusChip,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -106,6 +108,10 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
         }
       </nav>
 
+      @if (tab() === 'priprema' || tab() === 'uzivo') {
+        <app-podesavanja-testa class="podesavanja" [vrednost]="podesavanja(t)" [zakljucano]="radi()" (promena)="promeniPodesavanja($event)" />
+      }
+
       @switch (tab()) {
         @case ('priprema') { <app-online-priprema [test]="t" (promena)="test.set($event)" /> }
         @case ('uzivo') { <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" (promenaStanja)="ucitaj()" /> }
@@ -126,6 +132,7 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
     .destruktivno { --mat-button-filled-container-color: var(--mat-sys-error); --mat-button-filled-label-text-color: var(--mat-sys-on-error); }
     .upozorenja { margin: 0 0 12px; padding: 10px 12px 10px 28px; border: 1px solid var(--warn); border-radius: var(--radius-sm);
       background: var(--warn-soft); }
+    .podesavanja { margin-bottom: 12px; }
     .tabovi { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0; border-bottom: 1px solid var(--line); }
     .tab { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2);
       font: inherit; font-weight: 600; cursor: pointer; }
@@ -214,7 +221,9 @@ export class OnlineTestPrikaz {
   protected zavrsiEvidentiranje(): void {
     ConfirmDialog.otvori(this.dialog, {
       naslov: 'Završiti evidentiranje?',
-      tekst: 'Poeni ulaze u ocenjivanje. Ručno pregledani zadaci moraju imati poene.',
+      tekst: this.test()?.potvrdaIdentiteta
+        ? 'Poeni ulaze u ocenjivanje. Ručno pregledani zadaci moraju imati poene, a svi predati primerci potvrđen indeks.'
+        : 'Poeni ulaze u ocenjivanje. Ručno pregledani zadaci moraju imati poene.',
       potvrdi: 'Završi evidentiranje',
     }).pipe(
       filter(Boolean),
@@ -223,6 +232,25 @@ export class OnlineTestPrikaz {
         return this.api.zavrsiEvidentiranje(this.testId());
       }),
     ).subscribe({ next: () => { this.radi.set(false); this.ucitaj(); }, error: () => this.radi.set(false) });
+  }
+
+  protected podesavanja(t: OnlineTest): PodesavanjaTesta {
+    return { samoRacunar: t.samoRacunar, potvrdaIdentiteta: t.potvrdaIdentiteta, prikazPoena: t.prikazPoena, prikazNetacnih: t.prikazNetacnih };
+  }
+
+  /** Podešavanja važe odmah (i posle testa); greška ide u traku poruka, a prikaz ostaje na vrednosti servera. */
+  protected promeniPodesavanja(p: Partial<PodesavanjaTesta>): void {
+    this.radi.set(true);
+    this.api.podesavanja(this.testId(), p).subscribe({
+      next: t => {
+        this.test.set(t);
+        this.radi.set(false);
+      },
+      error: () => {
+        this.radi.set(false);
+        this.ucitaj();
+      },
+    });
   }
 
   /** Brisanje (iz zaglavlja papirnog testa ga nema): samo pre ulaza. */

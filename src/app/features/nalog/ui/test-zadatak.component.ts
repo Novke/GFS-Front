@@ -11,6 +11,9 @@ import { SlikaZadatka } from './slika-zadatka.component';
 /** Izmena jednog polja (`null` = obrisano). */
 export interface IzmenaPolja { kljuc: string; vrednost: UnetoPolja | null; }
 
+/** Natpis uz polje „više tačnih“ na testu (spec 24.5). */
+export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran odgovor poništava jedan tačan.';
+
 /**
  * Jedan zadatak online testa (spec online testova 11): slika, polja sa poenima koje nose i stanje čuvanja („Sačuvano 10:41:07“).
  * **Bez ikakve povratne informacije tačno/netačno**: jedina provera je oblik broja („Unesi broj.“), ista kao na serveru.
@@ -37,8 +40,12 @@ export interface IzmenaPolja { kljuc: string; vrednost: UnetoPolja | null; }
         @for (p of z.polja; track p.kljuc; let i = $index) {
           @let id = 'tz-' + z.zadatakId + '-' + i;
           @if (opcija(p)) {
-            <div class="polje" role="group" [attr.aria-labelledby]="id" [attr.data-polje]="p.kljuc">
+            <div class="polje" role="group" [attr.aria-labelledby]="id"
+                 [attr.aria-describedby]="p.tip === 'VISE_TACNIH' ? id + '-pravilo' : null" [attr.data-polje]="p.kljuc">
               <span class="oznaka" [id]="id">{{ oznaka(p) }} <span class="pp">({{ poeni(p.poeniPolja) }})</span></span>
+              @if (p.tip === 'VISE_TACNIH') {
+                <p class="pravilo" [id]="id + '-pravilo'" data-pravilo-vise>{{ praviloViseTacnih }}</p>
+              }
               <div class="opcije">
                 @for (op of p.opcije ?? []; track op.id) {
                   @let izabrana = izabrane(p).includes(op.id);
@@ -77,6 +84,7 @@ export interface IzmenaPolja { kljuc: string; vrednost: UnetoPolja | null; }
     .polja { display: flex; flex-direction: column; gap: 12px; }
     .polje { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .oznaka { font-weight: 600; }
+    .pravilo { margin: 0; color: var(--ink-2); font-size: 14px; }
     .pp { color: var(--ink-2); font-weight: 400; font-family: var(--font-mono); }
     .opcije { display: flex; flex-direction: column; gap: 8px; }
     .opcija {
@@ -101,6 +109,8 @@ export interface IzmenaPolja { kljuc: string; vrednost: UnetoPolja | null; }
   `,
 })
 export class TestZadatak {
+  /** Pravilo bodovanja „više tačnih“ (spec 24.5): mora da se zna pre odgovora. */
+  protected readonly praviloViseTacnih = PRAVILO_VISE_TACNIH;
   readonly zadatak = input.required<ZadatakTesta>();
   readonly uneto = input<Record<string, UnetoPolja>>({});
   readonly status = input<StatusCuvanja>('cisto');

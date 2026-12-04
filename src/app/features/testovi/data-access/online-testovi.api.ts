@@ -6,6 +6,7 @@ import { LOCAL_ERRORS } from '../../../core/api/api-error';
 import { API_URL } from '../../../core/api/api-url';
 import type { OpcijeZahteva } from '../../../core/api/opcije-zahteva';
 import {
+  IdentitetCmd, PodesavanjaTestaCmd, RacunarCmd,
   CvorBankeTesta, IspravkaCmd, IzvuciCmd, KandidatiStudenti, KonzolaTesta, NoviOnlineTestCmd, OdgovoriTesta, OnlineTest,
   PrimerakNastavnika, RezultatiTesta, SablonCmd, SablonDetails, SablonInfo, VarijantaZaIzbor,
 } from './online.models';
@@ -145,6 +146,27 @@ export class OnlineTestoviApi {
 
   konzola(id: number, o: OpcijeZahteva = {}): Observable<KonzolaTesta> {
     return this.http.get<KonzolaTesta>(`${this.test(id)}/konzola`, this.k(o));
+  }
+
+  /**
+   * Potvrda indeksa (spec 24.3): `potvrdjen: false` povlači potvrdu (i na primercima istog studenta sa istog računara istog dana).
+   * 409 `Student još nije ušao u test.`, `Evidentiranje je završeno.`, `Primerak je poništen.`; 400 bez napomene posle zatvaranja smene.
+   */
+  identitet(id: number, primerakId: number, cmd: IdentitetCmd, o: OpcijeZahteva = {}): Observable<KonzolaTesta> {
+    return this.http.post<KonzolaTesta>(`${this.test(id)}/primerci/${primerakId}/identitet`, cmd, this.k(o));
+  }
+
+  /**
+   * „Prijavi računar umesto studenta“: 404 `Nema računara sa tim brojem. Osveži stranu /r na računaru.`, 409 `Dva računara imaju isti
+   * broj. Osveži stranu /r na jednom.`, 404 `Student nije na testu.`, 400 broj nije od četiri cifre.
+   */
+  racunar(id: number, cmd: RacunarCmd, o: OpcijeZahteva = {}): Observable<KonzolaTesta> {
+    return this.http.post<KonzolaTesta>(`${this.test(id)}/racunar`, cmd, this.k(o));
+  }
+
+  /** „Šta student vidi“ i „Ko sme da radi test“; važi odmah, i posle testa. */
+  podesavanja(id: number, cmd: PodesavanjaTestaCmd, o: OpcijeZahteva = {}): Observable<OnlineTest> {
+    return this.http.patch<OnlineTest>(`${this.test(id)}/podesavanja`, cmd, this.k(o));
   }
 
   // ---------------------------------------------------------------------------------------------- rezultati i ispravke
