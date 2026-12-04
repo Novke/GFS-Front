@@ -92,6 +92,9 @@ export class KonzolaKontroleComponent {
           { tip: 'RANG_LISTA', oznaka: 'Rang-lista', taster: 'L', ikona: 'leaderboard', ukljuceno: s.rangListaPrikazana && s.rangPrikaz !== 'PREDAVANJE' },
           { tip: 'RANG_PREDAVANJA', oznaka: 'Rang predavanja', taster: 'Shift+L', ikona: 'leaderboard', ukljuceno: s.rangListaPrikazana && s.rangPrikaz === 'PREDAVANJE' },
           { tip: 'PONOVI', oznaka: zadatak ? 'Ponovi zadatak' : 'Ponovi pitanje', taster: 'R', ikona: 'replay', ukljuceno: null },
+          // bez runde na sledeći slajd, preskočeno se ne računa (samo pre otvaranja); ovde i kratko, jer bi novi red ili duža
+          // oznaka (dva reda) povećali konzolu preko 768 px na 1366 (e2e uzivo-formule-tekst, konzola 1366)
+          { tip: 'PRESKOCI', oznaka: 'Preskoči', taster: 'Shift+→', ikona: 'redo', ukljuceno: null },
         ],
       },
       {

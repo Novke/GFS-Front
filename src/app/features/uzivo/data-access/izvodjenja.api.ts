@@ -63,6 +63,12 @@ export class IzvodjenjaApi {
     return this.http.put<NastavnickoStanje>(`${this.api}/izvodjenja/${id}/runde/${rundaId}/sakrij`, { kljuc, sakriven }, { context: this.context });
   }
 
+  /** Isključi rundu iz računanja (rang tačnosti, „Tačno x od y”, poeni) ili je vrati; vraća ceo pregled. */
+  neRacunaSe(id: number, rundaId: number, neRacunaSe: boolean): Observable<IzvodjenjeRezultati> {
+    return this.http.put<IzvodjenjeRezultati>(`${this.api}/izvodjenja/${id}/runde/${rundaId}/ne-racuna-se`, { neRacunaSe },
+      { context: this.context });
+  }
+
   rezultati(id: number): Observable<IzvodjenjeRezultati> {
     return this.http.get<IzvodjenjeRezultati>(`${this.api}/izvodjenja/${id}/rezultati`, { context: this.context });
   }

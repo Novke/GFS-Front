@@ -17,6 +17,7 @@ export function precice(kontekst: KontekstPrecica): Red[] {
     : [];
   const redovi: Red[] = [
     { tasteri: ['→', 'PageDown', 'Enter'], opis: 'Dalje: sledeća stavka, otvori ili zatvori pitanje, sledeći slajd' },
+    { tasteri: ['Shift', '→'], opis: 'Preskoči pitanje ili zadatak bez otvaranja (ne ulazi u rang i „Tačno x od y”)' },
     { tasteri: ['←', 'PageUp'], opis: 'Nazad' },
     { tasteri: ['Home'], opis: 'Prijava (QR i kod)' },
     { tasteri: ['End'], opis: 'Poslednji slajd' },

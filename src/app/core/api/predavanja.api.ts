@@ -93,14 +93,14 @@ export class PredavanjaApi {
   }
 
   /**
-   * Predavanje sa najvećim `rb` (prazna strana kad predavanja nema): jedan zahtev `pretraga` sa `size=1&sort=rb,desc`,
-   * bez filtera. Server novom predavanju dodeljuje `max(rb) + 1` preko svih predavanja (`findPoslednjiRB`, ne po paru
-   * predmet + grupa), pa je to i predlog rednog broja. Greška je tiha, pozivalac je prikazuje sam.
+   * Predavanje grupe sa najvećim `rb` (prazna strana kad grupa nema predavanje): jedan zahtev `pretraga` sa
+   * `grupaId`, `size=1&sort=rb,desc`. Server novom predavanju grupe dodeljuje `max(rb) + 1` te grupe (svih predmeta,
+   * jer je redni broj jedinstven po grupi), pa je to i predlog rednog broja. Greška je tiha, pozivalac je prikazuje sam.
    */
-  poslednjiRb(): Observable<Strana<PredavanjeListItem>> {
+  poslednjiRb(grupa: number): Observable<Strana<PredavanjeListItem>> {
     return this.pretraga(
       {
-        filteri: { predmet: null, grupa: null, godina: null, status: null, q: null, od: null, do: null },
+        filteri: { predmet: null, grupa, godina: null, status: null, q: null, od: null, do: null },
         sort: 'rb,desc',
         strana: 1,
         velicina: 1,

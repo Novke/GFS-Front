@@ -6,7 +6,9 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { IzvodjenjeInfo, IzvodjenjeRezultati, PitanjeSnimak, PregledZadatka, RezultatPitanja } from '../data-access/uzivo.models';
-import { IzvodjenjePregledPage, ishodUkupno, oznakeRundi, procenatTacnihTekst, unetoUcesnika } from './izvodjenje-pregled.page';
+import {
+  IzvodjenjePregledPage, imaPrekidacRacunanja, ishodUkupno, oznakeRundi, procenatTacnihTekst, rundaSeRacuna, unetoUcesnika,
+} from './izvodjenje-pregled.page';
 import { CrtezIzvodjenja } from '../crtanje/crtanje.models';
 import { oznakaStrane } from '../crtanje/crtezi-izvodjenja.component';
 import { infoSlajd } from '../data-access/izvodjenje-podaci.testing';
@@ -116,6 +118,26 @@ describe('oznakeRundi', () => {
   });
 });
 
+describe('rundaSeRacuna i imaPrekidacRacunanja', () => {
+  it('zadatak i pitanje sa tačnim se računaju, anketa i procena bez tačne vrednosti ne', () => {
+    expect(rundaSeRacuna(zadatakRunda(1, 20, 20))).toBe(true);
+    expect(rundaSeRacuna(runda(1, 1, 10))).toBe(true);
+    expect(rundaSeRacuna(runda(1, 1, 10, { pitanje: { ...snimak(1, 10), tip: 'ANKETA' } }))).toBe(false);
+    expect(rundaSeRacuna(runda(1, 1, 10, { pitanje: { ...snimak(1, 10), tip: 'BROJ', brojTacno: null } }))).toBe(false);
+    expect(rundaSeRacuna(runda(1, 1, 10, { pitanje: { ...snimak(1, 10), tip: 'BROJ', brojTacno: 4 } }))).toBe(true);
+    expect(rundaSeRacuna(runda(1, 1, 10, { pitanje: { ...snimak(1, 10), tip: 'KRATAK_TEKST', prihvatljiviOdgovori: ['a'] } }))).toBe(true);
+  });
+
+  it('prekidač samo na poslednjoj rundi slajda; isključena anketa ga zadržava da bi mogla da se vrati', () => {
+    expect(imaPrekidacRacunanja(runda(1, 1, 10, { poslednjaRunda: true }))).toBe(true);
+    expect(imaPrekidacRacunanja(runda(1, 1, 10, { poslednjaRunda: false }))).toBe(false);
+    expect(imaPrekidacRacunanja(runda(1, 1, 10))).toBe(false); // stariji backend
+    const anketa = { ...snimak(1, 10), tip: 'ANKETA' as const };
+    expect(imaPrekidacRacunanja(runda(1, 1, 10, { pitanje: anketa, poslednjaRunda: true }))).toBe(false);
+    expect(imaPrekidacRacunanja(runda(1, 1, 10, { pitanje: anketa, poslednjaRunda: true, neRacunaSe: true }))).toBe(true);
+  });
+});
+
 describe('IzvodjenjePregledPage', () => {
   let http: HttpTestingController;
 
@@ -137,6 +159,41 @@ describe('IzvodjenjePregledPage', () => {
   }
 
   afterEach(() => http.verify());
+
+  it('„Ne računaj” šalje PUT, prikazuje oznaku iz odgovora i ponovo učitava rang', () => {
+    const prva = runda(1, 1, 10, { poslednjaRunda: false, brojOdgovora: 0, procenatTacnih: null });
+    const druga = runda(2, 2, 10, { poslednjaRunda: true, brojOdgovora: 0, procenatTacnih: null });
+    const el = otvori({ izvodjenje: INFO, takmicenje: false, pitanja: [prva, druga], rangLista: [] });
+    const dugmad = el.querySelectorAll<HTMLButtonElement>('[data-prekidac-racunanja]');
+    expect(dugmad.length).toBe(1);
+    expect(dugmad[0].getAttribute('aria-pressed')).toBe('false');
+    expect(dugmad[0].textContent?.trim()).toBe('Ne računaj');
+
+    dugmad[0].click();
+    TestBed.inject(ApplicationRef).tick();
+    expect(dugmad[0].disabled).toBe(true);
+    const put = http.expectOne('api/izvodjenja/5/runde/2/ne-racuna-se');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ neRacunaSe: true });
+    put.flush({ izvodjenje: INFO, takmicenje: false, pitanja: [prva, { ...druga, neRacunaSe: true }], rangLista: [] });
+    http.expectOne('api/izvodjenja/5/rang').flush([]);
+    TestBed.inject(ApplicationRef).tick();
+
+    const dugme = el.querySelector<HTMLButtonElement>('[data-prekidac-racunanja]')!;
+    expect(dugme.getAttribute('aria-pressed')).toBe('true');
+    expect(dugme.textContent?.trim()).toBe('Vrati u računanje');
+    expect(el.querySelectorAll('[data-ne-racuna-se]').length).toBe(1);
+  });
+
+  it('greška pri promeni računanja ostaje uz tu rundu', () => {
+    const el = otvori({ izvodjenje: INFO, takmicenje: false, pitanja: [runda(2, 1, 10, { poslednjaRunda: true })], rangLista: [] });
+    el.querySelector<HTMLButtonElement>('[data-prekidac-racunanja]')!.click();
+    http.expectOne('api/izvodjenja/5/runde/2/ne-racuna-se')
+      .flush({ reason: 'Runda nije pronađena.' }, { status: 404, statusText: 'Not Found' });
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Runda nije pronađena.');
+    expect(el.querySelector<HTMLButtonElement>('[data-prekidac-racunanja]')!.disabled).toBe(false);
+  });
 
   it('zaglavlje, karte pitanja, oznake rundi i rang-lista', () => {
     const el = otvori({
