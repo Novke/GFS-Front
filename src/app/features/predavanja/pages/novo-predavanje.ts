@@ -7,7 +7,7 @@ import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatSelect, MatOption } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
+import { catchError, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
 
 import { toApiError } from '../../../core/api/api-error';
 import { JE_ID } from '../../../core/route-matchers';
@@ -28,7 +28,7 @@ function idIzParametra(v: string | undefined): number | null {
 
 /**
  * Započinjanje predavanja (`/predavanja/novo?predmet&grupa`): predmet i grupa su obavezni, datum je danas, a redni broj
- * se predlaže kao najveći postojeći + 1, isto što dodeljuje server ("Biće predavanje broj N"). "Započni" -> `POST predavanja/start` -> detalj.
+ * se predlaže kao najveći broj izabrane grupe + 1, isto što dodeljuje server ("Biće predavanje broj N"). "Započni" -> `POST predavanja/start` -> detalj.
  * Greška servera ide u traku iznad forme (`LOCAL_ERRORS`), ne u snackbar.
  *
  * `predmet` i `grupa` su ulazi iz query parametara (`withComponentInputBinding`): predizbor iz filtera liste.
@@ -72,13 +72,22 @@ export class NovoPredavanje implements OnInit {
   protected readonly danas = formatDatum(new Date());
 
   /**
-   * Redni broj koji će server dodeliti: `max(rb) + 1` preko svih predavanja, učitano jednom pri otvaranju. Prazna baza
-   * daje 1; greška je tiha (nema predloga, "Započni" radi i bez njega).
+   * Redni broj koji će server dodeliti: `max(rb) + 1` u izabranoj grupi, učitan pri svakom izboru grupe (nova grupa
+   * prekida stari zahtev). Bez grupe nema predloga; grupa bez predavanja daje 1; greška je tiha (nema predloga,
+   * "Započni" radi i bez njega).
    */
   protected readonly sledeciRb = toSignal(
-    this.api.poslednjiRb().pipe(
-      map(s => (s?.content?.[0]?.rb ?? 0) + 1),
-      catchError(() => of(null)),
+    this.forma.controls.grupa.valueChanges.pipe(
+      startWith(this.forma.controls.grupa.value),
+      distinctUntilChanged(),
+      switchMap(grupa =>
+        grupa === null
+          ? of(null)
+          : this.api.poslednjiRb(grupa).pipe(
+              map(s => (s?.content?.[0]?.rb ?? 0) + 1),
+              catchError(() => of(null)),
+            ),
+      ),
     ),
     { initialValue: null },
   );

@@ -74,6 +74,30 @@ describe('dozvoljeneKomande', () => {
     expect(dozvoljeneKomande(stanje({ imaRangPredavanja: true })).has('RANG_PREDAVANJA')).toBe(true);
     expect(dozvoljeneKomande(stanje({ rangListaPrikazana: true, rangPrikaz: 'PREDAVANJE' })).has('RANG_PREDAVANJA')).toBe(true);
   });
+
+  it('FAJLOVI (K) samo kad link postoji (na prijavi i na slajdu, i sa praznim spiskom)', () => {
+    const fajlovi = { kod: '1234', link: 'gfs.trif.rs/f/1234', fajlovi: [] };
+    expect(dozvoljeneKomande(stanje()).has('FAJLOVI')).toBe(false);
+    expect(dozvoljeneKomande(stanje({ fajlovi: null })).has('FAJLOVI')).toBe(false);
+    expect(dozvoljeneKomande(stanje({ fajlovi })).has('FAJLOVI')).toBe(true);
+    expect(dozvoljeneKomande(stanje({ prikaz: 'SLAJD', indeks: 0, trenutniSlajd: infoSlajd(), fajlovi, fajloviNaTabli: true })).has('FAJLOVI')).toBe(true);
+  });
+});
+
+describe('PRESKOCI (Shift+→)', () => {
+  it('samo na pitanju ili zadatku pre otvaranja', () => {
+    expect(dozvoljeneKomande(naPitanju('CEKA')).has('PRESKOCI')).toBe(true);
+    expect(dozvoljeneKomande(naZadatku('CEKA')).has('PRESKOCI')).toBe(true);
+    expect(dozvoljeneKomande(naPitanju('OTVORENO')).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(naPitanju('ZATVORENO')).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(naZadatku('ZATVORENO')).has('PRESKOCI')).toBe(false);
+  });
+
+  it('ne na prijavi, kraju ni na slajdu bez runde', () => {
+    expect(dozvoljeneKomande(stanje()).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(stanje({ prikaz: 'KRAJ', indeks: 3 })).has('PRESKOCI')).toBe(false);
+    expect(dozvoljeneKomande(stanje({ prikaz: 'SLAJD', indeks: 0, trenutniSlajd: infoSlajd() })).has('PRESKOCI')).toBe(false);
+  });
 });
 
 describe('dozvoljeneKomande na Zadatak slajdu', () => {

@@ -18,6 +18,7 @@ import { NivoComponent } from '../../../shared/ui/nivo.component';
 import { RangTacnostiTabela } from '../../../shared/ui/rang-tacnosti-tabela';
 import { RangApi, RangTacnostiStavka } from '../../../core/api/rang.api';
 import { BreadcrumbService } from '../../../core/layout/breadcrumbs';
+import { CrteziIzvodjenjaComponent } from '../crtanje/crtezi-izvodjenja.component';
 
 /** "Odgovora 23 · tačnih 61 %"; bez procenta kad pitanje nema tačan odgovor ili niko nije odgovorio. */
 export function procenatTacnihTekst(p: Pick<RezultatPitanja, 'brojOdgovora' | 'procenatTacnih'>): string {
@@ -59,6 +60,27 @@ export function oznakeRundi(pitanja: readonly RezultatPitanja[]): OznakaRunde[] 
     vidjeno.set(k, runda);
     return { runda, ukupno: ukupno.get(k) ?? 1 };
   });
+}
+
+/**
+ * Da li runda ulazi u rang tačnosti kad nije isključena (server `RangTacnosti.Runda.boduje`): zadatak uvek, pitanje samo sa
+ * tačnim odgovorom. Anketa i procena bez tačne vrednosti ionako se ne računaju, pa za njih nema prekidača „Ne računa se”.
+ */
+export function rundaSeRacuna(p: Pick<RezultatPitanja, 'pitanje' | 'zadatak'>): boolean {
+  if (p.zadatak) return true;
+  const q = p.pitanje;
+  if (!q) return false;
+  switch (q.tip) {
+    case 'JEDAN_TACAN': case 'VISE_TACNIH': case 'TACNO_NETACNO': return true;
+    case 'BROJ': return q.brojTacno !== null;
+    case 'KRATAK_TEKST': return !!q.prihvatljiviOdgovori?.length;
+    default: return false;
+  }
+}
+
+/** Prekidač „Ne računa se” postoji samo na rundi koja važi za svoj slajd i koja bi se inače računala (ili je već isključena). */
+export function imaPrekidacRacunanja(p: RezultatPitanja): boolean {
+  return p.poslednjaRunda === true && (rundaSeRacuna(p) || p.neRacunaSe === true);
 }
 
 /** Putanja grupe zadatka od korena: "Konverzije › 2 → 10". */
@@ -106,14 +128,23 @@ export function ishodUkupno(u: UcesnikZadatka): string {
   return u.tacno === true ? 'tačno' : u.tacno === false ? 'netačno' : '—';
 }
 
-/** Pregled sačuvanog izvođenja posle časa (spec 6.2): pitanja i zadaci po redu otvaranja sa rezultatima i rang-lista. */
+/**
+ * Pregled sačuvanog izvođenja posle časa (spec 6.2): pitanja i zadaci po redu otvaranja sa rezultatima i rang-lista, pa
+ * kartica „Crteži” (i kad rezultati nisu čuvani).
+ */
 @Component({
   selector: 'app-izvodjenje-pregled',
   changeDetection: ChangeDetectionStrategy.OnPush,
   // nastavnički prikaz: formula šira od okvira se smanjuje (telefon nema ovaj provajder: skrol u sebi)
   providers: [{ provide: MERA_FORMULE, useValue: meriFormule }],
+  // samo ovaj (lenji) ekran: van globalnog CSS-a, zbog budžeta početnog paketa
+  styles: `
+    .uz-pr-racunanje { margin-left: auto; align-self: center; }
+    .uz-pr-ne-racuna { background: color-mix(in srgb, var(--warn) 18%, var(--surface)); color: var(--ink); }
+    .uz-pr-karta:has([data-ne-racuna-se]) .uz-pr-sadrzaj { opacity: 0.6; }
+  `,
   imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, RangListaComponent, RezultatPrikazComponent,
-    TekstFormuleComponent, ZadatakRezultatComponent, NivoComponent, RangTacnostiTabela],
+    TekstFormuleComponent, ZadatakRezultatComponent, NivoComponent, RangTacnostiTabela, CrteziIzvodjenjaComponent],
   template: `
     <div class="uz-ed-strana uz-pr">
       @if (greska(); as g) {
@@ -177,7 +208,23 @@ export function ishodUkupno(u: UcesnikZadatka): string {
                     <app-nivo [nivo]="z.nivo" natpisTekst="Nivo runde" data-nivo-runde />
                   }
                 }
+                @if (k.p.neRacunaSe) {
+                  <span class="uz-cip uz-pr-ne-racuna" data-ne-racuna-se>Ne računa se</span>
+                }
+                @if (imaPrekidac(k.p)) {
+                  <button mat-stroked-button type="button" class="uz-pr-racunanje" data-prekidac-racunanja
+                          [attr.aria-pressed]="!!k.p.neRacunaSe" [disabled]="menjaSe() === k.p.rundaId"
+                          [attr.aria-describedby]="'racunanje-' + k.p.rundaId"
+                          (click)="promeniRacunanje(r.izvodjenje.id, k.p)">
+                    {{ k.p.neRacunaSe ? 'Vrati u računanje' : 'Ne računaj' }}
+                  </button>
+                }
               </header>
+              @if (greskaRunde(); as g) {
+                @if (g.rundaId === k.p.rundaId) {
+                  <p class="uz-ed-greska" role="alert">{{ g.poruka }}</p>
+                }
+              }
               <div class="uz-pr-sadrzaj">
                 @if (k.p.pitanje; as pitanje) {
                   <app-tekst-formule class="uz-md uz-pr-tekst" [tekst]="pitanje.tekst" [markdown]="true" />
@@ -237,6 +284,13 @@ export function ishodUkupno(u: UcesnikZadatka): string {
                 @if (k.oznaka.ukupno > 1 && takmicenje() && k.oznaka.runda < k.oznaka.ukupno) {
                   <span class="uz-ed-napomena">Za poene važi samo poslednja runda.</span>
                 }
+                @if (imaPrekidac(k.p)) {
+                  <span class="uz-ed-napomena" [id]="'racunanje-' + k.p.rundaId">
+                    {{ k.p.neRacunaSe
+                      ? 'Isključeno: ne ulazi u rang tačnosti, „Tačno x od y” ni poene (ni ranije runde ovog slajda).'
+                      : 'Ako je preskočeno ili niko nije stigao da odgovori, „Ne računaj” ga izbacuje iz ranga tačnosti i poena.' }}
+                  </span>
+                }
               </p>
             </section>
           } @empty {
@@ -253,6 +307,8 @@ export function ishodUkupno(u: UcesnikZadatka): string {
             </section>
           }
         }
+        <!-- crteži se čuvaju i kad odgovori ne (spec crtanja 5.6) -->
+        <app-crtezi-izvodjenja [izvodjenjeId]="r.izvodjenje.id" [prezentacijaId]="r.izvodjenje.prezentacija.id" />
       } @else if (!greska()) {
         <mat-progress-bar mode="indeterminate" aria-label="Učitavanje pregleda" />
       }
@@ -269,6 +325,10 @@ export class IzvodjenjePregledPage {
   protected readonly rang = signal<RangTacnostiStavka[] | null>(null);
   protected readonly rangGreska = signal<string | null>(null);
   private readonly rangApi = inject(RangApi);
+  /** Runda čije se računanje upravo menja (dugme je onemogućeno dok server ne odgovori). */
+  protected readonly menjaSe = signal<number | null>(null);
+  protected readonly greskaRunde = signal<{ rundaId: number; poruka: string } | null>(null);
+  protected readonly imaPrekidac = imaPrekidacRacunanja;
 
   protected readonly url = medijUrl;
   protected readonly tekst = procenatTacnihTekst;
@@ -298,6 +358,29 @@ export class IzvodjenjePregledPage {
       },
       error: e => this.greska.set(razlogGreske(e, 'Pregled nije učitan.')),
     });
+    this.ucitajRang(id);
+  }
+
+  /** Isključuje rundu iz računanja ili je vraća; server vraća ceo pregled, a rang tačnosti se učitava ponovo. */
+  protected promeniRacunanje(id: number, p: RezultatPitanja): void {
+    if (this.menjaSe() !== null) return;
+    this.menjaSe.set(p.rundaId);
+    this.greskaRunde.set(null);
+    this.api.neRacunaSe(id, p.rundaId, !p.neRacunaSe).subscribe({
+      next: r => {
+        this.menjaSe.set(null);
+        this.podaci.set(r);
+        this.ucitajRang(id);
+      },
+      error: e => {
+        this.menjaSe.set(null);
+        this.greskaRunde.set({ rundaId: p.rundaId, poruka: razlogGreske(e, 'Promena nije sačuvana.') });
+      },
+    });
+  }
+
+  private ucitajRang(id: number): void {
+    this.rangGreska.set(null);
     this.rangApi.izvodjenje(id).subscribe({
       next: r => this.rang.set(r),
       error: e => this.rangGreska.set(razlogGreske(e, 'Rang nije učitan.')),

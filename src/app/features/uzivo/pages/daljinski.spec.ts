@@ -197,6 +197,18 @@ describe('DaljinskiPage', () => {
       await zavrsi(f);
     }));
 
+  it('Preskoči: samo pre otvaranja pitanja ili zadatka, šalje PRESKOCI', saLaznimSatom(async () => {
+    stanjeS.set(naZadatku('CEKA'));
+    const f = await prikazi();
+    dugme(f, 'Preskoči')!.click();
+    expect(lazniStore.komanda).toHaveBeenCalledWith('PRESKOCI');
+
+    stanjeS.set(naPitanju('OTVORENO'));
+    await osvezi(f);
+    expect(dugme(f, 'Preskoči')).toBeUndefined();
+    await zavrsi(f);
+  }));
+
   it('"čekirano N" u traci samo za izvođenje sa predavanja', saLaznimSatom(async () => {
     stanjeS.set(naInfo({ brojCekiranih: 7, brojOcekivanih: 9 }));
     const f = await prikazi();
