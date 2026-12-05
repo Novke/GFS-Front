@@ -77,9 +77,14 @@ describe('PredmetPage', () => {
     http.expectOne(`${P}/prezentacije`).flush([]);
     http.expectOne(`${P}/vezbanje`).flush([]);
     http.expectOne(`${P}/fajlovi`).flush([{ prezentacijaId: 4, naziv: 'Vežbe 3', odrzana: '2026-10-28T11:30:00', fajlovi: [
-      { id: 7, naziv: 'Zadaci.docx', vrsta: 'DOCX', velicina: 20480 }, { id: 8, naziv: 'Podaci.xlsx', vrsta: 'XLSX', velicina: 2048 }] }]);
+      { id: 7, naziv: 'Zadaci.docx', vrsta: 'DOCX', velicina: 20480 }, { id: 8, naziv: 'Podaci.xlsx', vrsta: 'XLSX', velicina: 2048 },
+      { id: 9, naziv: 'Kako se radi.html', vrsta: 'HTML', velicina: 4096 }] }]);
     await stabilno();
     expect(el().querySelector('[data-fajlovi] h3')?.textContent).toBe('Fajlovi');
+    // HTML: „Otvori” vodi na stranicu materijala ovog predmeta; Word i Excel nemaju „Otvori”
+    expect(el().querySelector('[data-fajl="9"] [data-otvori]')?.getAttribute('href')).toBe('/nalog/predmet/3/materijal/9');
+    expect(el().querySelector('[data-fajl="9"] [data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/9');
+    expect(el().querySelectorAll('[data-otvori]')).toHaveLength(1);
     expect(el().querySelector('[data-fajlovi] h4')?.textContent).toContain('Vežbe 3');
     expect(el().querySelector('[data-fajl="7"] [data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/7');
     el().querySelector<HTMLButtonElement>('[data-fajl="7"] [data-mejl]')!.click();

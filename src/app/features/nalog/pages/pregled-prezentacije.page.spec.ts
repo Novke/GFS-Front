@@ -77,10 +77,13 @@ describe('PregledPrezentacijePage', () => {
 
   it('fajlovi uz prezentaciju su na vrhu, iznad slajdova; slanje na mejl; bez fajlova nema odeljka', async () => {
     await otvori();
-    http.expectOne(URL).flush({ ...PREGLED, fajlovi: [{ id: 7, naziv: 'Zadaci.docx', vrsta: 'DOCX', velicina: 20480 }] });
+    http.expectOne(URL).flush({ ...PREGLED, fajlovi: [{ id: 7, naziv: 'Zadaci.docx', vrsta: 'DOCX', velicina: 20480 },
+      { id: 9, naziv: 'Skripta.html', vrsta: 'HTML', velicina: 4096 }] });
     await stabilno();
     const odeljak = el().querySelector('[data-fajlovi]')!;
     expect(odeljak.textContent).toContain('Zadaci.docx');
+    expect(odeljak.querySelector('[data-fajl="9"] [data-otvori]')?.getAttribute('href')).toBe('/nalog/predmet/3/materijal/9');
+    expect(odeljak.querySelector('[data-fajl="7"] [data-otvori]')).toBeNull();
     expect(odeljak.compareDocumentPosition(el().querySelector('li.slajd')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(odeljak.querySelector('[data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/7');
     odeljak.querySelector<HTMLButtonElement>('[data-mejl]')!.click();

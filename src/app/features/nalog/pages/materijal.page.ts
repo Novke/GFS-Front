@@ -1,0 +1,180 @@
+import {
+  ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+
+import { FajlKratko, jeHtml, nazivBezHtml, urlPrikazaNaloga } from '../../../shared/util/fajlovi';
+import { porukaGreske } from '../data-access/nalog.pravila';
+import { PortalApi } from '../data-access/portal.api';
+import { idIzRute, putanjaPrijave, status } from '../data-access/portal.pravila';
+
+/** `ucitava` spisak, `nema` (tuđe, nepostojeće, ne-HTML), `greska` (mreža, server), `prikaz`, `napustio` (okvir je otišao sa materijala). */
+type Stanje = 'ucitava' | 'nema' | 'greska' | 'prikaz' | 'napustio';
+
+/** Sandbox okvira: samo skripte (koraci na klik). Nikad `allow-same-origin`, `allow-forms`, `allow-popups` ni `allow-top-navigation`. */
+export const SANDBOX_MATERIJALA = 'allow-scripts';
+
+/**
+ * HTML materijal uz prezentaciju (`/nalog/predmet/:predmetId/materijal/:fajlId`, spec HTML materijala 2026-12-05, odluka 6):
+ * tanka traka (← Nazad na predmet, naziv bez `.html`) i ispod nje materijal preko celog ostatka ekrana. Van ljuske tabova
+ * (ceo ekran, bez donjih tabova) i lenja.
+ *
+ * Naziv i pravo daje postojeći spisak fajlova predmeta (`GET api/public/nalog/predmeti/<id>/fajlovi`): fajl kog tu nema
+ * ili nije HTML je "Materijal nije pronađen." bez okvira. Materijal je `<iframe sandbox="allow-scripts"
+ * referrerpolicy="no-referrer">` sa `src` = `api/public/nalog/fajlovi/<id>/prikaz`; server ga šalje sa
+ * `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; ...`, pa je i sam (otvoren u kartici) neprozirnog
+ * porekla. Okvir se pravi kroz DOM sa `sandbox` i `src` postavljenim **pre** umetanja (bez `bypassSecurityTrust*` i bez
+ * početnog `about:blank`). Ako se okvir učita drugi put (materijal je otišao na drugu adresu ili se sam osvežio), okvir se
+ * uklanja i stranica nudi "Otvori ponovo": student ne ostaje na tuđoj strani koja izgleda kao GFS. 401 vodi na prijavu sa
+ * povratkom ovde.
+ */
+@Component({
+  selector: 'app-materijal-page',
+  imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <header class="traka">
+      <a class="nazad" [routerLink]="nazad()" data-nazad>← Nazad na predmet</a>
+      <h1 class="naslov" data-naslov>{{ naslov() }}</h1>
+    </header>
+    @switch (stanje()) {
+      @case ('nema') {
+        <p class="poruka" role="alert" data-nema>Materijal nije pronađen.</p>
+      }
+      @case ('greska') {
+        <div class="poruka" role="alert" data-greska>
+          <p>{{ greska() }}</p>
+          <button type="button" class="dugme" (click)="ucitaj()">Pokušaj ponovo</button>
+        </div>
+      }
+      @case ('napustio') {
+        <div class="poruka" role="alert" data-napustio>
+          <p>Materijal je pokušao da otvori drugu stranu, pa je zatvoren.</p>
+          <button type="button" class="dugme" (click)="prikazi()">Otvori ponovo</button>
+        </div>
+      }
+    }
+    @if (stanje() === 'ucitava' || (stanje() === 'prikaz' && !ucitan())) {
+      <p class="ucitava" role="status" data-ucitava>Učitavam…</p>
+    }
+    <div class="okvir" #okvir></div>
+  `,
+  styles: `
+    :host { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; background: var(--surface); color: var(--ink); }
+    .traka { display: flex; flex: none; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px;
+      border-bottom: 1px solid var(--line); background: var(--surface); }
+    .nazad { display: inline-flex; flex: none; align-items: center; min-height: 44px; color: var(--primary); font-weight: 600; }
+    .nazad:focus-visible, .dugme:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .naslov { min-width: 0; margin: 0; overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+    .poruka { margin: 16px; color: var(--ink); }
+    .poruka p { margin: 0 0 12px; }
+    .dugme { min-height: 44px; padding: 0 16px; border: 1px solid var(--primary); border-radius: var(--radius-sm);
+      background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 600; cursor: pointer; }
+    .ucitava { margin: 16px; color: var(--ink-2); }
+    .okvir { display: flex; flex: 1; min-height: 0; }
+    /* okvir pravi kod (DOM), pa nema atribut enkapsulacije */
+    .okvir ::ng-deep iframe { display: block; flex: 1; width: 100%; min-height: 0; border: 0; }
+  `,
+})
+export class MaterijalPage {
+  /** `:predmetId` i `:fajlId` iz rute (`withComponentInputBinding`). */
+  readonly predmetId = input<string | null | undefined>(null);
+  readonly fajlId = input<string | null | undefined>(null);
+
+  private readonly api = inject(PortalApi);
+  private readonly router = inject(Router);
+  private readonly dokument = inject(DOCUMENT);
+  private readonly okvir = viewChild<ElementRef<HTMLElement>>('okvir');
+
+  private readonly predmet = computed(() => idIzRute(this.predmetId()));
+  private readonly fajlBroj = computed(() => idIzRute(this.fajlId()));
+  protected readonly fajl = signal<FajlKratko | null>(null);
+  protected readonly stanje = signal<Stanje>('ucitava');
+  protected readonly greska = signal('');
+  /** Okvir je javio prvo učitavanje (materijal je tu). */
+  protected readonly ucitan = signal(false);
+  protected readonly naslov = computed(() => {
+    const f = this.fajl();
+    return f ? nazivBezHtml(f.naziv) : 'Materijal';
+  });
+  protected readonly nazad = computed(() => {
+    const p = this.predmet();
+    return p === null ? '/nalog/predmeti' : `/nalog/predmet/${p}`;
+  });
+
+  private zahtev?: Subscription;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.zahtev?.unsubscribe());
+    effect(() => {
+      this.predmet();
+      this.fajlBroj();
+      untracked(() => this.ucitaj());
+    });
+    // okvir postoji samo u stanju `prikaz`; svaki prelaz (nov fajl, napustio, kraj stranice) uklanja stari
+    effect(onCleanup => {
+      const mesto = this.okvir()?.nativeElement;
+      const f = this.fajl();
+      if (!mesto || !f || this.stanje() !== 'prikaz') {
+        return;
+      }
+      const iframe = untracked(() => this.napraviOkvir(f));
+      mesto.append(iframe);
+      onCleanup(() => iframe.remove());
+    });
+  }
+
+  protected ucitaj(): void {
+    this.zahtev?.unsubscribe();
+    this.fajl.set(null);
+    const predmet = this.predmet();
+    const id = this.fajlBroj();
+    if (predmet === null || id === null) {
+      this.stanje.set('nema');
+      return;
+    }
+    this.stanje.set('ucitava');
+    this.zahtev = this.api.fajlovi(predmet).subscribe({
+      next: lista => {
+        const f = (lista ?? []).flatMap(p => p.fajlovi ?? []).find(x => x.id === id && jeHtml(x)) ?? null;
+        this.fajl.set(f);
+        this.prikazi();
+      },
+      error: (e: unknown) => {
+        if (status(e) === 401) {
+          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+          return;
+        }
+        this.greska.set(porukaGreske(e));
+        this.stanje.set('greska');
+      },
+    });
+  }
+
+  /** Prikaz (i "Otvori ponovo"): nov okvir pravi efekat iznad. */
+  protected prikazi(): void {
+    this.ucitan.set(false);
+    this.stanje.set(this.fajl() ? 'prikaz' : 'nema');
+  }
+
+  /** `sandbox`, `referrerpolicy` i `src` pre umetanja; drugo učitavanje = materijal je otišao, okvir se uklanja. */
+  private napraviOkvir(f: FajlKratko): HTMLIFrameElement {
+    const iframe = this.dokument.createElement('iframe');
+    iframe.setAttribute('sandbox', SANDBOX_MATERIJALA);
+    iframe.setAttribute('referrerpolicy', 'no-referrer');
+    iframe.setAttribute('title', nazivBezHtml(f.naziv));
+    iframe.setAttribute('data-materijal', String(f.id));
+    let ucitavanja = 0;
+    iframe.addEventListener('load', () => {
+      ucitavanja += 1;
+      if (ucitavanja === 1) {
+        this.ucitan.set(true);
+      } else {
+        this.stanje.set('napustio');
+      }
+    });
+    iframe.setAttribute('src', urlPrikazaNaloga(f.id));
+    return iframe;
+  }
+}

@@ -92,8 +92,8 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
                     <h3 id="naslov-fajlovi">Fajlovi</h3>
                     @for (fp of m.podaci.fajlovi; track fp.prezentacijaId) {
                       <h4>{{ fp.naziv }}@if (fp.odrzana) { <span class="opis"> · {{ fp.odrzana | datum: 'kratko' }}</span> }</h4>
-                      <app-fajlovi-spisak [fajlovi]="fp.fajlovi" [hrefZa]="hrefFajla" [mejl]="true" [poruke]="mejl.poruke()"
-                                          (posaljiMejl)="mejl.posalji($event)" />
+                      <app-fajlovi-spisak [fajlovi]="fp.fajlovi" [hrefZa]="hrefFajla" [otvoriZa]="otvoriFajl" [mejl]="true"
+                                          [poruke]="mejl.poruke()" (posaljiMejl)="mejl.posalji($event)" />
                     }
                   </section>
                 }
@@ -257,6 +257,8 @@ export class PredmetPage {
   protected readonly ocena = signal<Ucitano<OcenaStudenta>>(null);
 
   protected readonly hrefFajla = (f: { id: number }) => urlFajlaNaloga(f.id);
+  /** „Otvori” za HTML materijal: stranica materijala ovog predmeta (`materijal.page`). */
+  protected readonly otvoriFajl = (f: { id: number }) => `/nalog/predmet/${this.predmetId()}/materijal/${f.id}`;
   protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), inject(DestroyRef));
   protected readonly zvezdice = zvezdice;
   protected readonly ucinak = ucinak;

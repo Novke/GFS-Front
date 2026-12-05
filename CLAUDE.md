@@ -128,7 +128,7 @@ without it.
 ## Public routes
 
 `upis/:token`, `uzivo`, `uzivo/:kod`, `nalog`, `nalog/moodle`, `nalog/cas`, `nalog/cas/:token` and the account tabs (`nalog/pocetna`, `nalog/predmeti`,
-`nalog/predmet/:id`, `nalog/predmet/:id/vezbanje/:tipId`, `nalog/prezentacija/:id`, `nalog/ja`) are opened by students on a phone **without basic-auth**
+`nalog/predmet/:id`, `nalog/predmet/:id/vezbanje/:tipId`, `nalog/predmet/:predmetId/materijal/:fajlId`, `nalog/prezentacija/:id`, `nalog/ja`) are opened by students on a phone **without basic-auth**
 and without a teacher session, so they may only request `assets/*` and `api/public/*` (`upis`: `api/public/upis/*`; uživo:
 `api/public/uzivo/*`, `api/public/mediji/*` (for a Zadatak slide only the participant's own variant and, after `RESENJE`, its
 solution), `api/public/ws`; nalog: `api/public/nalog/*`, and `nalog/moodle` also `api/public/lti/povezi` and `api/public/lti/povezivanje`); any other `/api/*`
@@ -1336,6 +1336,21 @@ no imports, on the public allow-list). `NastavnickoStanje.fajlovi` and `JavnoSta
   closure does not grow (`e2e/lenji-formule.spec.ts`).
 - **E2E:** `e2e/fajlovi-cas.spec.ts` (`/f`, projector link, `fajloviNaTabli`, K and the Q overlay, PRIJAVA geometry, console button; network: nothing outside `/api/public/`), remote toggle in `e2e/uzivo-daljinski.spec.ts`, `e2e/fajlovi-nalog.spec.ts` (Materijali, review,
   phone, axe day/night).
+- **HTML materials (branch `feature/html-materijali`, spec `docs/superpowers/specs/2026-12-05-html-materijali-design.md`):** `VrstaFajla` has `HTML`
+  (label `HTML`), `PRIHVACENI_FAJLOVI` takes `.html,.htm`; helpers `jeHtml`, `nazivBezHtml`, `urlPrikazaNaloga` in `shared/util/fajlovi.ts`.
+  `FajloviSpisakComponent` gets the optional input `otvoriZa` (route builder): only an HTML file then gets the main button **"Otvori"** (`[data-otvori]`,
+  "Preuzmi" becomes secondary). Only the account passes it (subject page and presentation review); the phone live and `/f` never do, so there HTML is
+  only downloaded. "Otvori" goes to the lazy public route `nalog/predmet/:predmetId/materijal/:fajlId` (`pages/materijal.page.ts`, declared **before**
+  the tab shell, so it is full screen without tabs): thin bar ("← Nazad na predmet", name without `.html`) and the material in an iframe built in code
+  with exactly `sandbox="allow-scripts"`, `referrerpolicy="no-referrer"`, `title`, `data-materijal` and `src` = `api/public/nalog/fajlovi/<id>/prikaz`
+  (`SANDBOX_MATERIJALA`, the spec asserts the attribute list). The name comes from `PortalApi.fajlovi(predmetId)` (no new endpoint; not in the list or
+  not HTML -> "Materijal nije pronađen.", 401 -> sign-in with `nazad`). A second `load` of the frame (the material navigated away) closes it with "Otvori
+  ponovo". **Never add `allow-same-origin`** to the frame (the backend's CSP `sandbox` is the real guard, the frame attribute is the second one).
+  Teacher: `fajlovi-panel` shows an eye icon "Pogledaj" (`[data-pogledaj]`, new tab, `rel="noopener noreferrer"`) for HTML, URL
+  `urlPrikazaFajlaPrezentacije` (`api/fajlovi-prezentacije/<id>/prikaz`). E2E in `e2e/fajlovi-nalog.spec.ts` (mock `prikaz` with the real headers
+  plus the host's `X-Frame-Options: SAMEORIGIN`: opaque origin, no cookies or storage, `fetch` blocked, steps on click, guest, axe 360 px) and
+  `e2e/lenji-pregled.spec.ts` (the material page is a lazy chunk with its own budget; the account closure budget got a documented 300 B gzip reserve,
+  `REZERVA_2026_12_05_GZIP`).
 
 ### Crtanje u izvođenju (drawing over slides, lecture board)
 
