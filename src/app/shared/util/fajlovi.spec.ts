@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ispravanKod, oznakaVrste, urlFajlaCasa, urlFajlaNaloga, velicinaFajla } from './fajlovi';
+import {
+  PRIHVACENI_FAJLOVI, ispravanKod, jeHtml, nazivBezHtml, oznakaVrste, urlFajlaCasa, urlFajlaNaloga, urlPrikazaNaloga, velicinaFajla,
+} from './fajlovi';
 
 describe('fajlovi', () => {
   it('kod je tačno 4 cifre', () => {
@@ -21,10 +23,22 @@ describe('fajlovi', () => {
   it('oznaka vrste', () => {
     expect(oznakaVrste('DOCX')).toBe('Word');
     expect(oznakaVrste('XLSX')).toBe('Excel');
+    expect(oznakaVrste('HTML')).toBe('HTML');
+  });
+
+  it('HTML: prihvata se .html i .htm, otvara se samo HTML, naslov bez ekstenzije', () => {
+    expect(PRIHVACENI_FAJLOVI.split(',')).toEqual(['.docx', '.xlsx', '.pptx', '.pdf', '.zip', '.html', '.htm']);
+    expect(jeHtml({ vrsta: 'HTML' })).toBe(true);
+    expect(jeHtml({ vrsta: 'PDF' })).toBe(false);
+    expect(nazivBezHtml('Kako se radi – Vežbe 7.html')).toBe('Kako se radi – Vežbe 7');
+    expect(nazivBezHtml('skripta.HTM')).toBe('skripta');
+    expect(nazivBezHtml('Vezba.html.zip')).toBe('Vezba.html.zip');
+    expect(nazivBezHtml('.html')).toBe('.html');
   });
 
   it('relativni URL-ovi samo pod api/public', () => {
     expect(urlFajlaCasa('1234', 7)).toBe('api/public/fajlovi/1234/7');
     expect(urlFajlaNaloga(7)).toBe('api/public/nalog/fajlovi/7');
+    expect(urlPrikazaNaloga(7)).toBe('api/public/nalog/fajlovi/7/prikaz');
   });
 });

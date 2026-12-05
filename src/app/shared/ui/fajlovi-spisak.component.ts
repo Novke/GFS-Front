@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { FajlKratko, oznakaVrste, velicinaFajla } from '../util/fajlovi';
+import { FajlKratko, jeHtml, oznakaVrste, velicinaFajla } from '../util/fajlovi';
 import type { PorukaFajla } from '../util/fajlovi-mejl';
 
 /**
- * Spisak fajlova uz prezentaciju (nalog studenta, telefon uživo): naziv, vrsta i veličina, „Preuzmi” (kad je `hrefZa`
- * zadat) i „Pošalji mi na mejl” (kad je `mejl`). Prezentacioni: bez HTTP-a i store-a, uvozi samo @angular/* i
+ * Spisak fajlova uz prezentaciju (nalog studenta, telefon uživo): naziv, vrsta i veličina, „Otvori” (samo HTML i samo kad
+ * je `otvoriZa` zadat, tj. u nalogu; tada je to glavno dugme), „Preuzmi” (kad je `hrefZa` zadat) i „Pošalji mi na mejl”
+ * (kad je `mejl`). Prezentacioni: bez HTTP-a i store-a, uvozi samo @angular/* i
  * `shared/util/fajlovi*`. Sa `prijavaNazad` (npr. `uzivo/1234`) dugme za mejl je link „Prijavi se da ti pošaljemo fajl”
  * na `nalog?nazad=...`.
  */
@@ -21,8 +22,11 @@ import type { PorukaFajla } from '../util/fajlovi-mejl';
           <span class="fs-naziv">{{ f.naziv }}</span>
           <span class="fs-opis">{{ oznaka(f.vrsta) }} · {{ velicina(f.velicina) }}</span>
           <span class="fs-akcije">
+            @if (otvori(f); as link) {
+              <a class="fs-dugme fs-dugme--glavno" [routerLink]="link" data-otvori>Otvori</a>
+            }
             @if (hrefZa(); as h) {
-              <a class="fs-dugme fs-dugme--glavno" [href]="h(f)" download data-preuzmi>Preuzmi</a>
+              <a class="fs-dugme" [class.fs-dugme--glavno]="!otvori(f)" [href]="h(f)" download data-preuzmi>Preuzmi</a>
             }
             @if (mejl()) {
               @if (prijavaNazad(); as nazad) {
@@ -64,10 +68,17 @@ export class FajloviSpisakComponent {
   readonly hrefZa = input<((f: FajlKratko) => string) | null>(null);
   readonly mejl = input(false);
   readonly poruke = input<Record<number, PorukaFajla>>({});
+  /** Nalog: putanja stranice materijala za „Otvori” (HTML); `null` = HTML se samo preuzima (telefon uživo, `/f`). */
+  readonly otvoriZa = input<((f: FajlKratko) => string) | null>(null);
   /** Telefon uživo bez prijave: kod za `nalog?nazad=<ovo>` umesto dugmeta za mejl. */
   readonly prijavaNazad = input<string | null>(null);
   readonly posaljiMejl = output<FajlKratko>();
 
   protected readonly oznaka = oznakaVrste;
   protected readonly velicina = velicinaFajla;
+
+  protected otvori(f: FajlKratko): string | null {
+    const z = this.otvoriZa();
+    return z && jeHtml(f) ? z(f) : null;
+  }
 }

@@ -12,7 +12,11 @@ import { FajloviPrezentacijeApi } from './fajlovi-prezentacije.api';
 describe('greskaFajla', () => {
   it('prihvata dozvoljene ekstenzije bez obzira na velika slova, odbija ostale, prazne i prevelike', () => {
     expect(greskaFajla({ name: 'A.DOCX', size: 10 })).toBeNull();
-    expect(greskaFajla({ name: 'a.exe', size: 10 })).toContain('Dozvoljeni');
+    expect(greskaFajla({ name: 'a.exe', size: 10 })).toBe('Dozvoljeni su Word, Excel, PowerPoint, PDF, ZIP i HTML fajlovi.');
+    expect(greskaFajla({ name: 'Kako se radi.HTML', size: 10 })).toBeNull();
+    expect(greskaFajla({ name: 'skripta.htm', size: 10 })).toBeNull();
+    expect(greskaFajla({ name: 'a.xhtml', size: 10 })).toContain('Dozvoljeni');
+    expect(greskaFajla({ name: 'a.svg', size: 10 })).toContain('Dozvoljeni');
     expect(greskaFajla({ name: 'a.pdf', size: 0 })).toContain('prazan');
     expect(greskaFajla({ name: 'a.zip', size: MAX_FAJL_BAJTOVA })).toBeNull();
     expect(greskaFajla({ name: 'a.zip', size: MAX_FAJL_BAJTOVA + 1 })).toContain('10 MB');
