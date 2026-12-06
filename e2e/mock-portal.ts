@@ -24,10 +24,57 @@ const NEMA = () => greska(404, 'Nije pronađeno.');
 /** Fajlovi uz prezentaciju {@link PREZENTACIJA} (fajlovi uz prezentaciju, spec 2026-11-20): izmišljeni nazivi. */
 export const FAJL_WORD = 41;
 export const FAJL_EXCEL = 42;
+/** HTML materijal (spec HTML materijala 2026-12-05): otvara se u nalogu („Otvori”), telo je {@link HTML_MATERIJAL}. */
+export const FAJL_HTML = 43;
 const FAJLOVI_PREZENTACIJE: FajlKratko[] = [
   { id: FAJL_WORD, naziv: 'Zadaci za vežbu.docx', vrsta: 'DOCX', velicina: 20_480 },
   { id: FAJL_EXCEL, naziv: 'Podaci.xlsx', vrsta: 'XLSX', velicina: 1_468_006 },
+  { id: FAJL_HTML, naziv: 'Kako se radi – konverzije.html', vrsta: 'HTML', velicina: 1_536 },
 ];
+
+/**
+ * Izmišljen HTML materijal: korak na klik i provera peskovnika. Skripta upiše u `#provera` šta vidi iz neprozirnog porekla
+ * (poreklo, kolačići, `localStorage`, stranica oko sebe), a u `data-fetch` da li je `fetch` ka API-ju prošao (CSP ga mora
+ * zaustaviti pre mreže).
+ */
+export const HTML_MATERIJAL = `<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kako se radi – konverzije</title>
+<style>body{margin:16px;font-family:sans-serif;color:#111;background:#fff}.korak{display:none}.korak.vidljiv{display:block}button{min-height:44px}</style>
+</head>
+<body>
+<h1>Binarni u dekadni</h1>
+<button type="button" id="dalje">Sledeći korak</button>
+<p class="korak" id="k1">Korak 1: 1101 = 1·8 + 1·4 + 0·2 + 1·1 = 13</p>
+<p id="provera">skripta nije radila</p>
+<script>
+document.getElementById('dalje').addEventListener('click', function () { document.getElementById('k1').classList.add('vidljiv'); });
+var r = ['poreklo=' + self.origin];
+try { r.push('kolacici=' + document.cookie); } catch (e) { r.push('kolacici=blokirani'); }
+try { localStorage.setItem('gfs', '1'); r.push('skladiste=radi'); } catch (e) { r.push('skladiste=blokirano'); }
+try { r.push('roditelj=' + parent.document.title); } catch (e) { r.push('roditelj=blokiran'); }
+document.getElementById('provera').textContent = r.join(' ');
+fetch('/api/public/nalog/ja').then(
+  function () { document.body.setAttribute('data-fetch', 'prosao'); },
+  function () { document.body.setAttribute('data-fetch', 'blokiran'); });
+</script>
+</body>
+</html>
+`;
+
+/** Zaglavlja prikaza kao `Preuzimanje.prikaz` u backendu, plus `X-Frame-Options` koje nginx hosta dodaje na nivou servera. */
+export const ZAGLAVLJA_PRIKAZA: Record<string, string> = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    + "img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'private, no-store',
+  'X-Frame-Options': 'SAMEORIGIN',
+};
 
 /** Predmet sa časovima, otvorenim tipovima i neobjavljenom ocenom; drugi predmet ima objavljenu ocenu. */
 export const PREDMET = 1;
@@ -179,6 +226,33 @@ export class MockPortal {
   private sledeci = 500;
 
   constructor(private readonly studentPrijavljen: () => boolean, private readonly cvorPredavanja: (id: number) => boolean) {}
+
+  /** Zahtevani prikazi HTML materijala (`GET public/nalog/fajlovi/:id/prikaz`, id-jevi redom). */
+  readonly prikazi: number[] = [];
+
+  /**
+   * Prikaz HTML materijala kao na serveru (`Preuzimanje.prikaz`): bez kolačića studenta 401, fajl van spiska ili koji nije HTML
+   * 404 `Nije pronađeno.`, inače {@link HTML_MATERIJAL} sa {@link ZAGLAVLJA_PRIKAZA}. Telo nije JSON, pa ga `mock-api.ts`
+   * daje posebnom rutom.
+   */
+  prikazFajla(id: number): { status: number; headers: Record<string, string>; body: string } {
+    this.prikazi.push(id);
+    const json = (status: number, reason: string) => ({
+      status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason, time: new Date().toISOString() }),
+    });
+    if (!this.studentPrijavljen()) {
+      return json(401, 'Potrebna je prijava.');
+    }
+    const f = FAJLOVI_PREZENTACIJE.find(x => x.id === id);
+    if (!f || f.vrsta !== 'HTML') {
+      return json(404, 'Nije pronađeno.');
+    }
+    return {
+      status: 200,
+      headers: { ...ZAGLAVLJA_PRIKAZA, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.naziv)}` },
+      body: HTML_MATERIJAL,
+    };
+  }
 
   /** Studentske rute (`public/nalog/...`). */
   studentskeRute(get: Get, post: Get, put: Get, del: Get): void {

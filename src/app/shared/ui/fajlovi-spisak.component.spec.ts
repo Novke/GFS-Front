@@ -51,6 +51,38 @@ describe('FajloviSpisakComponent', () => {
     expect(el().querySelector('[data-fajl="5"] [data-poruka]')!.getAttribute('role')).toBe('status');
   });
 
+  it('HTML u nalogu: „Otvori” je glavno dugme (link na stranicu materijala), „Preuzmi” ostaje kao sporedno', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    fixture = TestBed.createComponent(FajloviSpisakComponent);
+    fixture.componentRef.setInput('fajlovi', [...FAJLOVI, { id: 7, naziv: 'Kako se radi.html', vrsta: 'HTML', velicina: 2048 }]);
+    fixture.componentRef.setInput('hrefZa', (f: FajlKratko) => `api/public/nalog/fajlovi/${f.id}`);
+    fixture.componentRef.setInput('otvoriZa', (f: FajlKratko) => `/nalog/predmet/3/materijal/${f.id}`);
+    fixture.detectChanges();
+
+    const html = el().querySelector('[data-fajl="7"]')!;
+    expect(html.textContent).toContain('HTML · 2 KB');
+    const otvori = html.querySelector<HTMLAnchorElement>('[data-otvori]')!;
+    expect(otvori.textContent).toContain('Otvori');
+    expect(otvori.getAttribute('href')).toBe('/nalog/predmet/3/materijal/7');
+    expect(otvori.hasAttribute('download')).toBe(false);
+    expect(otvori.classList).toContain('fs-dugme--glavno');
+    const preuzmi = html.querySelector<HTMLAnchorElement>('[data-preuzmi]')!;
+    expect(preuzmi.classList).not.toContain('fs-dugme--glavno');
+    // ostale vrste: bez „Otvori”, „Preuzmi” je i dalje glavno
+    expect(el().querySelectorAll('[data-otvori]')).toHaveLength(1);
+    expect(el().querySelector('[data-fajl="5"] [data-preuzmi]')!.classList).toContain('fs-dugme--glavno');
+  });
+
+  it('HTML bez otvoriZa (telefon uživo, gost): nema „Otvori”, samo preuzimanje', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    fixture = TestBed.createComponent(FajloviSpisakComponent);
+    fixture.componentRef.setInput('fajlovi', [{ id: 7, naziv: 'Kako se radi.html', vrsta: 'HTML', velicina: 2048 }]);
+    fixture.componentRef.setInput('hrefZa', (f: FajlKratko) => `api/public/nalog/fajlovi/${f.id}`);
+    fixture.detectChanges();
+    expect(el().querySelector('[data-otvori]')).toBeNull();
+    expect(el().querySelector('[data-preuzmi]')!.classList).toContain('fs-dugme--glavno');
+  });
+
   it('prijavaNazad: umesto dugmeta za mejl link na nalog?nazad=...', () => {
     napravi({ mejl: true, prijavaNazad: 'uzivo/123456' });
     expect(el().querySelector('[data-mejl]')).toBeNull();

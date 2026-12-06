@@ -6,7 +6,8 @@ import { Route } from '@angular/router';
  * (`NotFound` je u `core/layout`, van allow-liste javnog feature-a).
  *
  * Prijavljen student (spec studentskog dela 12.1) je u ljusci tabova Početna · Čas · Predmeti · Ja (`NalogTabovi`, lenja);
- * strana prijave (`''`) i `moodle` su van nje. Pregled prezentacije je zaseban lenji chunk (projektorski renderer slajda).
+ * strana prijave (`''`), `moodle` i HTML materijal (`predmet/:predmetId/materijal/:fajlId`, ceo ekran) su van nje. Pregled
+ * prezentacije je zaseban lenji chunk (projektorski renderer slajda).
  */
 export const NALOG_RUTE: Route[] = [
   {
@@ -20,6 +21,12 @@ export const NALOG_RUTE: Route[] = [
     path: 'moodle',
     title: 'Moodle',
     loadComponent: () => import('./pages/moodle.page').then(x => x.MoodlePage),
+  },
+  {
+    // HTML materijal uz prezentaciju (spec HTML materijala 2026-12-05): ceo ekran, van ljuske tabova, `iframe` u sandbox-u
+    path: 'predmet/:predmetId/materijal/:fajlId',
+    title: 'Materijal',
+    loadComponent: () => import('./pages/materijal.page').then(x => x.MaterijalPage),
   },
   {
     path: '',

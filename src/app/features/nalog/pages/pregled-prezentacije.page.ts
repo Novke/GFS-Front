@@ -57,8 +57,8 @@ export function tacanTekst(p: PitanjeDetails): string | null {
         @if (p.fajlovi?.length) {
           <section class="fajlovi" aria-labelledby="naslov-fajlovi" data-fajlovi>
             <h2 id="naslov-fajlovi">Fajlovi uz prezentaciju</h2>
-            <app-fajlovi-spisak [fajlovi]="p.fajlovi!" [hrefZa]="hrefFajla" [mejl]="true" [poruke]="mejl.poruke()"
-                                (posaljiMejl)="mejl.posalji($event)" />
+            <app-fajlovi-spisak [fajlovi]="p.fajlovi!" [hrefZa]="hrefFajla" [otvoriZa]="otvoriFajl" [mejl]="true"
+                                [poruke]="mejl.poruke()" (posaljiMejl)="mejl.posalji($event)" />
           </section>
         }
         <h2>Slajdovi sa časa</h2>
@@ -174,6 +174,7 @@ export class PregledPrezentacijePage {
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
   protected readonly hrefFajla = (f: { id: number }) => urlFajlaNaloga(f.id);
+  protected readonly otvoriFajl = (f: { id: number }) => `/nalog/predmet/${this.pregled()?.predmetId}/materijal/${f.id}`;
   protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), inject(DestroyRef));
 
   private readonly prezentacijaId = computed(() => idIzRute(this.id()));

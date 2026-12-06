@@ -479,6 +479,11 @@ export class MockApi {
         ? route.fulfill({ status: 200, contentType: 'image/png', body: PIKSEL_PNG })
         : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: svg });
     });
+    // HTML materijal u nalogu (spec HTML materijala 2026-12-05): telo nije JSON; zaglavlja kao backend plus X-Frame-Options hosta
+    await page.route('**/api/public/nalog/fajlovi/*/prikaz', route => {
+      const delovi = new URL(route.request().url()).pathname.split('/');
+      return route.fulfill(this.portal.prikazFajla(Number(delovi[delovi.length - 2])));
+    });
   }
 
   private async obradi(route: Route, request: Request): Promise<void> {
