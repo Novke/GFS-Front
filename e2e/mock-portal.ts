@@ -33,6 +33,30 @@ const FAJLOVI_PREZENTACIJE: FajlKratko[] = [
 ];
 
 /**
+ * Priprema za ispit (spec materijala 2026-12-07): {@link PRIPREMA} još nije puštena grupi (fajlovi da, pregleda nema), ispit je
+ * za dva dana (datum se računa od današnjeg, da test ne zastari); {@link PROSLI_ISPIT} je održana priprema za ispit koji je
+ * prošao. Izmišljeni nazivi.
+ */
+export const PRIPREMA = 8;
+export const PROSLI_ISPIT = 9;
+export const FAJL_SKRIPTA = 44;
+export const FAJL_ROKOVI = 45;
+export const FAJL_STARI_ROK = 46;
+const FAJLOVI_PRIPREME: FajlKratko[] = [
+  { id: FAJL_SKRIPTA, naziv: 'Skripta.html', vrsta: 'HTML', velicina: 40_960 },
+  { id: FAJL_ROKOVI, naziv: 'Stari rokovi.pdf', vrsta: 'PDF', velicina: 204_800 },
+];
+const FAJLOVI_PROSLOG: FajlKratko[] = [{ id: FAJL_STARI_ROK, naziv: 'Rešenja roka.pdf', vrsta: 'PDF', velicina: 102_400 }];
+const SVI_FAJLOVI = [...FAJLOVI_PREZENTACIJE, ...FAJLOVI_PRIPREME, ...FAJLOVI_PROSLOG];
+
+/** Lokalni dan za `dana` od danas (`2026-12-09`), kao `isoDatum` u aplikaciji. */
+export function danOdDanas(dana: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dana);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
  * Izmišljen HTML materijal: korak na klik i provera peskovnika. Skripta upiše u `#provera` šta vidi iz neprozirnog porekla
  * (poreklo, kolačići, `localStorage`, stranica oko sebe), a u `data-fetch` da li je `fetch` ka API-ju prošao (CSP ga mora
  * zaustaviti pre mreže).
@@ -140,12 +164,27 @@ function mojiZadaci(predmet: number): MojZadatak[] {
 }
 
 function prezentacije(predmet: number): PrezentacijaStudenta[] {
-  return predmet === PREDMET ? [{ id: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', slajdova: 3 }] : [];
+  return predmet === PREDMET
+    ? [{ id: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', slajdova: 3, vezba: 2, ispit: null, ispitDatum: null }]
+    : [];
 }
 
 function fajloviPredmeta(predmet: number): FajloviPrezentacije[] {
   return predmet === PREDMET
-    ? [{ prezentacijaId: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', fajlovi: FAJLOVI_PREZENTACIJE }]
+    ? [
+      {
+        prezentacijaId: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', fajlovi: FAJLOVI_PREZENTACIJE,
+        vezba: 2, ispit: null, ispitDatum: null,
+      },
+      {
+        prezentacijaId: PROSLI_ISPIT, naziv: 'Priprema za junski rok', odrzana: '2026-06-01T10:00:00', fajlovi: FAJLOVI_PROSLOG,
+        vezba: null, ispit: 'Junski rok', ispitDatum: '2026-06-10',
+      },
+      {
+        prezentacijaId: PRIPREMA, naziv: 'Priprema za 1. kolokvijum', odrzana: null, fajlovi: FAJLOVI_PRIPREME,
+        vezba: null, ispit: '1. kolokvijum', ispitDatum: danOdDanas(2),
+      },
+    ]
     : [];
 }
 
@@ -243,7 +282,7 @@ export class MockPortal {
     if (!this.studentPrijavljen()) {
       return json(401, 'Potrebna je prijava.');
     }
-    const f = FAJLOVI_PREZENTACIJE.find(x => x.id === id);
+    const f = SVI_FAJLOVI.find(x => x.id === id);
     if (!f || f.vrsta !== 'HTML') {
       return json(404, 'Nije pronađeno.');
     }
@@ -277,7 +316,7 @@ export class MockPortal {
     get('public/nalog/predmeti/:id/fajlovi', zaPredmet(id => fajloviPredmeta(id)));
     post('public/nalog/fajlovi/:id/mejl', student((_z, p) => {
       const id = Number(p['id']);
-      if (!FAJLOVI_PREZENTACIJE.some(f => f.id === id)) {
+      if (!SVI_FAJLOVI.some(f => f.id === id)) {
         return NEMA();
       }
       if (this.mejlGreska) {

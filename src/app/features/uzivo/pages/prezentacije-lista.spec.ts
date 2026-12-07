@@ -136,6 +136,17 @@ describe('PrezentacijeListaPage: redosled, grupe i filteri', () => {
     expect(el.querySelector('[data-grupa-vezbe]')?.getAttribute('colspan')).toBe(String(el.querySelectorAll('thead th').length));
   });
 
+  it('priprema za ispit ima oznaku „Ispit: …” u redu; obična prezentacija i stariji backend bez polja nemaju', () => {
+    const el = prikazi({ predmet: '7' }, [
+      info(1, 'Priprema za 1. kolokvijum', null, { ispit: '1. kolokvijum', ispitDatum: '2026-12-09' }),
+      info(2, 'Vežbe 5', 5, { ispit: null, ispitDatum: null }),
+      info(3, 'Vežbe 4', 4),
+    ]);
+    expect(el.querySelector('[data-prezentacija="1"] [data-ispit]')?.textContent?.trim()).toBe('Ispit: 1. kolokvijum');
+    expect(el.querySelector('[data-prezentacija="2"] [data-ispit]')).toBeNull();
+    expect(el.querySelector('[data-prezentacija="3"] [data-ispit]')).toBeNull();
+  });
+
   it('adresa u opisu je link, ostatak opisa je tekst', () => {
     const drive = 'https://drive.google.com/drive/folders/abc';
     const el = prikazi({ predmet: '7' }, [info(1, 'Vežbe 6', 6, { opis: `Fajlovi: ${drive}.` })]);

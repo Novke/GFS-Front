@@ -61,7 +61,11 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     await page.locator(`[data-predmet="${PREDMET}"]`).click();
     await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}$`));
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Materijali' })).toBeVisible();
-    await ocekuj(page.locator(`[data-prezentacija="${PREZENTACIJA}"]`)).toContainText('Konverzije – vežbe');
+    // Materijali: Časovi (podrazumevano, najnoviji čas otvoren), Ispiti, Vežbanje (spec materijala 2026-12-07)
+    await ocekuj(page.locator(`[data-cas="${PREZENTACIJA}"]`)).toContainText('Konverzije – vežbe');
+    await ocekuj(page.locator(`[data-cas="${PREZENTACIJA}"] [data-prezentacija="${PREZENTACIJA}"]`)).toBeVisible();
+    await page.locator('[data-deo="vezbanje"]').click();
+    await ocekuj(page).toHaveURL(/\?deo=vezbanje$/);
     await ocekuj(page.locator(`[data-tip="${TIP}"]`)).toContainText('2 → 10');
     // reč "banka" se studentu nikad ne pokazuje
     await ocekuj(page.locator('main, app-root').first()).not.toContainText(/bank/i);
@@ -91,7 +95,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
   test('vežbanje: zadatak bez tačnog odgovora, provera, rešenje i sledeći; nivo bez zadataka je onemogućen', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
-    await page.goto(`nalog/predmet/${PREDMET}`);
+    await page.goto(`nalog/predmet/${PREDMET}?deo=vezbanje`);
     await page.locator(`[data-tip="${TIP}"]`).click();
     await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}/vezbanje/${TIP}$`));
     await ocekuj(page.getByRole('heading', { level: 2, name: '2 → 10' })).toBeVisible();

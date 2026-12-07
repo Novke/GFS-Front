@@ -104,6 +104,12 @@ export interface PrezentacijaStudenta {
   naziv: string;
   odrzana: string | null;
   slajdova: number;
+  /** Spec materijala 2026-12-07 (odeljak 6): stariji backend ih ne šalje, pa su opciona (nedostaje = `null`). */
+  vezba?: number | null;
+  /** Naziv ispita za koji je prezentacija priprema; održana priprema ide pod Ispite, ne pod Časove. */
+  ispit?: string | null;
+  /** `2026-12-09`, samo uz `ispit`. */
+  ispitDatum?: string | null;
 }
 
 export interface TipZaVezbanje {

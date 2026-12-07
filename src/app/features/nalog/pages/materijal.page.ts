@@ -35,7 +35,7 @@ export const SANDBOX_MATERIJALA = 'allow-scripts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="traka">
-      <a class="nazad" [routerLink]="nazad()" data-nazad>← Nazad na predmet</a>
+      <a class="nazad" [routerLink]="nazad()" [queryParams]="nazadUpit()" data-nazad>← Nazad na predmet</a>
       <h1 class="naslov" data-naslov>{{ naslov() }}</h1>
     </header>
     @switch (stanje()) {
@@ -78,9 +78,10 @@ export const SANDBOX_MATERIJALA = 'allow-scripts';
   `,
 })
 export class MaterijalPage {
-  /** `:predmetId` i `:fajlId` iz rute (`withComponentInputBinding`). */
+  /** `:predmetId` i `:fajlId` iz rute, `?deo=` deo Materijala iz kog je otvoren (`withComponentInputBinding`). */
   readonly predmetId = input<string | null | undefined>(null);
   readonly fajlId = input<string | null | undefined>(null);
+  readonly deo = input<string | null | undefined>(null);
 
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
@@ -101,6 +102,11 @@ export class MaterijalPage {
   protected readonly nazad = computed(() => {
     const p = this.predmet();
     return p === null ? '/nalog/predmeti' : `/nalog/predmet/${p}`;
+  });
+  /** Povratak u isti deo Materijala (Ispiti otvaraju sa `?deo=ispiti`); bez uvoza `materijali.pravila`, da se chunk ne deli. */
+  protected readonly nazadUpit = computed(() => {
+    const d = this.deo();
+    return this.predmet() !== null && (d === 'ispiti' || d === 'vezbanje') ? { deo: d } : null;
   });
 
   private zahtev?: Subscription;

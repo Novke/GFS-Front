@@ -72,6 +72,23 @@ describe('MaterijalPage', () => {
     expect(okvir()).toBe(iframe);
   });
 
+  it.each([
+    ['ispiti', '/nalog/predmet/3?deo=ispiti'],
+    ['vezbanje', '/nalog/predmet/3?deo=vezbanje'],
+    ['casovi', '/nalog/predmet/3'],
+    ['nesto', '/nalog/predmet/3'],
+  ])('„Nazad na predmet” vraća u isti deo Materijala (?deo=%s -> %s)', async (deo, href) => {
+    fixture = TestBed.createComponent(MaterijalPage);
+    fixture.componentRef.setInput('predmetId', '3');
+    fixture.componentRef.setInput('fajlId', '9');
+    fixture.componentRef.setInput('deo', deo);
+    fixture.detectChanges();
+    await stabilno();
+    http.expectOne(FAJLOVI).flush(SPISAK);
+    await stabilno();
+    expect(el().querySelector('[data-nazad]')?.getAttribute('href')).toBe(href);
+  });
+
   it('drugo učitavanje okvira (materijal je otišao na drugu adresu): okvir se uklanja, „Otvori ponovo” pravi nov', async () => {
     await otvori();
     http.expectOne(FAJLOVI).flush(SPISAK);
