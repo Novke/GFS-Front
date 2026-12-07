@@ -72,6 +72,42 @@ describe('EditorStore', () => {
     expect(store.cuvanje()).toBe('sacuvano');
   });
 
+  it('postaviIspit: optimistično, PATCH ispit sa oba ključa, odgovor servera važi; ista vrednost ne šalje ništa', () => {
+    ucitaj();
+    store.postaviIspit('1. kolokvijum', '2026-12-09');
+    expect(store.prezentacija()?.ispit).toBe('1. kolokvijum');
+    expect(store.prezentacija()?.ispitDatum).toBe('2026-12-09');
+    const req = http.expectOne('api/prezentacije/1/ispit');
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ ispit: '1. kolokvijum', datum: '2026-12-09' });
+    expect(store.cuvanje()).toBe('cuva');
+    const lista = prezentacija([]);
+    req.flush({ ...lista, ispit: '1. kolokvijum', ispitDatum: '2026-12-09' });
+    expect(store.cuvanje()).toBe('sacuvano');
+    store.postaviIspit('1. kolokvijum', '2026-12-09');
+    http.expectNone('api/prezentacije/1/ispit');
+
+    // nazad na „Čas”: datum se ne šalje bez naziva
+    store.postaviIspit(null, '2026-12-09');
+    const nazad = http.expectOne('api/prezentacije/1/ispit');
+    expect(nazad.request.body).toEqual({ ispit: null, datum: null });
+    nazad.flush({ ...lista, ispit: null, ispitDatum: null });
+    expect(store.prezentacija()?.ispit).toBeNull();
+    expect(store.prezentacija()?.ispitDatum).toBeNull();
+  });
+
+  it('postaviIspit: neuspeh vraća staru oznaku i pokazuje razlog; stariji backend bez polja je „Čas”', () => {
+    ucitaj();
+    expect(store.prezentacija()?.ispit).toBeUndefined();
+    store.postaviIspit('Teorija', null);
+    http.expectOne('api/prezentacije/1/ispit')
+      .flush({ reason: 'Naziv ispita može imati najviše 80 znakova.' }, { status: 400, statusText: 'Bad Request' });
+    expect(store.prezentacija()?.ispit).toBeNull();
+    expect(store.prezentacija()?.ispitDatum).toBeNull();
+    expect(store.cuvanje()).toBe('greska');
+    expect(store.greska()).toBe('Naziv ispita može imati najviše 80 znakova.');
+  });
+
   it('neuspeo redosled vraća stari redosled i pokazuje razlog', () => {
     ucitaj();
     store.pomeri(0, 2);

@@ -511,6 +511,11 @@ export class MockApi {
         ? route.fulfill({ status: 200, contentType: 'image/png', body: PIKSEL_PNG })
         : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: svg });
     });
+    // HTML materijal u nalogu (spec HTML materijala 2026-12-05): telo nije JSON; zaglavlja kao backend plus X-Frame-Options hosta
+    await page.route('**/api/public/nalog/fajlovi/*/prikaz', route => {
+      const delovi = new URL(route.request().url()).pathname.split('/');
+      return route.fulfill(this.portal.prikazFajla(Number(delovi[delovi.length - 2])));
+    });
   }
 
   private async obradi(route: Route, request: Request): Promise<void> {
@@ -835,6 +840,9 @@ export class MockApi {
       poslednjePustanje: (x['poslednjePustanje'] as string | null | undefined) ?? pocetci.at(-1) ?? null,
       // kao server: broj fajlova uz prezentaciju; fiksture ga nemaju (0), spec ga postavi na prezentaciji
       brojFajlova: (x['brojFajlova'] as number | undefined) ?? 0,
+      // kao server (V31): oznaka „Priprema za ispit” (spec materijala 2026-12-07, odeljak 4); fiksture je nemaju
+      ispit: (x['ispit'] as string | null | undefined) ?? null,
+      ispitDatum: (x['ispitDatum'] as string | null | undefined) ?? null,
     };
   }
 
@@ -1377,6 +1385,30 @@ export class MockApi {
       x['vezba'] = v;
       return ok(info(x));
     });
+    // kao server (spec materijala 2026-12-07, odeljak 4): oba ključa obavezna, naziv trimovan 1-80, datum samo uz naziv
+    patch('prezentacije/:id/ispit', (z, p) => {
+      const x = nadji(d.prezentacije, p['id'], 'Prezentacija');
+      if (jeOdgovor(x)) {
+        return x;
+      }
+      const telo = z.telo as Record<string, unknown>;
+      const kljucevi = Object.keys(telo ?? {}).sort().join(',');
+      const { ispit, datum } = telo ?? {};
+      if (kljucevi !== 'datum,ispit' || (ispit !== null && typeof ispit !== 'string')
+        || (datum !== null && (typeof datum !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(datum)))) {
+        return greska(400, 'Neispravan format podataka.');
+      }
+      const naziv = typeof ispit === 'string' ? ispit.trim() : null;
+      if (naziv !== null && (naziv.length < 1 || naziv.length > 80)) {
+        return greska(400, 'Naziv ispita mora imati od 1 do 80 znakova.');
+      }
+      if (naziv === null && datum !== null) {
+        return greska(400, 'Datum ispita ide samo uz naziv ispita.');
+      }
+      x['ispit'] = naziv;
+      x['ispitDatum'] = datum;
+      return ok(info(x));
+    });
     get('prezentacije', z => {
       const predmetId = z.query.get('predmetId');
       return ok(d.prezentacije.filter(x => predmetId === null || x.predmet.id === Number(predmetId)).map(info));
@@ -1460,7 +1492,9 @@ export class MockApi {
         return x;
       }
       const telo = { ...(z.telo as Record<string, unknown>) };
-      delete telo['vezba']; // kao server: PUT ne menja broj vežbe
+      delete telo['vezba']; // kao server: PUT ne menja broj vežbe ni oznaku ispita
+      delete telo['ispit'];
+      delete telo['ispitDatum'];
       Object.assign(x, telo);
       return ok(this.prezentacijaOdgovor(x));
     });

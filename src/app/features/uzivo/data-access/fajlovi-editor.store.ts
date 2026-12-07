@@ -26,7 +26,7 @@ const EKSTENZIJE = PRIHVACENI_FAJLOVI.split(',');
 /** Provera pre slanja: ekstenzija iz liste i najviše 10 MB; `null` kad je u redu. */
 export function greskaFajla(fajl: Pick<File, 'name' | 'size'>): string | null {
   const ime = fajl.name.toLowerCase();
-  if (!EKSTENZIJE.some(e => ime.endsWith(e))) return 'Dozvoljeni su Word, Excel, PowerPoint, PDF i ZIP fajlovi.';
+  if (!EKSTENZIJE.some(e => ime.endsWith(e))) return 'Dozvoljeni su Word, Excel, PowerPoint, PDF, ZIP i HTML fajlovi.';
   if (fajl.size <= 0) return 'Fajl je prazan.';
   if (fajl.size > MAX_FAJL_BAJTOVA) return `Fajl je prevelik (${velicinaFajla(fajl.size)}). Najviše je 10 MB.`;
   return null;

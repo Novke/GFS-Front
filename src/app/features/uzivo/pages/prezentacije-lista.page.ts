@@ -95,6 +95,11 @@ interface GrupaListe {
     DatePipe, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, PlocicaPrezentacije, TekstSaLinkovima,
   ],
+  // oznaka pripreme za ispit (spec materijala 2026-12-07, odeljak 4): stil uz lenju stranicu, ne u globalni uzivo-editor.css
+  styles: `
+    .uz-cip.ispit { max-width: 16em; margin-left: 8px; border-color: transparent; background: var(--warn-soft); color: var(--warn);
+      font-size: 12px; font-weight: 600; text-overflow: ellipsis; vertical-align: middle; }
+  `,
   template: `
     <div class="uz-ed-strana">
       <header class="uz-ed-strana-zaglavlje">
@@ -172,6 +177,10 @@ interface GrupaListe {
                             <a class="uz-ed-veza" [routerLink]="'/' + rute.prezentacija(p.id)">{{ p.naziv }}</a>
                             @if (p.aktivnoIzvodjenjeId) {
                               <span class="uz-cip uz-ed-u-toku">U toku</span>
+                            }
+                            @if (p.ispit) {
+                              <span class="uz-cip ispit" [title]="'Na nalogu studenta: priprema za ispit „' + p.ispit + '”'"
+                                    data-ispit>Ispit: {{ p.ispit }}</span>
                             }
                             @if (p.opis) {
                               <div class="uz-ed-opis-red"><app-tekst-sa-linkovima [tekst]="p.opis" /></div>

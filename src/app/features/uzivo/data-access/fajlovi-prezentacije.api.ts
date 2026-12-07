@@ -11,6 +11,14 @@ export function urlFajlaPrezentacije(id: number): string {
 }
 
 /**
+ * Prikaz HTML materijala u pregledaču (nastavnik, pre nego što ga studenti vide): server ga šalje samo za HTML, sa
+ * `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; ...`, pa se otvara u novoj kartici bez rizika za sesiju.
+ */
+export function urlPrikazaFajlaPrezentacije(id: number): string {
+  return `${API_URL}/fajlovi-prezentacije/${id}/prikaz`;
+}
+
+/**
  * REST za nastavnika: fajlovi uz prezentaciju (spec 2026-11-20, odeljak 5). Sve iza prijave nastavnika, nikad pod
  * `api/public/*`. Greške prikazuje pozivalac sam (`LOCAL_ERRORS`).
  */

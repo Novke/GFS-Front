@@ -6,14 +6,15 @@ import { MatIconModule } from '@angular/material/icon';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { FajlPrezentacijeInfo, PRIHVACENI_FAJLOVI, oznakaVrste, velicinaFajla } from '../../../shared/util/fajlovi';
 import { FajloviEditorStore, MAX_FAJLOVA } from '../data-access/fajlovi-editor.store';
-import { urlFajlaPrezentacije } from '../data-access/fajlovi-prezentacije.api';
+import { urlFajlaPrezentacije, urlPrikazaFajlaPrezentacije } from '../data-access/fajlovi-prezentacije.api';
 
 /** Slajd za izbor u panelu: samo sačuvani (pravi id); nacrt slajda (negativan id) još ne postoji na serveru. */
 export interface SlajdZaFajl { id: number; rb: number; oznaka: string; }
 
 /**
  * Panel „Fajlovi za studente” u editoru prezentacije (spec 2026-11-20, odeljak 6): lista sa veličinom i slajdom, „Dodaj fajl”
- * (izbor slajda ili cele prezentacije), preimenovanje, gore/dole, preuzimanje i brisanje uz potvrdu. Studenti fajlove dobijaju
+ * (izbor slajda ili cele prezentacije), preimenovanje, gore/dole, preuzimanje i brisanje uz potvrdu; HTML materijal ima i
+ * „Pogledaj” (prikaz u novoj kartici, isti sandbox kao kod studenta, spec HTML materijala 2026-12-05). Studenti fajlove dobijaju
  * preko koda sa table (`/f`) i preko naloga posle časa. Stanje je u `FajloviEditorStore` (provide-uje ga stranica editora); otvaranje panela čita spisak ponovo (brisanje slajda menja vezu fajla).
  */
 @Component({
@@ -55,6 +56,10 @@ export interface SlajdZaFajl { id: number; rb: number; oznaka: string; }
                         (click)="store.pomeri(f.id, -1)"><mat-icon svgIcon="arrow_upward" /></button>
                 <button mat-icon-button type="button" [disabled]="poslednji || store.radi()" disabledInteractive [attr.aria-label]="'Pomeri dole: ' + f.naziv"
                         (click)="store.pomeri(f.id, 1)"><mat-icon svgIcon="arrow_downward" /></button>
+                @if (f.vrsta === 'HTML') {
+                  <a mat-icon-button [href]="prikaz(f.id)" target="_blank" rel="noopener noreferrer" title="Pogledaj"
+                     [attr.aria-label]="'Pogledaj ' + f.naziv + ' (nova kartica)'" data-pogledaj><mat-icon svgIcon="visibility" /></a>
+                }
                 <a mat-icon-button [href]="url(f.id)" download [attr.aria-label]="'Preuzmi ' + f.naziv"><mat-icon svgIcon="download" /></a>
                 <button mat-icon-button type="button" [disabled]="store.radi()" disabledInteractive [attr.aria-label]="'Obriši ' + f.naziv"
                         (click)="obrisi(f)"><mat-icon svgIcon="delete" /></button>
@@ -88,7 +93,7 @@ export interface SlajdZaFajl { id: number; rb: number; oznaka: string; }
                   (click)="izbor.click()" data-dodaj-fajl>
             <mat-icon svgIcon="upload_file" />Dodaj fajl
           </button>
-          <span class="uz-ed-napomena">Word, Excel, PowerPoint, PDF ili ZIP, do 10 MB; najviše {{ najvise }} fajlova.</span>
+          <span class="uz-ed-napomena">Word, Excel, PowerPoint, PDF, ZIP ili HTML, do 10 MB; najviše {{ najvise }} fajlova.</span>
         </div>
       </div>
     </mat-expansion-panel>
@@ -106,6 +111,7 @@ export class FajloviPanelComponent {
   protected readonly prihvaceno = PRIHVACENI_FAJLOVI;
   protected readonly najvise = MAX_FAJLOVA;
   protected readonly url = urlFajlaPrezentacije;
+  protected readonly prikaz = urlPrikazaFajlaPrezentacije;
   protected readonly velicina = velicinaFajla;
   protected readonly opis = computed(() => {
     const n = this.store.fajlovi().length;

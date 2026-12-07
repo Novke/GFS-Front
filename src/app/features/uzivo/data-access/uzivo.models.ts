@@ -74,6 +74,13 @@ export interface PrezentacijaInfo {
   poslednjePustanje: string | null;
   /** Fajlovi uz prezentaciju (uz celu i uz slajdove); stariji backend ga ne šalje. */
   brojFajlova?: number;
+  /**
+   * Naziv ispita za koji je prezentacija priprema (`null` = prezentacija sa časa), menja se samo kroz
+   * `PATCH prezentacije/{id}/ispit` (spec materijala 2026-12-07, odeljak 4). Stariji backend ga ne šalje (= `null`).
+   */
+  ispit?: string | null;
+  /** Datum ispita `2026-12-09`, samo uz `ispit`; nije obavezan. */
+  ispitDatum?: string | null;
 }
 export interface PrezentacijaDetails extends PrezentacijaInfo { slajdovi: SlajdDetails[]; }
 export interface CreatePrezentacijaCmd { predmetId: number; naziv: string; opis?: string | null; tema?: Tema | null; vezba?: number | null; }

@@ -24,10 +24,81 @@ const NEMA = () => greska(404, 'Nije pronađeno.');
 /** Fajlovi uz prezentaciju {@link PREZENTACIJA} (fajlovi uz prezentaciju, spec 2026-11-20): izmišljeni nazivi. */
 export const FAJL_WORD = 41;
 export const FAJL_EXCEL = 42;
+/** HTML materijal (spec HTML materijala 2026-12-05): otvara se u nalogu („Otvori”), telo je {@link HTML_MATERIJAL}. */
+export const FAJL_HTML = 43;
 const FAJLOVI_PREZENTACIJE: FajlKratko[] = [
   { id: FAJL_WORD, naziv: 'Zadaci za vežbu.docx', vrsta: 'DOCX', velicina: 20_480 },
   { id: FAJL_EXCEL, naziv: 'Podaci.xlsx', vrsta: 'XLSX', velicina: 1_468_006 },
+  { id: FAJL_HTML, naziv: 'Kako se radi – konverzije.html', vrsta: 'HTML', velicina: 1_536 },
 ];
+
+/**
+ * Priprema za ispit (spec materijala 2026-12-07): {@link PRIPREMA} još nije puštena grupi (fajlovi da, pregleda nema), ispit je
+ * za dva dana (datum se računa od današnjeg, da test ne zastari); {@link PROSLI_ISPIT} je održana priprema za ispit koji je
+ * prošao. Izmišljeni nazivi.
+ */
+export const PRIPREMA = 8;
+export const PROSLI_ISPIT = 9;
+export const FAJL_SKRIPTA = 44;
+export const FAJL_ROKOVI = 45;
+export const FAJL_STARI_ROK = 46;
+const FAJLOVI_PRIPREME: FajlKratko[] = [
+  { id: FAJL_SKRIPTA, naziv: 'Skripta.html', vrsta: 'HTML', velicina: 40_960 },
+  { id: FAJL_ROKOVI, naziv: 'Stari rokovi.pdf', vrsta: 'PDF', velicina: 204_800 },
+];
+const FAJLOVI_PROSLOG: FajlKratko[] = [{ id: FAJL_STARI_ROK, naziv: 'Rešenja roka.pdf', vrsta: 'PDF', velicina: 102_400 }];
+const SVI_FAJLOVI = [...FAJLOVI_PREZENTACIJE, ...FAJLOVI_PRIPREME, ...FAJLOVI_PROSLOG];
+
+/** Lokalni dan za `dana` od danas (`2026-12-09`), kao `isoDatum` u aplikaciji. */
+export function danOdDanas(dana: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dana);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Izmišljen HTML materijal: korak na klik i provera peskovnika. Skripta upiše u `#provera` šta vidi iz neprozirnog porekla
+ * (poreklo, kolačići, `localStorage`, stranica oko sebe), a u `data-fetch` da li je `fetch` ka API-ju prošao (CSP ga mora
+ * zaustaviti pre mreže).
+ */
+export const HTML_MATERIJAL = `<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kako se radi – konverzije</title>
+<style>body{margin:16px;font-family:sans-serif;color:#111;background:#fff}.korak{display:none}.korak.vidljiv{display:block}button{min-height:44px}</style>
+</head>
+<body>
+<h1>Binarni u dekadni</h1>
+<button type="button" id="dalje">Sledeći korak</button>
+<p class="korak" id="k1">Korak 1: 1101 = 1·8 + 1·4 + 0·2 + 1·1 = 13</p>
+<p id="provera">skripta nije radila</p>
+<script>
+document.getElementById('dalje').addEventListener('click', function () { document.getElementById('k1').classList.add('vidljiv'); });
+var r = ['poreklo=' + self.origin];
+try { r.push('kolacici=' + document.cookie); } catch (e) { r.push('kolacici=blokirani'); }
+try { localStorage.setItem('gfs', '1'); r.push('skladiste=radi'); } catch (e) { r.push('skladiste=blokirano'); }
+try { r.push('roditelj=' + parent.document.title); } catch (e) { r.push('roditelj=blokiran'); }
+document.getElementById('provera').textContent = r.join(' ');
+fetch('/api/public/nalog/ja').then(
+  function () { document.body.setAttribute('data-fetch', 'prosao'); },
+  function () { document.body.setAttribute('data-fetch', 'blokiran'); });
+</script>
+</body>
+</html>
+`;
+
+/** Zaglavlja prikaza kao `Preuzimanje.prikaz` u backendu, plus `X-Frame-Options` koje nginx hosta dodaje na nivou servera. */
+export const ZAGLAVLJA_PRIKAZA: Record<string, string> = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    + "img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'private, no-store',
+  'X-Frame-Options': 'SAMEORIGIN',
+};
 
 /** Predmet sa časovima, otvorenim tipovima i neobjavljenom ocenom; drugi predmet ima objavljenu ocenu. */
 export const PREDMET = 1;
@@ -93,12 +164,27 @@ function mojiZadaci(predmet: number): MojZadatak[] {
 }
 
 function prezentacije(predmet: number): PrezentacijaStudenta[] {
-  return predmet === PREDMET ? [{ id: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', slajdova: 3 }] : [];
+  return predmet === PREDMET
+    ? [{ id: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', slajdova: 3, vezba: 2, ispit: null, ispitDatum: null }]
+    : [];
 }
 
 function fajloviPredmeta(predmet: number): FajloviPrezentacije[] {
   return predmet === PREDMET
-    ? [{ prezentacijaId: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', fajlovi: FAJLOVI_PREZENTACIJE }]
+    ? [
+      {
+        prezentacijaId: PREZENTACIJA, naziv: 'Konverzije – vežbe', odrzana: '2026-10-20T10:00:00', fajlovi: FAJLOVI_PREZENTACIJE,
+        vezba: 2, ispit: null, ispitDatum: null,
+      },
+      {
+        prezentacijaId: PROSLI_ISPIT, naziv: 'Priprema za junski rok', odrzana: '2026-06-01T10:00:00', fajlovi: FAJLOVI_PROSLOG,
+        vezba: null, ispit: 'Junski rok', ispitDatum: '2026-06-10',
+      },
+      {
+        prezentacijaId: PRIPREMA, naziv: 'Priprema za 1. kolokvijum', odrzana: null, fajlovi: FAJLOVI_PRIPREME,
+        vezba: null, ispit: '1. kolokvijum', ispitDatum: danOdDanas(2),
+      },
+    ]
     : [];
 }
 
@@ -180,6 +266,33 @@ export class MockPortal {
 
   constructor(private readonly studentPrijavljen: () => boolean, private readonly cvorPredavanja: (id: number) => boolean) {}
 
+  /** Zahtevani prikazi HTML materijala (`GET public/nalog/fajlovi/:id/prikaz`, id-jevi redom). */
+  readonly prikazi: number[] = [];
+
+  /**
+   * Prikaz HTML materijala kao na serveru (`Preuzimanje.prikaz`): bez kolačića studenta 401, fajl van spiska ili koji nije HTML
+   * 404 `Nije pronađeno.`, inače {@link HTML_MATERIJAL} sa {@link ZAGLAVLJA_PRIKAZA}. Telo nije JSON, pa ga `mock-api.ts`
+   * daje posebnom rutom.
+   */
+  prikazFajla(id: number): { status: number; headers: Record<string, string>; body: string } {
+    this.prikazi.push(id);
+    const json = (status: number, reason: string) => ({
+      status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason, time: new Date().toISOString() }),
+    });
+    if (!this.studentPrijavljen()) {
+      return json(401, 'Potrebna je prijava.');
+    }
+    const f = SVI_FAJLOVI.find(x => x.id === id);
+    if (!f || f.vrsta !== 'HTML') {
+      return json(404, 'Nije pronađeno.');
+    }
+    return {
+      status: 200,
+      headers: { ...ZAGLAVLJA_PRIKAZA, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.naziv)}` },
+      body: HTML_MATERIJAL,
+    };
+  }
+
   /** Studentske rute (`public/nalog/...`). */
   studentskeRute(get: Get, post: Get, put: Get, del: Get): void {
     const student = (h: (z: { telo: unknown; query: URLSearchParams }, p: Record<string, string>) => Odgovor) =>
@@ -203,7 +316,7 @@ export class MockPortal {
     get('public/nalog/predmeti/:id/fajlovi', zaPredmet(id => fajloviPredmeta(id)));
     post('public/nalog/fajlovi/:id/mejl', student((_z, p) => {
       const id = Number(p['id']);
-      if (!FAJLOVI_PREZENTACIJE.some(f => f.id === id)) {
+      if (!SVI_FAJLOVI.some(f => f.id === id)) {
         return NEMA();
       }
       if (this.mejlGreska) {

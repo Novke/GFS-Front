@@ -1,13 +1,15 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, catchError, forkJoin, of, throwError } from 'rxjs';
 
-import { FajloviSpisakComponent } from '../../../shared/ui/fajlovi-spisak.component';
 import { FajloviPrezentacije, urlFajlaNaloga } from '../../../shared/util/fajlovi';
 import { MejlFajlova } from '../../../shared/util/fajlovi-mejl';
 import { DatumPipe } from '../../../shared/util/datum.pipe';
+import { isoDatum } from '../../../shared/util/termin';
+import { DeoMaterijala, brojTipova, casovi, deoIzUpita, karticeIspita, spojiMaterijale } from '../data-access/materijali.pravila';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import {
@@ -19,6 +21,9 @@ import {
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaKratko } from '../data-access/testovi-studenta.models';
 import { formatPoena } from '../data-access/testovi-studenta.pravila';
+import { CasMaterijala } from '../ui/cas-materijala.component';
+import { registrujIkoneMaterijala } from '../ui/ikone-materijala';
+import { IspitKartica } from '../ui/ispit-kartica.component';
 import { MojZadatakKartica } from '../ui/moj-zadatak.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
@@ -35,11 +40,23 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
   { id: 'testovi', naziv: 'Testovi' },
 ];
 
+/** Tri dugmeta kartice Materijali (spec materijala 2026-12-07, odeljak 7, varijanta A makete). */
+const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
+  { id: 'casovi', naziv: 'Časovi', ikona: 'slideshow' },
+  { id: 'ispiti', naziv: 'Ispiti', ikona: 'school' },
+  { id: 'vezbanje', naziv: 'Vežbanje', ikona: 'target' },
+];
+
 /**
  * Strana predmeta (`/nalog/predmet/:id[?k=materijali|istorija|ocena|testovi]`, spec studentskog dela 12.2): sve što student sme da
  * vidi, u tri kartice. Kartica se učitava tek kad se otvori (i jednom po poseti strane).
- * - **Materijali:** prezentacije održane grupama studenta (samo videni slajdovi, posle kraja izvođenja; strana pregleda) i
- *   "Zadaci za vežbanje" (tipovi otvoreni grupi, po temi; broj po nivou i sopstveni učinak).
+ * - **Materijali** (spec materijala 2026-12-07, odeljak 7): tri dugmeta, izbor u `?deo=` (`casovi` podrazumevano, `ispiti`,
+ *   `vezbanje`; nepoznato = Časovi bez ispravljanja URL-a). **Časovi:** prezentacije bez oznake ispita (unija spiska
+ *   prezentacija i spiska fajlova), sklopivi redovi od najnovije održane (najnovija otvorena) sa „Pogledaj prezentaciju”
+ *   (samo videni slajdovi, posle kraja izvođenja; strana pregleda) i fajlovima te prezentacije. **Ispiti:** kartica po
+ *   pripremi za ispit (HTML materijali kao velika dugmad „Otvori”), predstojeći pa „Prošli ispiti”. **Vežbanje:** "Zadaci
+ *   za vežbanje" (tipovi otvoreni grupi, po temi; broj po nivou i sopstveni učinak). Raspodela i redosled:
+ *   `materijali.pravila`.
  * - **Istorija:** prisustvo po predavanju (bez bodova i napomena) i "Moji zadaci sa časa".
  * - **Ocena:** ništa dok nastavnik ne objavi predloge; posle objave sopstveni snimak (predlog, delovi, testovi).
  * Naziv predmeta i 404 daje `GET predmeti` (predmet koji student ne sluša: "Predmet nije pronađen."). Samo
@@ -47,7 +64,7 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
  */
 @Component({
   selector: 'app-predmet-page',
-  imports: [DatumPipe, FajloviSpisakComponent, MatButton, MatProgressSpinner, MojZadatakKartica, NalogOkvir, RouterLink],
+  imports: [CasMaterijala, DatumPipe, IspitKartica, MatButton, MatIcon, MatProgressSpinner, MojZadatakKartica, NalogOkvir, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-nalog-okvir [naslov]="predmet()?.naziv ?? 'Predmet'">
@@ -74,62 +91,81 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
               @if ('greska' in m) {
                 <p class="poruka opasnost" role="alert">{{ m.greska }}</p>
               } @else {
-                <section aria-labelledby="naslov-prez">
-                  <h3 id="naslov-prez">Prezentacije sa časova</h3>
-                  @if (m.podaci.prezentacije.length === 0) {
-                    <p class="prazno">Još nema. Prezentacija se pojavi ovde posle časa na kome je prikazana.</p>
-                  } @else {
-                    <ul class="lista">
-                      @for (pr of m.podaci.prezentacije; track pr.id) {
-                        <li>
-                          <a class="stavka" [routerLink]="['/nalog/prezentacija', pr.id]" [attr.data-prezentacija]="pr.id">
-                            <span class="naziv">{{ pr.naziv }}</span>
-                            <span class="opis">{{ pr.odrzana | datum: 'kratko' }} · slajdova: {{ pr.slajdova }}</span>
-                          </a>
-                        </li>
-                      }
-                    </ul>
+                @let r = raspodela();
+                <nav class="deo-dugmad" aria-label="Delovi materijala">
+                  @for (d of delovi; track d.id) {
+                    <a [routerLink]="[]" [queryParams]="{ deo: d.id === 'casovi' ? null : d.id }" queryParamsHandling="merge"
+                       [replaceUrl]="true" [class.aktivna]="deoMaterijala() === d.id" [attr.aria-current]="deoMaterijala() === d.id ? 'page' : null"
+                       [attr.data-deo]="d.id">
+                      <mat-icon [svgIcon]="d.ikona" />
+                      <span class="deo-naziv">{{ d.naziv }}@switch (d.id) {
+                        @case ('casovi') { · {{ r.casovi.length }} }
+                        @case ('vezbanje') { · {{ r.tipova }} }
+                        @case ('ispiti') {
+                          @if (r.imaPredstojeci) {
+                            <span class="tacka" aria-hidden="true" data-tacka-ispita></span><span class="citac"> (ima predstojeći)</span>
+                          }
+                        }
+                      }</span>
+                    </a>
                   }
-                </section>
-                @if (m.podaci.fajlovi.length) {
-                  <section aria-labelledby="naslov-fajlovi" data-fajlovi>
-                    <h3 id="naslov-fajlovi">Fajlovi</h3>
-                    @for (fp of m.podaci.fajlovi; track fp.prezentacijaId) {
-                      <h4>{{ fp.naziv }}@if (fp.odrzana) { <span class="opis"> · {{ fp.odrzana | datum: 'kratko' }}</span> }</h4>
-                      <app-fajlovi-spisak [fajlovi]="fp.fajlovi" [hrefZa]="hrefFajla" [mejl]="true" [poruke]="mejl.poruke()"
-                                          (posaljiMejl)="mejl.posalji($event)" />
-                    }
-                  </section>
-                }
-                <section aria-labelledby="naslov-vezbanje">
-                  <h3 id="naslov-vezbanje">Zadaci za vežbanje</h3>
-                  @if (m.podaci.teme.length === 0) {
-                    <p class="prazno">Još nema. Tip zadatka se otvori za vežbanje posle časa na kome ste ga radili.</p>
-                  } @else {
-                    @for (t of m.podaci.teme; track $index) {
-                      <h4>{{ t.naziv }}</h4>
+                </nav>
+                @switch (deoMaterijala()) {
+                  @case ('casovi') {
+                    @if (r.casovi.length === 0) {
+                      <p class="prazno" data-nema-casova>Još nema. Prezentacija se pojavi ovde posle časa na kome je prikazana.</p>
+                    } @else {
                       <ul class="lista">
-                        @for (tip of t.tipovi; track tip.tipId) {
+                        @for (c of r.casovi; track c.id) {
                           <li>
-                            <a class="stavka" [routerLink]="['/nalog/predmet', p.id, 'vezbanje', tip.tipId]" [attr.data-tip]="tip.tipId">
-                              <span class="naziv">{{ tip.naziv }}</span>
-                              @if (tip.putanja.length) { <span class="opis">{{ tip.putanja.join(' › ') }}</span> }
-                              <span class="opis">
-                                @for (n of [1, 2, 3]; track n) {
-                                  @if (tip.poNivou[n - 1]) {
-                                    <span class="nivo"><span aria-hidden="true">{{ zvezdice(n) }}</span><span class="citac">nivo {{ n }}:</span> {{ tip.poNivou[n - 1] }}</span>
-                                  }
-                                }
-                                @if (tip.papir) { · na papiru }
-                              </span>
-                              <span class="opis">{{ ucinak(tip) }}</span>
-                            </a>
+                            <app-cas-materijala [cas]="c" [otvoren]="$first" [hrefZa]="hrefFajla" [otvoriZa]="otvoriFajl"
+                                                [poruke]="mejl.poruke()" (posaljiMejl)="mejl.posalji($event)" />
                           </li>
                         }
                       </ul>
                     }
                   }
-                </section>
+                  @case ('ispiti') {
+                    @for (i of r.ispiti; track i.s.id) {
+                      @if (i.prviProsli) { <h3 class="prosli" data-prosli>Prošli ispiti</h3> }
+                      <app-ispit-kartica [kartica]="i" [hrefZa]="hrefFajla" [otvoriZa]="otvoriFajl" [poruke]="mejl.poruke()"
+                                         (posaljiMejl)="mejl.posalji($event)" />
+                    } @empty {
+                      <p class="prazno" data-nema-ispita>Ovde će biti priprema za kolokvijume i ispite kad je nastavnik objavi.</p>
+                    }
+                  }
+                  @case ('vezbanje') {
+                    <section aria-labelledby="naslov-vezbanje">
+                      <h3 id="naslov-vezbanje">Zadaci za vežbanje</h3>
+                      @if (m.podaci.teme.length === 0) {
+                        <p class="prazno">Još nema. Tip zadatka se otvori za vežbanje posle časa na kome ste ga radili.</p>
+                      } @else {
+                        @for (t of m.podaci.teme; track $index) {
+                          <h4>{{ t.naziv }}</h4>
+                          <ul class="lista">
+                            @for (tip of t.tipovi; track tip.tipId) {
+                              <li>
+                                <a class="stavka" [routerLink]="['/nalog/predmet', p.id, 'vezbanje', tip.tipId]" [attr.data-tip]="tip.tipId">
+                                  <span class="naziv">{{ tip.naziv }}</span>
+                                  @if (tip.putanja.length) { <span class="opis">{{ tip.putanja.join(' › ') }}</span> }
+                                  <span class="opis">
+                                    @for (n of [1, 2, 3]; track n) {
+                                      @if (tip.poNivou[n - 1]) {
+                                        <span class="nivo"><span aria-hidden="true">{{ zvezdice(n) }}</span><span class="citac">nivo {{ n }}:</span> {{ tip.poNivou[n - 1] }}</span>
+                                      }
+                                    }
+                                    @if (tip.papir) { · na papiru }
+                                  </span>
+                                  <span class="opis">{{ ucinak(tip) }}</span>
+                                </a>
+                              </li>
+                            }
+                          </ul>
+                        }
+                      }
+                    </section>
+                  }
+                }
               }
             } @else {
               <p class="stanje" role="status"><mat-progress-spinner mode="indeterminate" diameter="20" aria-hidden="true" />Učitavanje...</p>
@@ -247,6 +283,18 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
     .kartice a + a { border-left: 1px solid var(--line); }
     .kartice a.aktivna { background: var(--primary-soft); color: var(--primary-soft-ink); }
     .kartice a:focus-visible, .stavka:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+    /* Materijali: tri dugmeta (varijanta A makete) */
+    .deo-dugmad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+    .deo-dugmad a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 60px;
+      padding: 8px 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink);
+      font-size: 14px; font-weight: 600; text-align: center; text-decoration: none; }
+    .deo-dugmad a.aktivna { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-soft-ink); }
+    .deo-dugmad mat-icon { width: 22px; height: 22px; font-size: 22px; }
+    .deo-naziv { overflow-wrap: anywhere; }
+    .tacka { display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: var(--accent);
+      vertical-align: middle; }
+    .deo-dugmad a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    h3.prosli { margin: 20px 0 8px; color: var(--ink-2); font-size: 15px; }
     .stanje { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 24px 0; color: var(--muted); }
     .prazno { margin: 0; color: var(--ink-2); }
     .dugme { width: 100%; min-height: 48px; font-size: 16px; }
@@ -274,15 +322,20 @@ const KARTICE: { id: KarticaPredmeta; naziv: string }[] = [
   `,
 })
 export class PredmetPage {
-  /** `:id` iz rute i `?k=` (kartica), `withComponentInputBinding`. */
+  /** `:id` iz rute, `?k=` (kartica) i `?deo=` (deo Materijala), `withComponentInputBinding`. */
   readonly id = input<string | null | undefined>(null);
   readonly k = input<string | null | undefined>(null);
+  readonly deo = input<string | null | undefined>(null);
 
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
 
   protected readonly kartice = KARTICE;
   protected readonly kartica = computed(() => karticaIzUpita(this.k()));
+  protected readonly delovi = DELOVI;
+  protected readonly deoMaterijala = computed(() => deoIzUpita(this.deo()));
+  /** Lokalni dan otvaranja strane: prema njemu su ispiti predstojeći ili prošli. */
+  private readonly danas = isoDatum(new Date());
   private readonly predmetId = computed(() => idIzRute(this.id()));
   protected readonly predmet = signal<PredmetStudenta | null>(null);
   protected readonly nemaPredmeta = signal(false);
@@ -293,8 +346,23 @@ export class PredmetPage {
   protected readonly testovi = signal<Ucitano<RezultatTestaKratko[]>>(null);
   protected readonly poeniTesta = formatPoena;
   private readonly testoviApi = inject(TestoviStudentaApi);
+  /** Časovi, Ispiti i broj tipova za dugmad (spec 7); prazno dok Materijali nisu učitani. */
+  protected readonly raspodela = computed(() => {
+    const m = this.materijali();
+    const podaci = m && 'podaci' in m ? m.podaci : null;
+    const stavke = spojiMaterijale(podaci?.prezentacije, podaci?.fajlovi);
+    const ispiti = karticeIspita(stavke, this.danas);
+    return {
+      casovi: casovi(stavke),
+      ispiti,
+      imaPredstojeci: ispiti.some(i => !i.prosao),
+      tipova: brojTipova(podaci?.teme),
+    };
+  });
 
   protected readonly hrefFajla = (f: { id: number }) => urlFajlaNaloga(f.id);
+  /** „Otvori” za HTML materijal: stranica materijala ovog predmeta (`materijal.page`). */
+  protected readonly otvoriFajl = (f: { id: number }) => `/nalog/predmet/${this.predmetId()}/materijal/${f.id}`;
   protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), inject(DestroyRef));
   protected readonly zvezdice = zvezdice;
   protected readonly ucinak = ucinak;
@@ -307,6 +375,7 @@ export class PredmetPage {
   private readonly trazeno = new Set<KarticaPredmeta>();
 
   constructor() {
+    registrujIkoneMaterijala();
     inject(DestroyRef).onDestroy(() => this.zahtevi.forEach(z => z.unsubscribe()));
     // nov predmet (ista komponenta, drugi :id): sve ispočetka
     effect(() => {

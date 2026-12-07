@@ -30,6 +30,13 @@ const IZMERENO_PREGLED_GZIP = 30_966;
  * 217 B iznad granice bez rezerve; rezerva je 300 B, da promena imena chunka ne obori test.
  */
 const REZERVA_2026_11_20_GZIP = 300;
+/**
+ * HTML materijal (spec HTML materijala 2026-12-05), Novicina odluka čeka: isti build bez izmene 34 284 B gzip (14 fajlova,
+ * 97 072 B), sa njom 34 582 B gzip (15 fajlova, 97 733 B), 220 B iznad granice. Rast: „Otvori” u deljenom spisku fajlova
+ * (+104), stranica pregleda (+64), oznaka HTML i pomoćne funkcije u `shared/util/fajlovi` (+68) i jedan chunk više (nova
+ * lenja stranica materijala deli `nalog.pravila`, pa ih esbuild izdvaja: +66). Rezerva 300 B, kao 2026-11-20.
+ */
+const REZERVA_2026_12_05_GZIP = 300;
 const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1);
 /**
  * Online testovi (faze 1 i 2), izmereno 2026-11-28: sopstveno zatvorenje 96 670 -> 96 720 B (34 027 -> 34 077 B gzip). Stranica
@@ -38,7 +45,7 @@ const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1);
  * Rast je samo za ovu izmenu, uz malo prostora; nije nova opšta rezerva.
  */
 const RAST_ONLINE_TESTOVA_GZIP = 100;
-const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + RAST_ONLINE_TESTOVA_GZIP;
+const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + REZERVA_2026_12_05_GZIP + RAST_ONLINE_TESTOVA_GZIP;
 
 function zapisi(opis: string, bajtova: number, gzip?: number): void {
   const vrednost = gzip === undefined ? `${bajtova} B` : `${bajtova} B (${gzip} B gzip)`;
@@ -70,5 +77,39 @@ test.describe('pregled prezentacije na nalogu: lenji chunk u budžetu, bez edito
       .map(f => ({ f, nizovi: zabranjeniJavno(tekst(f)) }))
       .filter(x => x.nizovi.length);
     expect(sporni, 'editor platna, ProseMirror, editor formule ili ceo mathlive u zatvorenju pregleda').toEqual([]);
+  });
+});
+
+/**
+ * HTML materijal na nalogu (`/nalog/predmet/:predmetId/materijal/:fajlId`, spec HTML materijala 2026-12-05): zasebna lenja
+ * stranica van početnog paketa i van ljuske tabova, bez editora i celog mathlive-a. Niz `NIZ_MATERIJALA` postoji samo u
+ * šablonu stranice. Izmereno 2026-12-05: sopstveno zatvorenje posle početnog paketa 11 436 B (5 349 B gzip, 7 fajlova: stranica
+ * ~5,3 kB, `PortalApi`, pravila naloga, `shared/util/fajlovi`). Granica: izmereno + 10 %.
+ */
+const NIZ_MATERIJALA = 'pokušao da otvori drugu stranu';
+const IZMERENO_MATERIJAL = 11_436;
+const IZMERENO_MATERIJAL_GZIP = 5_349;
+const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1);
+const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1);
+
+test.describe('HTML materijal na nalogu: lenja stranica, van početnog paketa (produkcioni build)', () => {
+  const js = jsFajlovi();
+  const pocetno = zatvorenje(skripteIndeksa());
+
+  test('stranica materijala: samo dinamički uvoz, van početnog paketa, sopstveno zatvorenje u budžetu, bez editora', () => {
+    const src = readFileSync(join(__dirname, '..', 'src', 'app', 'features', 'nalog', 'pages', 'materijal.page.ts'), 'utf8');
+    expect(src).toContain(NIZ_MATERIJALA);
+    expect(js.filter(f => tekst(f).includes(NIZ_MATERIJALA)), 'JS fajlovi sa nizom materijala').toHaveLength(1);
+    const materijal = fajlSa(NIZ_MATERIJALA, js);
+    expect(pocetno.has(materijal), 'materijal u početnom zatvorenju').toBe(false);
+    expect(js.filter(u => statickiUvozi(tekst(u)).includes(materijal)), 'statički uvoz materijala').toEqual([]);
+    expect(js.some(u => dinamickiUvozi(tekst(u)).includes(materijal)), 'nema dinamičkog import()-a materijala').toBe(true);
+
+    const sopstveno = sopstvenoZatvorenje([materijal], pocetno);
+    zapisi('HTML materijal (sopstveno zatvorenje posle početnog)', zbir(sopstveno), zbirGzip(sopstveno));
+    expect(zbir(sopstveno)).toBeLessThanOrEqual(BUDZET_MATERIJALA);
+    expect(zbirGzip(sopstveno)).toBeLessThanOrEqual(BUDZET_MATERIJALA_GZIP);
+    const sporni = [...sopstveno].map(f => ({ f, nizovi: zabranjeniJavno(tekst(f)) })).filter(x => x.nizovi.length);
+    expect(sporni, 'editor platna, ProseMirror, editor formule ili ceo mathlive u zatvorenju materijala').toEqual([]);
   });
 });

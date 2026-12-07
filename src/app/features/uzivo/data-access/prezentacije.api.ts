@@ -40,6 +40,14 @@ export class PrezentacijeApi {
     return this.http.patch<PrezentacijaInfo>(`${this.api}/prezentacije/${id}/vezba`, { vezba }, { context: this.context });
   }
 
+  /**
+   * Oznaka „Na nalogu studenta” (spec materijala 2026-12-07, odeljak 4): `ispit` 1-80 znakova (server trimuje) ili `null` =
+   * prezentacija sa časa; `datum` `YYYY-MM-DD` ili `null`, sme samo uz `ispit`. Ne menja `izmenjeno`; odgovor je stavka liste.
+   */
+  postaviIspit(id: number, ispit: string | null, datum: string | null): Observable<PrezentacijaInfo> {
+    return this.http.patch<PrezentacijaInfo>(`${this.api}/prezentacije/${id}/ispit`, { ispit, datum }, { context: this.context });
+  }
+
   obrisi(id: number): Observable<void> {
     return this.http.delete<void>(`${this.api}/prezentacije/${id}`, { context: this.context });
   }
