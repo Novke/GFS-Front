@@ -3,8 +3,8 @@
  * pomoćne funkcije. Bez ijednog uvoza (ni HTTP-a ni store-a), pa je na javnoj allow-listi (`/f`, nalog, telefon uživo).
  */
 
-/** Vrsta po ekstenziji; server prima samo ove. */
-export type VrstaFajla = 'DOCX' | 'XLSX' | 'PPTX' | 'PDF' | 'ZIP';
+/** Vrsta po ekstenziji; server prima samo ove (`HTML` = `.html`/`.htm`, spec HTML materijala 2026-12-05). */
+export type VrstaFajla = 'DOCX' | 'XLSX' | 'PPTX' | 'PDF' | 'ZIP' | 'HTML';
 
 /** Fajl u spisku (nalog, stanje izvođenja, pregled prezentacije). */
 export interface FajlKratko {
@@ -28,12 +28,19 @@ export interface FajloviCasa {
   fajlovi: FajlCasa[];
 }
 
-/** `GET api/public/nalog/predmeti/<id>/fajlovi`: fajlovi po prezentaciji koju je grupa studenta završila. */
+/**
+ * `GET api/public/nalog/predmeti/<id>/fajlovi`: fajlovi po prezentaciji koju je grupa studenta završila, i pripreme za ispit
+ * predmeta (spec materijala 2026-12-07: `odrzana` je tada `null` dok priprema nije puštena grupi). `vezba`, `ispit` i
+ * `ispitDatum` stariji backend ne šalje (nedostaje = `null`).
+ */
 export interface FajloviPrezentacije {
   prezentacijaId: number;
   naziv: string;
   odrzana: string | null;
   fajlovi: FajlKratko[];
+  vezba?: number | null;
+  ispit?: string | null;
+  ispitDatum?: string | null;
 }
 
 /** `NastavnickoStanje.fajlovi`: link za projektor, konzolu i daljinski (`null` kad slajd nema fajl ili kod ne važi). */
@@ -66,7 +73,7 @@ export interface MejlFajlaOdgovor {
 }
 
 /** Ekstenzije koje server prima (za `accept` na izboru fajla). */
-export const PRIHVACENI_FAJLOVI = '.docx,.xlsx,.pptx,.pdf,.zip';
+export const PRIHVACENI_FAJLOVI = '.docx,.xlsx,.pptx,.pdf,.zip,.html,.htm';
 
 /** Najveći fajl (10 MB, ista granica kao na serveru). */
 export const MAX_FAJL_BAJTOVA = 10 * 1024 * 1024;
@@ -92,6 +99,7 @@ export function oznakaVrste(vrsta: VrstaFajla): string {
     case 'PPTX': return 'PowerPoint';
     case 'PDF': return 'PDF';
     case 'ZIP': return 'ZIP';
+    case 'HTML': return 'HTML';
   }
 }
 
@@ -103,4 +111,24 @@ export function urlFajlaCasa(kod: string, fajlId: number): string {
 /** Preuzimanje iz naloga studenta (kolačić `gfs_student`). */
 export function urlFajlaNaloga(fajlId: number): string {
   return `api/public/nalog/fajlovi/${fajlId}`;
+}
+
+/**
+ * Prikaz HTML materijala u pregledaču (nalog studenta, isto pravilo kao preuzimanje). Server ga šalje samo za HTML, sa
+ * `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; ...` (neprozirno poreklo); front ga otvara samo u
+ * `<iframe sandbox="allow-scripts">` stranice materijala.
+ */
+export function urlPrikazaNaloga(fajlId: number): string {
+  return `api/public/nalog/fajlovi/${fajlId}/prikaz`;
+}
+
+/** HTML materijal se otvara u pregledaču („Otvori” u nalogu, „Pogledaj” kod nastavnika); ostale vrste se samo preuzimaju. */
+export function jeHtml(f: Pick<FajlKratko, 'vrsta'>): boolean {
+  return f.vrsta === 'HTML';
+}
+
+/** Naziv za naslov stranice materijala: bez `.html`/`.htm` na kraju (`Kako se radi.html` -> `Kako se radi`). */
+export function nazivBezHtml(naziv: string): string {
+  const bez = naziv.replace(/\.html?$/iu, '');
+  return bez || naziv;
 }

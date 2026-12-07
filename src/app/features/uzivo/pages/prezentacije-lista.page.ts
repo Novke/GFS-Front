@@ -12,10 +12,10 @@ import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, from, map, of, startWith, Subject, switchMap, tap } from 'rxjs';
 
 import {
-  FILTER_VRSTE, nazivVezbe, OZNAKA_VRSTE, porediPoVezbi, VRSTE_PREZENTACIJE, VrstaPrezentacije, zaPretragu,
+  FILTER_VRSTE, nazivVezbe, porediPoVezbi, VRSTE_PREZENTACIJE, VrstaPrezentacije, zaPretragu,
 } from '../../../core/api/redosled-prezentacija';
 import { opisSadrzaja } from '../../../shared/ui/izbor-prezentacije';
-import { StatusChip, TonStatusa } from '../../../shared/ui/status-chip';
+import { PlocicaPrezentacije } from '../../../shared/ui/plocica-prezentacije';
 import { TekstSaLinkovima } from '../../../shared/ui/tekst-sa-linkovima';
 import { UzivoPutanje } from '../uzivo-putanje';
 import { PrezentacijeApi } from '../data-access/prezentacije.api';
@@ -34,8 +34,6 @@ export const SORTIRANJA: readonly { vrednost: SortListe; labela: string }[] = [
   { vrednost: 'izmenjeno', labela: 'Poslednje izmenjene' },
   { vrednost: 'pustanje', labela: 'Poslednje puštane' },
 ];
-
-const TON_VRSTE: Record<VrstaPrezentacije, TonStatusa> = { GRADIVO: 'neutral', PITANJA: 'info', ZADACI: 'warn' };
 
 export interface UpitListe {
   predmet: number | null;
@@ -95,8 +93,13 @@ interface GrupaListe {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
-    MatSelectModule, StatusChip, TekstSaLinkovima,
+    MatSelectModule, PlocicaPrezentacije, TekstSaLinkovima,
   ],
+  // oznaka pripreme za ispit (spec materijala 2026-12-07, odeljak 4): stil uz lenju stranicu, ne u globalni uzivo-editor.css
+  styles: `
+    .uz-cip.ispit { max-width: 16em; margin-left: 8px; border-color: transparent; background: var(--warn-soft); color: var(--warn);
+      font-size: 12px; font-weight: 600; text-overflow: ellipsis; vertical-align: middle; }
+  `,
   template: `
     <div class="uz-ed-strana">
       <header class="uz-ed-strana-zaglavlje">
@@ -150,7 +153,6 @@ interface GrupaListe {
               <thead>
                 <tr>
                   <th scope="col">Naziv</th>
-                  <th scope="col">Vrsta</th>
                   @if (!upit().predmet) {
                     <th scope="col">Predmet</th>
                   }
@@ -169,15 +171,23 @@ interface GrupaListe {
                   @for (p of g.stavke; track p.id) {
                     <tr [attr.data-prezentacija]="p.id">
                       <td>
-                        <a class="uz-ed-veza" [routerLink]="'/' + rute.prezentacija(p.id)">{{ p.naziv }}</a>
-                        @if (p.aktivnoIzvodjenjeId) {
-                          <span class="uz-cip uz-ed-u-toku">U toku</span>
-                        }
-                        @if (p.opis) {
-                          <div class="uz-ed-opis-red"><app-tekst-sa-linkovima [tekst]="p.opis" /></div>
-                        }
+                        <div class="uz-ed-naziv-red">
+                          <app-plocica-prezentacije [prezentacija]="p" />
+                          <div>
+                            <a class="uz-ed-veza" [routerLink]="'/' + rute.prezentacija(p.id)">{{ p.naziv }}</a>
+                            @if (p.aktivnoIzvodjenjeId) {
+                              <span class="uz-cip uz-ed-u-toku">U toku</span>
+                            }
+                            @if (p.ispit) {
+                              <span class="uz-cip ispit" [title]="'Na nalogu studenta: priprema za ispit „' + p.ispit + '”'"
+                                    data-ispit>Ispit: {{ p.ispit }}</span>
+                            }
+                            @if (p.opis) {
+                              <div class="uz-ed-opis-red"><app-tekst-sa-linkovima [tekst]="p.opis" /></div>
+                            }
+                          </div>
+                        </div>
                       </td>
-                      <td><app-status-chip [tekst]="oznakaVrste[p.vrsta]" [ton]="tonVrste[p.vrsta]" [ikona]="null" /></td>
                       @if (!upit().predmet) {
                         <td>{{ p.predmet.naziv }}</td>
                       }
@@ -228,8 +238,6 @@ export class PrezentacijeListaPage {
   protected readonly rute = UzivoPutanje;
   protected readonly vrste = VRSTE_PREZENTACIJE;
   protected readonly filterVrste = FILTER_VRSTE;
-  protected readonly oznakaVrste = OZNAKA_VRSTE;
-  protected readonly tonVrste = TON_VRSTE;
   protected readonly sortiranja = SORTIRANJA;
   protected readonly sadrzaj = opisSadrzaja;
 
@@ -240,7 +248,7 @@ export class PrezentacijeListaPage {
   protected readonly lista = signal<PrezentacijaInfo[] | null>(null);
   protected readonly greska = signal<string | null>(null);
   private readonly predmetiUcitani = computed(() => this.predmeti().length > 0);
-  protected readonly brojKolona = computed(() => (this.upit().predmet ? 5 : 6));
+  protected readonly brojKolona = computed(() => (this.upit().predmet ? 4 : 5));
 
   protected readonly grupe = computed<GrupaListe[]>(() => {
     const { predmet, vrsta, sort, q } = this.upit();

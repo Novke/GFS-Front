@@ -69,6 +69,22 @@ describe('FajloviPanelComponent', () => {
     expect(preuzmi.getAttribute('href')).toBe('api/fajlovi-prezentacije/1/sadrzaj');
   });
 
+  it('HTML: oznaka vrste HTML i „Pogledaj” otvara prikaz u novoj kartici (noopener, noreferrer); ostale vrste ga nemaju', () => {
+    expect(el().querySelector('[data-pogledaj]')).toBeNull();
+    fajlovi.set([...fajlovi(), fajlInfo({ id: 3, naziv: 'Kako se radi.html', vrsta: 'HTML', velicina: 4096 })]);
+    f.detectChanges();
+    const html = stavke()[2];
+    expect(html.textContent).toContain('HTML');
+    const pogledaj = html.querySelector<HTMLAnchorElement>('[data-pogledaj]')!;
+    expect(pogledaj.getAttribute('href')).toBe('api/fajlovi-prezentacije/3/prikaz');
+    expect(pogledaj.getAttribute('target')).toBe('_blank');
+    expect(pogledaj.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(pogledaj.hasAttribute('download')).toBe(false);
+    expect(pogledaj.getAttribute('aria-label')).toBe('Pogledaj Kako se radi.html (nova kartica)');
+    expect(html.querySelector('a[download]')!.getAttribute('href')).toBe('api/fajlovi-prezentacije/3/sadrzaj');
+    expect(el().querySelectorAll('[data-pogledaj]')).toHaveLength(1);
+  });
+
   it('gore/dole: prvi nema "gore", poslednji nema "dole"; klik zove pomeri', () => {
     const dugmad = (i: number) => Array.from(stavke()[i].querySelectorAll<HTMLButtonElement>('.fp-akcije button'));
     expect(dugmad(0)[0].getAttribute('aria-disabled')).toBe('true');
@@ -89,7 +105,8 @@ describe('FajloviPanelComponent', () => {
 
   it('"Dodaj fajl": izabran fajl ide uz izabrani slajd, ili uz celu prezentaciju', () => {
     const ulaz = el().querySelector<HTMLInputElement>('[data-fajl-ulaz]')!;
-    expect(ulaz.accept).toBe('.docx,.xlsx,.pptx,.pdf,.zip');
+    expect(ulaz.accept).toBe('.docx,.xlsx,.pptx,.pdf,.zip,.html,.htm');
+    expect(el().textContent).toContain('Word, Excel, PowerPoint, PDF, ZIP ili HTML, do 10 MB')
     const novi = el().querySelector<HTMLSelectElement>('[data-novi-slajd]')!;
     novi.value = '12';
     novi.dispatchEvent(new Event('change'));

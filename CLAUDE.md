@@ -128,7 +128,7 @@ without it.
 ## Public routes
 
 `upis/:token`, `uzivo`, `uzivo/:kod`, `nalog`, `nalog/moodle`, `nalog/cas`, `nalog/cas/:token` and the account tabs (`nalog/pocetna`, `nalog/predmeti`,
-`nalog/predmet/:id`, `nalog/predmet/:id/vezbanje/:tipId`, `nalog/prezentacija/:id`, `nalog/ja`) are opened by students on a phone **without basic-auth**
+`nalog/predmet/:id`, `nalog/predmet/:id/vezbanje/:tipId`, `nalog/predmet/:predmetId/materijal/:fajlId`, `nalog/prezentacija/:id`, `nalog/ja`) are opened by students on a phone **without basic-auth**
 and without a teacher session, so they may only request `assets/*` and `api/public/*` (`upis`: `api/public/upis/*`; uživo:
 `api/public/uzivo/*`, `api/public/mediji/*` (for a Zadatak slide only the participant's own variant and, after `RESENJE`, its
 solution), `api/public/ws`; nalog: `api/public/nalog/*`, and `nalog/moodle` also `api/public/lti/povezi` and `api/public/lti/povezivanje`); any other `/api/*`
@@ -268,8 +268,9 @@ the front only routes and shows.
     "Aplikacija i obaveštenja"). 401 goes to the login with a return here; other errors show the text and "Pokušaj ponovo".
   - **Predmeti** (`pages/predmeti.page`): subjects from the student's groups (own group plus lectures attended with another group),
     "Prisutan na x od y · n tipova za vežbanje", chip "Ocena objavljena".
-  - **Predmet** (`pages/predmet.page`, `?k=materijali|istorija|ocena`, `replaceUrl`): Materijali = presentations shown in finished runs
-    (`[data-prezentacija]` -> review) and the open practice types per topic (`[data-tip]`); Istorija = attendance list and "Moji zadaci sa
+  - **Predmet** (`pages/predmet.page`, `?k=materijali|istorija|ocena`, `replaceUrl`): Materijali has three parts Časovi · Ispiti · Vežbanje
+    (`?deo=`, see "Materijali studenta: Časovi, Ispiti, Vežbanje" below): presentations shown in finished runs (`[data-prezentacija]` -> review)
+    with their files, exam preparations, and the open practice types per topic (`[data-tip]`); Istorija = attendance list and "Moji zadaci sa
     časa" (`ui/moj-zadatak.component`: own variant, what was entered, "Prikaži rešenje" toggles the correct values and the solution
     image, "Vežbaj ovaj tip"); Ocena = "Ocena još nije objavljena." until the teacher publishes, then the published snapshot. Each card
     loads once, lazily.
@@ -391,9 +392,13 @@ lecture not finished) and writes the PRISUSTVO activity; the front only shows th
   (`POVRATAK_NA_CAS_MS`, text "Vraćam te na čas…", `replaceUrl`). The header has **"Izađi"** (`[data-izadji]`): with `?sa=cas` to
   `nalog/cas` (`replaceUrl`), a signed-in student (`prijavljenStudent`) to `nalog/pocetna`, a guest to the code entry `uzivo`; leaving
   a running run records the exit marker above. Under the name the header shows the participant's own accuracy (`[data-tacnost]`,
-  `tacnostUcesnika`: "Tačno x od y", plus "N poena · " in takmičenje) and the "Gledaj u tablu" screen repeats it ("Do sada: …",
+  `tacnostUcesnika`: "Tačno x od y", x a sum of shares since V30 ("Tačno 3,5 od 5"), plus "N poena · " in takmičenje) and the "Gledaj u tablu" screen repeats it ("Do sada: …",
   `[data-skor]`); both come only from the server (`LicnoStanje.tacnih`/`dugovanih`, the leaderboard rule: owed questions with a
-  correct answer, the current round counts only after "Tačno"), and nothing shows while `dugovanih` is 0 or missing (old backend). A scored run of a lecture requires a check-in: the join 403 with
+  correct answer, the current round counts only after "Tačno"), and nothing shows while `dugovanih` is 0 or missing (old backend). After "Tačno"
+  a VISE_TACNIH question with the participant's own `LicniOdgovor.izabrane` shows "Tačno!" / "Delimično tačno" (`--warn`) /
+  "Netačno" by `udeo`, a line "Pogodio si 1 od 2 tačna." and every option with its state (`[data-stanje]` pogodjena, pogresna,
+  propustena, ostala; option text only when the snapshot carries it, so DUGMAD mode shows shape and letter only); a reload
+  rebuilds it from the server snapshot. A scored run of a lecture requires a check-in: the join 403 with
   `PRVO_CEKIRANJE` ("Prvo se čekiraj: skeniraj QR sa table.") is phase `cekiranje` (message and "Moj nalog", no retry, the
   connection closes); 403 `IZBACEN` is `izbacen` ("Nastavnik te je uklonio iz ovog izvođenja.", for a guest and a student alike: since the
   moderation work there is no "Uđi ponovo" any more, the server refuses the same phone by its `gfs_uzivo` cookie); any other 403 goes to `nalog` as before.
@@ -549,7 +554,10 @@ over STOMP; teacher commands are REST.
   until the field is touched; the editor's Podešavanja saves it with `PATCH prezentacije/{id}/vezba`, `EditorStore.postaviVezbu`, optimistic
   with revert) and a server-derived `vrsta` (`GRADIVO` only slides, `PITANJA` questions without Zadatak, `ZADACI` at least one Zadatak slide;
   `brojZadataka`, `kreirano`, `poslednjePustanje` next to it, and the optional `brojFajlova`: `opisSadrzaja` in
-  `shared/ui/izbor-prezentacije` adds "· N fajl/fajla/fajlova" only when it is above 0, in the list, the start dialog and the console end screen). Pure helpers in `core/api/redosled-prezentacija.ts` (labels, `poVezbama`,
+  `shared/ui/izbor-prezentacije` adds "· N fajl/fajla/fajlova" only when it is above 0, in the list, the start dialog and the console end screen). In the same three places each presentation starts with
+  `app-plocica-prezentacije` (`shared/ui/plocica-prezentacije.ts`, replaces the former kind chip/column): colour = `vrsta` (PITANJA `--primary`,
+  ZADACI `--accent`, GRADIVO `--surface`), vežba number in the middle, corner mark `?` / pencil (ZADACI wins, GRADIVO none; without a number the
+  mark is in the middle) and, independent of the kind, a download arrow when `brojFajlova > 0`; text for screen readers = `opisPlocice`. Pure helpers in `core/api/redosled-prezentacija.ts` (labels, `poVezbama`,
   `grupisiPoVezbi`, `PORUKA_VEZBE` = the server text). The list page (`prezentacije`) groups by vežba (`?sort=` naziv | kreirano | izmenjeno |
   pustanje, default by vežba), filters `?predmet`, `?vrsta`, `?q` (URL is the source of truth, `upitIzUrla`, `sortirajListu`). The suggestion
   (`IzborPrezentacija.predlog`, at most 3 ids) comes only from the server (`GET prezentacije/izbor`: with `grupaId` owed zadaci of earlier
@@ -1203,7 +1211,21 @@ Slide type `ZADATAK`: every phone gets its own random variant of a bank task, th
   2026-10-28 Novica approved another `REZERVA_2026_10_28 = 4 000` B of headroom (the closure was 117 512 of 117 518 B; the
   free-entry chips did not change the student page, results are drawn only by teacher views). After `feature/portal-pocetna`
   (Izađi, own accuracy, exit marker) the closure is 120 983 of 121 518 B: the next growth of the phone page needs a lazy chunk or
-  a new decision. Brza anketa (2026-11-23): the sheet over the slide is a lazy chunk, but its `@defer` entry costs +231 B on the
+  a new decision. Since `feature/delimicno-tacno` the post-"Tačno" outcome screen of **every** question type
+  (`javno/ishod-ekran.component`, `app-ishod-ekran`: outcome title, the VISE_TACNIH per-option list, otherwise the correct answer,
+  place; pure VISE_TACNIH rules in `javno/ishod-vise-tacnih.ts`) is a lazy chunk like the task screen, for the budget (own budget
+  5 942 B + 10 %; closure 121 495 -> 120 855 B, initial unchanged). Its `@defer` has a placeholder "Učitavanje…" and an error
+  text; a second `@defer (on idle) { @if (false) { … } }` right after joining loads the chunk ahead, so a classroom does not fetch
+  it at "Tačno" (`prefetch on idle` / `when` would add ~350 B of Angular instructions to the initial bundle). The VISE_TACNIH
+  check box of the answer buttons (`.uz-st-opcija-kvacica`, mockup: empty translucent with a white border, selected white with ✓;
+  in "celo pitanje" mode it sits in the button's row after the text, so it never covers it) lives in the `styles` of
+  `javno/odgovor-unos.component`, not in the global `uzivo-javno.css`: that freed 243 B of the initial bundle (799 723 of 800 000 B)
+  and costs the student closure, then 121 460 of 121 518 B. After the merge with "fajlovi uz prezentaciju" (2026-11-20) the closure was
+  121 706 B (over): `naslovIshoda` moved from `student.store.ts` to `javno/naslov-ishoda.ts`, imported only by the lazy
+  `ishod-ekran` and `zadatak-ekran`, so the closure is now **121 481 of 121 518 B** (37 B left; initial 799 906 of 800 000 B). The
+  account's presentation review (`e2e/lenji-pregled.spec.ts`) got `REZERVA_2026_11_20_GZIP = 100` B: both features together are
+  34 161 B gzip against 34 062 (raw 96 819 B stays under its old limit); Novica's decision pending.
+  Brza anketa (2026-11-23): the sheet over the slide is a lazy chunk, but its `@defer` entry costs +231 B on the
   page (121 385 -> 121 616 B), so `RAST_ANKETE = 300` B was added (pending Novica's review; cheaper entries cost initial bytes).
 
 ### Rang tačnosti (leaderboard)
@@ -1240,6 +1262,16 @@ is wrong) is shown, never ranked. Teacher only, nothing public.
   a finished lecture. Student profile tab `/studenti/:id/uzivo` (`StudentUzivoTab`: totals and one row per class with "2 od 4") and group tab
   `/grupe/:id/uzivo` (`GrupaUzivoTab`, roster rank with "Časova"); both filter by subject and school year locally (not in the URL).
 - e2e: `e2e/mock-api.ts` answers the four endpoints with empty ranks (an unknown route fails a test).
+- **Partial credit in teacher views (VISE_TACNIH, V30; every field optional, an old backend renders exactly as before):** `tacnihTekst`
+  gives "Tačno 2 · ◐ delimično 7 od 9 · 61 %" when `Rezultat.delimicnih > 0` (percentage from `zbirUdela`, else from `tacnih`; `RezultatPrikazComponent` renders the ◐ in its own `aria-hidden` span, the string stays whole for tests). The console
+  participants panel shows `◐ delimično 0,5` (`--warn`, `UcesnikStanje.udeo` strictly between 0 and 1, with `tacno=false`) instead of ✗; the
+  student review shows "◐ Delimično tačno 0,5" (`OdgovorPregleda.udeo`), and the run overview's round header "Odgovora 23 · tačnih 61 % ·
+  ◐ delimično 3" (`delimicnihRunde`, only when `rezultat.delimicnih > 0`). On the projector the board cue "Može biti više tačnih" sits above
+  the tile grid: `pitanje-plocice` makes its host a flex column (host class `uz-plocice--natpis`, not in the large-image `sazeto` layout) so
+  the grid shares the height instead of `height: 100%` (`e2e/uzivo-plocice.spec.ts` checks that no tile leaves the host). ◐ is always a text glyph with `aria-hidden` next to the word, never an
+  icon (`icons.ts` and the initial bundle budget stay untouched). Rank `tacnih` and `zvezdice` are decimals: every decimal goes through
+  `decimalni` (Serbian comma, 2 places; lives in `shared/util/broj.ts`, re-exported by `features/uzivo/ui/format`), the projector's "netačnih" is
+  `dugovanih - tacnih` rounded to 0.01 (its number columns are 3.6em, sized for 5 characters like "12,67"; `RED_EM` in the component follows; `e2e/uzivo-rang-ime.spec.ts` checks no cell overflows) (never a float tail or -0). The board shows nothing partial before TACAN: it only reads `javniRezultat`.
 - **Skipped and excluded rounds (backend V29, spec `2026-12-02-runda-ne-racuna-se-design.md` in the deploy repo):** `Shift+→` is `PRESKOCI`
   (`tastatura.ts`; `Shift+PageDown`/`Shift+Enter` stay `SLEDECI` for clickers), offered by `dozvoljeneKomande` only on a round slide in `CEKA`; the
   console has a short "Preskoči" as the 8th button of "Pitanje" (a new row or a two-line label makes the console taller than 768 px at 1366
@@ -1298,13 +1330,64 @@ no imports, on the public allow-list). `NastavnickoStanje.fajlovi` and `JavnoSta
   treats `/f` as public; `e2e/javne-putanje.ts` mirrors the staging regex with `f(/|$)`.
 - **Account:** `shared/ui/fajlovi-spisak.component.ts` (presentational list: optional "Preuzmi" href builder, "Pošalji mi na mejl", per-file message,
   optional sign-in link) and `shared/util/fajlovi-mejl.ts` (`MejlFajlova`: message state per file, 401/403 -> `trebaPrijava` on the phone); both on the
-  public allow-list. Subject page Materijali: section "Fajlovi" per presentation (`PortalApi.fajlovi`, a 404 = empty); presentation review: the list on
-  top. `PortalApi.posaljiFajlMejlom` = `POST api/public/nalog/fajlovi/<id>/mejl` (202 `{poslatoNa}`; 409/429/503 show `reason`).
+  public allow-list. Subject page Materijali: files inside each row of Časovi or each card of Ispiti (`PortalApi.fajlovi`, a 404 = empty; see
+  "Materijali studenta" below); presentation review: the list on top. `PortalApi.posaljiFajlMejlom` = `POST api/public/nalog/fajlovi/<id>/mejl` (202 `{poslatoNa}`; 409/429/503 show `reason`).
 - **Phone live:** `javno/fajlovi-telefon.component.ts` inside `@defer (on immediate)` in `uzivo-student.page.ts` when `javno.fajlovi` is not empty: only
   "Pošalji mi na mejl" (no download on the phone); a guest gets "Prijavi se da ti pošaljemo fajl" -> `nalog?nazad=uzivo/<kod>`. The initial phone
   closure does not grow (`e2e/lenji-formule.spec.ts`).
 - **E2E:** `e2e/fajlovi-cas.spec.ts` (`/f`, projector link, `fajloviNaTabli`, K and the Q overlay, PRIJAVA geometry, console button; network: nothing outside `/api/public/`), remote toggle in `e2e/uzivo-daljinski.spec.ts`, `e2e/fajlovi-nalog.spec.ts` (Materijali, review,
   phone, axe day/night).
+- **HTML materials (branch `feature/html-materijali`, spec `docs/superpowers/specs/2026-12-05-html-materijali-design.md`):** `VrstaFajla` has `HTML`
+  (label `HTML`), `PRIHVACENI_FAJLOVI` takes `.html,.htm`; helpers `jeHtml`, `nazivBezHtml`, `urlPrikazaNaloga` in `shared/util/fajlovi.ts`.
+  `FajloviSpisakComponent` gets the optional input `otvoriZa` (route builder): only an HTML file then gets the main button **"Otvori"** (`[data-otvori]`,
+  "Preuzmi" becomes secondary). Only the account passes it (subject page and presentation review); the phone live and `/f` never do, so there HTML is
+  only downloaded. "Otvori" goes to the lazy public route `nalog/predmet/:predmetId/materijal/:fajlId` (`pages/materijal.page.ts`, declared **before**
+  the tab shell, so it is full screen without tabs): thin bar ("← Nazad na predmet", name without `.html`) and the material in an iframe built in code
+  with exactly `sandbox="allow-scripts"`, `referrerpolicy="no-referrer"`, `title`, `data-materijal` and `src` = `api/public/nalog/fajlovi/<id>/prikaz`
+  (`SANDBOX_MATERIJALA`, the spec asserts the attribute list). The name comes from `PortalApi.fajlovi(predmetId)` (no new endpoint; not in the list or
+  not HTML -> "Materijal nije pronađen.", 401 -> sign-in with `nazad`). A second `load` of the frame (the material navigated away) closes it with "Otvori
+  ponovo". **Never add `allow-same-origin`** to the frame (the backend's CSP `sandbox` is the real guard, the frame attribute is the second one).
+  Teacher: `fajlovi-panel` shows an eye icon "Pogledaj" (`[data-pogledaj]`, new tab, `rel="noopener noreferrer"`) for HTML, URL
+  `urlPrikazaFajlaPrezentacije` (`api/fajlovi-prezentacije/<id>/prikaz`). E2E in `e2e/fajlovi-nalog.spec.ts` (mock `prikaz` with the real headers
+  plus the host's `X-Frame-Options: SAMEORIGIN`: opaque origin, no cookies or storage, `fetch` blocked, steps on click, guest, axe 360 px) and
+  `e2e/lenji-pregled.spec.ts` (the material page is a lazy chunk with its own budget; the account closure budget got a documented 300 B gzip reserve,
+  `REZERVA_2026_12_05_GZIP`).
+
+### Materijali studenta: Časovi, Ispiti, Vežbanje (exam preparation)
+
+Spec `docs/superpowers/specs/2026-12-07-materijali-ispiti-design.md` (deploy repo, sections 4, 6, 7); backend V31 (`prezentacije.ispit`,
+`ispit_datum`). A presentation can be marked "Priprema za ispit" (exam name, optional date); its files are on every student account of the
+subject at once, its slides only after a finished run with the student's group (the server decides both). The front only splits and sorts.
+- **Student (`pages/predmet.page`, card Materijali):** three buttons in `nav.deo-dugmad` (`aria-label="Delovi materijala"`, `[data-deo]`,
+  `aria-current`): "Časovi · N", "Ispiti" with an amber dot (`[data-tacka-ispita]`, visually hidden "(ima predstojeći)") while an upcoming
+  exam exists, "Vežbanje · N" (N = number of types, as "n tipova za vežbanje" on Predmeti). The choice is `?deo=casovi|ispiti|vezbanje`
+  (`casovi` = no parameter; `routerLink` with `queryParamsHandling="merge"` and `replaceUrl`, so Back never walks the parts); an unknown value
+  is Časovi and the URL is not corrected. The main card links (Materijali / Istorija / Ocena) replace all query params, so `deo` resets there.
+  Pure rules in `data-access/materijali.pravila.ts` (no Angular, own spec): `deoIzUpita`; `spojiMaterijale` = union of `prezentacije` and
+  `fajlovi` by id (the presentation list wins for name, date, vežba; `ispit` from either, trimmed, blank = `null`; `ispitDatum` only with
+  `ispit` and only a real date; `pregled` = in the presentation list, i.e. "Pogledaj prezentaciju" exists); `casovi` (no `ispit`, newest held
+  first, unheld last, then id); `ispiti`/`karticeIspita` (upcoming = date today or later or no date, by date then id; past newest first; HTML
+  files split from the rest; `prviProsli` puts h3 "Prošli ispiti" before the first past card); `kadaJeIspit` ("sreda 9. 12. · za 2 dana",
+  `shared/util/termin`); `brojTipova`, `slajdova`, `fajlova` (Serbian plural forms). Missing new fields (older backend) are `null` everywhere,
+  so everything is a Čas. UI in `features/nalog/ui/`: `plocica-materijala` (vežba number, `co_present` without one, `school` on `--side-bg`
+  for an exam), `cas-materijala` (`<details>` row `[data-cas]`, the newest open, paperclip count `[data-broj-fajlova]`, body with "Pogledaj
+  prezentaciju" and `app-fajlovi-spisak`), `ispit-kartica` (host `[data-ispit]`, `.prosao` for past exams with an h4 title, `[data-kada]`,
+  HTML files as big links `[data-otvori-veliko]` to the material page with `?deo=ispiti`, other files in `app-fajlovi-spisak`). Icons
+  `attach_file` and `target` are registered locally (`ui/ikone-materijala.ts`, SVGs in `src/assets/icons/`), not in the global `IKONE`
+  (initial budget). Empty Ispiti: "Ovde će biti priprema za kolokvijume i ispite kad je nastavnik objavi." No public allow-list change.
+- **Material page:** `pages/materijal.page.ts` takes `deo` and its "← Nazad na predmet" keeps `?deo=ispiti|vezbanje`, so an exam HTML
+  returns to Ispiti; from Časovi there is no parameter.
+- **Teacher:** the editor's Podešavanja has "Na nalogu studenta" (`pages/ispit-podesavanje.component.ts`, under "Broj vežbe"): radio "Čas" /
+  "Priprema za ispit", then "Naziv ispita" (required, `MAX_NAZIV_ISPITA` 80) and "Datum ispita" (`MatDatepicker` with `provideSrpskiDatum`, not
+  required) and the note about what students see. It saves on field change (blur, Enter, date pick) with `PATCH prezentacije/{id}/ispit`
+  (`PrezentacijeApi.postaviIspit`, `EditorStore.postaviIspit`: optimistic, nothing sent when nothing changed, revert with the server text);
+  "Priprema za ispit" without a name sends nothing, "Čas" sends `{ispit: null, datum: null}` only when a label was saved. The panel
+  description shows "Ispit: <naziv>", the presentation list a chip `[data-ispit]` "Ispit: <naziv>". `PrezentacijaInfo`/`Details` carry
+  optional `ispit`, `ispitDatum`.
+- **E2E:** `e2e/materijali-ispiti.spec.ts` (three buttons and `replaceUrl`, Ispiti order, unheld preparation without review, big "Otvori" and
+  back to Ispiti, axe day/night at 360 px; teacher PATCH, list chip, axe); mock `e2e/mock-portal.ts` (`PRIPREMA` 8 dated today + 2,
+  `PROSLI_ISPIT` 9) and `e2e/mock-api.ts` (`PATCH prezentacije/:id/ispit` with the server's validation, `ispit`/`ispitDatum` in
+  `PrezentacijaInfo`). `fajlovi-nalog` and `nalog-portal` use `[data-cas]` and `?deo=vezbanje`.
 
 ### Crtanje u izvođenju (drawing over slides, lecture board)
 
@@ -1628,6 +1711,14 @@ mockup `mockups/2026-11-23-brza-anketa/` next to it. Anonymous to the teacher: n
   The icons `how_to_vote` and `folder` are **not** in `IKONE`: these three pages call `registrujIkoneAnkete()` first in their
   constructor. The initial bundle sits at the 800 000 B budget (`e2e/lenji-editor.spec.ts`, ~5 B left after this feature); even a new
   import from `core/layout/icons` in a lazy file adds bytes to `main`, so measure (`ng build --stats-json`) before adding anything shared.
+- **History filter (`feature/istorija-anketa`, front only, backend `GET /ankete` already takes `predavanjeId` and `grupaId`):** the Istorija
+  screen has three choices, "Ova grupa" (default), "Ovo predavanje", "Sve" (`OpsegIstorije`, store state `istorijaOpseg`, rules
+  `opsegDozvoljen` / `podrazumevaniOpseg` / `filterIstorije` in `ankete.pravila.ts`). A choice the context cannot satisfy (no group or no lecture)
+  is disabled; the default falls back group -> lecture -> all. Changing it cancels the in-flight request and reloads from page 0. A poll
+  of a later-deleted lecture keeps its group, so it stays under "Ova grupa" and "Sve". "Pokreni ponovo" and "Obriši iz istorije" do not
+  depend on the filter. **`KontekstAnkete.samoIstorija`** (lecture page of a **finished** lecture, button `data-ankete-istorija` "Ankete"):
+  the panel opens straight on Istorija, there is no start screen, no shortcuts and no launching (`mogucnosti` returns nothing and a message,
+  "Pokreni ponovo" is hidden, on a phone Back goes only from results to the list).
 - **Projectors:** `ui/anketa-projektor.component.ts` (uživo `publika` and `predavanja/:id/projektor`) polls `aktivne?predavanjeId=` every
   2 s while visible, never shows an error; bars only when `rezultatPrikazan`, otherwise question, options and "N glasova". On `publika`
   it is a window over the slide; the lecture projector uses `[ugradjen]="true"` (host `display: contents`, the card is a grid item) and

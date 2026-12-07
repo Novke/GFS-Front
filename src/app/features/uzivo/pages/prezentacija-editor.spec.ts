@@ -27,6 +27,7 @@ import { OPISI_GUBITAKA } from '../data-access/pretvori-u-platno';
 import { SlajdFormaComponent } from './slajd-forma.component';
 import { PregledPrelazaPodaci, PrelazPregledDialog } from './prelaz-pregled.dialog';
 import { IzborGrupeOtvarac } from './izbor-grupe-otvarac';
+import { IspitPodesavanjeComponent } from './ispit-podesavanje.component';
 import { ZadatakFormaComponent } from './zadatak-forma.component';
 import { zadatakSlajd } from '../data-access/izvodjenje-podaci.testing';
 import type { CvorIzbora } from '../../../core/api/banka-izbor.api';
@@ -169,6 +170,23 @@ describe('PrezentacijaEditorPage: Pokreni i Dupliraj čekaju čuvanje', () => {
     http.expectOne(POKRENI).flush({ id: 77 });
     http.expectNone('api/prezentacije/1/dupliraj');
     expect(navigate).toHaveBeenCalledTimes(1);
+    await pomeriSat(800);
+  }));
+
+  it('„Na nalogu studenta”: oznaka iz podešavanja ide kroz PATCH ispit (ne PUT), opis podešavanja je pokazuje', saLaznimSatom(async () => {
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const opis = () => el.querySelector('.uz-ed-podesavanja mat-panel-description')?.textContent ?? '';
+    expect(opis()).not.toContain('Ispit');
+    const podesavanje = fixture.debugElement.query(By.directive(IspitPodesavanjeComponent)).componentInstance as IspitPodesavanjeComponent;
+    podesavanje.promena.emit({ ispit: '1. kolokvijum', datum: '2026-12-09' });
+    const req = http.expectOne('api/prezentacije/1/ispit');
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ ispit: '1. kolokvijum', datum: '2026-12-09' });
+    req.flush({ ...prezentacija, ispit: '1. kolokvijum', ispitDatum: '2026-12-09' });
+    fixture.detectChanges();
+    expect(opis()).toContain('Ispit: 1. kolokvijum');
+    expect(el.querySelector<HTMLInputElement>('[data-ispit-naziv]')?.value).toBe('1. kolokvijum');
     await pomeriSat(800);
   }));
 

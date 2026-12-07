@@ -77,10 +77,13 @@ describe('PregledPrezentacijePage', () => {
 
   it('fajlovi uz prezentaciju su na vrhu, iznad slajdova; slanje na mejl; bez fajlova nema odeljka', async () => {
     await otvori();
-    http.expectOne(URL).flush({ ...PREGLED, fajlovi: [{ id: 7, naziv: 'Zadaci.docx', vrsta: 'DOCX', velicina: 20480 }] });
+    http.expectOne(URL).flush({ ...PREGLED, fajlovi: [{ id: 7, naziv: 'Zadaci.docx', vrsta: 'DOCX', velicina: 20480 },
+      { id: 9, naziv: 'Skripta.html', vrsta: 'HTML', velicina: 4096 }] });
     await stabilno();
     const odeljak = el().querySelector('[data-fajlovi]')!;
     expect(odeljak.textContent).toContain('Zadaci.docx');
+    expect(odeljak.querySelector('[data-fajl="9"] [data-otvori]')?.getAttribute('href')).toBe('/nalog/predmet/3/materijal/9');
+    expect(odeljak.querySelector('[data-fajl="7"] [data-otvori]')).toBeNull();
     expect(odeljak.compareDocumentPosition(el().querySelector('li.slajd')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(odeljak.querySelector('[data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/7');
     odeljak.querySelector<HTMLButtonElement>('[data-mejl]')!.click();
@@ -106,6 +109,18 @@ describe('PregledPrezentacijePage', () => {
     fixture.detectChanges();
     expect(dugme.getAttribute('aria-pressed')).toBe('true');
     expect(dugme.textContent).toContain('Sakrij');
+  });
+
+  it('PITANJE: delimično tačan odgovor (udeo 0,5) piše "Delimično tačno 0,5", ne "netačno"', async () => {
+    await otvori();
+    const p = structuredClone(PREGLED);
+    p.slajdovi[1] = { ...p.slajdovi[1], mojOdgovor: { tekst: 'B, C', tacno: false, udeo: 0.5 } };
+    http.expectOne(URL).flush(p);
+    await stabilno();
+    const tekst = el().querySelector('[data-moj-odgovor]')!.textContent!;
+    expect(tekst).toContain('Delimično tačno');
+    expect(tekst).toContain('0,5');
+    expect(tekst).not.toContain('netačno');
   });
 
   it('PITANJE bez snimka runde (tacanPoznat: false): nema prekidača tačnog odgovora', async () => {

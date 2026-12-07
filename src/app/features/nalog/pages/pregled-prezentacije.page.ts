@@ -7,7 +7,7 @@ import { Subscription } from 'rxjs';
 import { FajloviSpisakComponent } from '../../../shared/ui/fajlovi-spisak.component';
 import { urlFajlaNaloga } from '../../../shared/util/fajlovi';
 import { MejlFajlova } from '../../../shared/util/fajlovi-mejl';
-import { tacanBroj } from '../../uzivo/ui/format';
+import { decimalni, tacanBroj } from '../../uzivo/ui/format';
 import { SlajdPrikazComponent } from '../../uzivo/ui/slajd-prikaz.component';
 import type { PitanjeDetails, SlajdZaPrikaz } from '../../uzivo/ui/slajd-za-prikaz';
 import { porukaGreske } from '../data-access/nalog.pravila';
@@ -57,8 +57,8 @@ export function tacanTekst(p: PitanjeDetails): string | null {
         @if (p.fajlovi?.length) {
           <section class="fajlovi" aria-labelledby="naslov-fajlovi" data-fajlovi>
             <h2 id="naslov-fajlovi">Fajlovi uz prezentaciju</h2>
-            <app-fajlovi-spisak [fajlovi]="p.fajlovi!" [hrefZa]="hrefFajla" [mejl]="true" [poruke]="mejl.poruke()"
-                                (posaljiMejl)="mejl.posalji($event)" />
+            <app-fajlovi-spisak [fajlovi]="p.fajlovi!" [hrefZa]="hrefFajla" [otvoriZa]="otvoriFajl" [mejl]="true"
+                                [poruke]="mejl.poruke()" (posaljiMejl)="mejl.posalji($event)" />
           </section>
         }
         <h2>Slajdovi sa časa</h2>
@@ -103,7 +103,9 @@ export function tacanTekst(p: PitanjeDetails): string | null {
                     @if (s.mojOdgovor; as o) {
                       <p data-moj-odgovor>Tvoj odgovor: <strong>{{ o.tekst ?? '—' }}</strong>
                         @if (o.tacno === true) { <span class="ok"> · tačno</span> }
-                        @if (o.tacno === false) { <span class="lose"> · netačno</span> }
+                        @if (o.tacno === false && o.udeo && o.udeo > 0 && o.udeo < 1) {
+                          <span class="delimicno"> · <span aria-hidden="true">◐</span> Delimično tačno {{ decimalni(o.udeo) }}</span>
+                        } @else if (o.tacno === false) { <span class="lose"> · netačno</span> }
                       </p>
                     }
                     @if (s.tacanPoznat && imaTacan(q)) {
@@ -157,6 +159,7 @@ export function tacanTekst(p: PitanjeDetails): string | null {
     .pitanje-dno p { margin: 0; overflow-wrap: anywhere; }
     .ok { color: var(--ok); }
     .lose { color: var(--danger); }
+    .delimicno { color: var(--warn); }
     .vezbaj { display: flex; flex-wrap: wrap; gap: 8px; }
     .dugme-link { display: inline-flex; align-self: flex-start; align-items: center; min-height: 44px; padding: 0 14px;
       border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--primary); font: inherit;
@@ -171,9 +174,11 @@ export class PregledPrezentacijePage {
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
   protected readonly hrefFajla = (f: { id: number }) => urlFajlaNaloga(f.id);
+  protected readonly otvoriFajl = (f: { id: number }) => `/nalog/predmet/${this.pregled()?.predmetId}/materijal/${f.id}`;
   protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), inject(DestroyRef));
 
   private readonly prezentacijaId = computed(() => idIzRute(this.id()));
+  protected readonly decimalni = decimalni;
   protected readonly pregled = signal<PregledPrezentacije | null>(null);
   protected readonly nema = signal(false);
   protected readonly greska = signal<string | null>(null);
