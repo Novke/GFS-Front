@@ -253,7 +253,8 @@ export class NoviOnlineTest {
       this.trajanje.set(s.trajanjeMin);
       this.rezim.set(s.rezim);
       this.brojGrupa.set(s.brojGrupa);
-      if (this.tipId() === null && s.tipTestaId !== null) this.tipId.set(s.tipTestaId);
+      // N7: šablon nosi svoj tip (i kad je tip već izabran); šablon bez tipa ostavlja izabrani
+      if (s.tipTestaId !== null) this.tipId.set(s.tipTestaId);
       this.sablonPodesavanja?.unsubscribe();
       this.sablonPodesavanja = this.api.sablon(s.id, { tiho: true }).subscribe({
         next: d => this.podesavanja.set({

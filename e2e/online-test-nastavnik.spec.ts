@@ -67,6 +67,37 @@ test.describe('online test: nastavnik', () => {
     await expect(page.locator('[data-sablon]')).toHaveCount(2);
   });
 
+  test('N7: izbor šablona postavlja njegov tip; tip izabran rukom bez svojih šablona zadržava šablon', async ({ page, mock }) => {
+    // drugi, noviji šablon drugog tipa; i tip „Popravni“ bez sopstvenih šablona
+    mock.online.sabloni.push({ ...mock.online.sabloni[0], id: 2, tipTestaId: 2, naziv: 'Kolokvijum 2 – online', izmenjeno: '2026-11-25T10:00:00' });
+    mock.podaci.tipoviTesta.push({ id: 4, naziv: 'Popravni', predmetId: 1, aktivan: true });
+    await page.goto('testovi/novo?predmet=1&grupa=1');
+    await page.locator('[data-nacin-online]').click();
+    const sablon = page.locator('[data-o-sablon]');
+    const tip = page.locator('[data-o-tip]');
+    // otvara se na najnovijem šablonu, sa njegovim tipom
+    await expect(sablon).toHaveValue('2');
+    await expect(tip).toHaveValue('2');
+    // drugi šablon nosi svoj tip
+    await sablon.selectOption('1');
+    await expect(tip).toHaveValue('1');
+    // tip bez svojih šablona: šablon ostaje
+    await tip.selectOption('4');
+    await expect(tip).toHaveValue('4');
+    await expect(sablon).toHaveValue('1');
+    // tip sa svojim šablonom: prelazi na njegov najnoviji, tip ostaje izabran (bez petlje)
+    await tip.selectOption('2');
+    await expect(sablon).toHaveValue('2');
+    await expect(tip).toHaveValue('2');
+    await sablon.selectOption('1');
+    await expect(tip).toHaveValue('1');
+    await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
+    await page.locator('[data-generisi]').click();
+    await expect(page).toHaveURL(/\/testovi\/\d+$/);
+    const cmd = mock.zahteviZa('test/online', 'POST').at(-1)!.telo as { sablonId: number; tipTestaId: number };
+    expect(cmd).toMatchObject({ sablonId: 1, tipTestaId: 1 });
+  });
+
   test('Nov test -> Online -> Generiši; priprema, ulaz sa kodom, Pokreni, konzola, Završi smenu, rezultati, objava', async ({ page, mock }) => {
     test.slow();
     await page.goto('testovi/novo?predmet=1&grupa=1');
