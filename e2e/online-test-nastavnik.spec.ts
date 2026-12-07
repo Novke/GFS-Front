@@ -47,6 +47,10 @@ test.describe('online test: nastavnik', () => {
     await expect(page).toHaveURL(/\/testovi\/sabloni\/novo\?predmet=1$/);
     await page.locator('[data-naziv]').fill('Kolokvijum 2 – online');
     await page.locator('[data-naziv-stavke]').first().fill('Konverzije');
+    // N3: nov red ima „isti tip“ uključen, sa natpisom koji kaže šta radi
+    const istiTip = page.locator('[data-isti-tip]').first();
+    await expect(istiTip).toContainText('Sve grupe dobijaju isti tip zadatka');
+    await expect(istiTip.getByRole('checkbox')).toBeChecked();
     await page.locator('[data-dodaj-izvor]').first().click();
     const dijalog = page.getByRole('dialog');
     await dijalog.locator('[data-cvor="2"]').click();
@@ -55,9 +59,10 @@ test.describe('online test: nastavnik', () => {
     expect(mock.zahteviZa('sabloni-testa/provera', 'POST').length).toBeGreaterThan(0);
     await page.locator('[data-sacuvaj-sablon]').click();
     await expect(page).toHaveURL(/\/testovi\/sabloni\/\d+$/);
-    const sacuvan = mock.zahteviZa('sabloni-testa', 'POST').at(-1)!.telo as { naziv: string; stavke: { izvori: number[] }[] };
+    const sacuvan = mock.zahteviZa('sabloni-testa', 'POST').at(-1)!.telo as { naziv: string; stavke: { izvori: number[]; istiTip: boolean }[] };
     expect(sacuvan.naziv).toBe('Kolokvijum 2 – online');
     expect(sacuvan.stavke[0].izvori).toEqual([2]);
+    expect(sacuvan.stavke[0].istiTip).toBe(true);
     await page.goto('testovi/sabloni?predmet=1');
     await expect(page.locator('[data-sablon]')).toHaveCount(2);
   });
@@ -138,6 +143,17 @@ test.describe('online test: nastavnik', () => {
     await expect(red.locator('[data-prepisivao]')).toBeHidden();
     await expect(red.locator('[data-meni-reda]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // N5: spisak je prvi, „Potvrdi“ se vidi na prvom ekranu; podešavanja su ispod spiska i skupljena
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const potvrdi = await red.locator('[data-potvrdi-identitet]').boundingBox();
+    expect(potvrdi!.y + potvrdi!.height).toBeLessThanOrEqual(740);
+    const sklopljena = page.locator('[data-podesavanja-sklopljena]');
+    await expect(sklopljena).not.toHaveAttribute('open');
+    await expect(sklopljena.locator('[data-prikaz-poena]')).toBeHidden();
+    expect((await sklopljena.boundingBox())!.y).toBeGreaterThan(potvrdi!.y);
+    await sklopljena.locator('summary').click();
+    await expect(sklopljena.locator('[data-prikaz-poena]')).toBeVisible();
+    await sklopljena.locator('summary').click();
 
     // filter „Čekaju potvrdu“: samo onaj ko je ušao a nije potvrđen
     await page.locator('[data-cekaju-potvrdu]').click();

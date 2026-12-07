@@ -29,7 +29,7 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
       <h2>{{ z.rb }}. {{ z.naziv }}</h2>
       <span class="poeni">{{ poeni(z.maxPoena) }}</span>
     </header>
-    <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" />
+    <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" />
     @if (!z.polja.length || z.rucno) {
       <p class="napomena" data-papir>
         {{ z.polja.length ? 'Ovaj zadatak nastavnik pregleda ručno.' : 'Ovaj zadatak radiš na papiru; predaješ ga nastavniku.' }}

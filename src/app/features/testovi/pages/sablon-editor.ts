@@ -37,7 +37,7 @@ export const PROVERA_MS = 500;
 
 let brojac = 0;
 const novaStavka = (rb: number): StavkaForme =>
-  ({ kljuc: ++brojac, naziv: `Zadatak ${rb}`, poeni: 5, broj: 1, nivoi: [], istiTip: false, rucno: false, izvori: [] });
+  ({ kljuc: ++brojac, naziv: `Zadatak ${rb}`, poeni: 5, broj: 1, nivoi: [], istiTip: true, rucno: false, izvori: [] });
 
 const izDetalja = (s: StavkaSablona): StavkaForme => ({
   kljuc: ++brojac, naziv: s.naziv, poeni: s.poeni, broj: s.broj, nivoi: [...s.nivoi], istiTip: s.istiTip, rucno: s.rucno, izvori: [...s.izvori],
@@ -141,7 +141,7 @@ const izDetalja = (s: StavkaSablona): StavkaForme => ({
                 <mat-checkbox [checked]="s.nivoi.includes(n)" (change)="prebaciNivo(i, n)" [attr.data-nivo]="n">{{ zvezdice(n) }}</mat-checkbox>
               }
             </fieldset>
-            <mat-checkbox [checked]="s.istiTip" (change)="menjaj(i, { istiTip: $event.checked })" data-isti-tip>Isti tip za sve zadatke stavke</mat-checkbox>
+            <mat-checkbox [checked]="s.istiTip" (change)="menjaj(i, { istiTip: $event.checked })" data-isti-tip>Sve grupe dobijaju isti tip zadatka</mat-checkbox>
             <mat-checkbox [checked]="s.rucno" (change)="menjaj(i, { rucno: $event.checked })" data-rucno>Pregledam ručno</mat-checkbox>
           </div>
           <div class="izvori">

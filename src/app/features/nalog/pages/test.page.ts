@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, numberAttribute, signal, untracked,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, numberAttribute, signal, untracked, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
@@ -18,6 +18,9 @@ import {
 } from '../data-access/testovi-studenta.pravila';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
+
+/** Razmak (px) između polja u fokusu i trake „Predaj test“ (N6). */
+const RAZMAK_IZNAD_TRAKE = 12;
 
 /**
  * Polaganje online testa (`nalog/test/:id`, van ljuske tabova, cela širina; spec online testova 11 i 17). Faze sa servera:
@@ -113,7 +116,7 @@ import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
                   </button>
                 }
               </nav>
-              <main class="zadatak">
+              <main class="zadatak" (focusin)="iznadTrake($event)">
                 @if (trenutni(); as z) {
                   @let s = store.zadaci()[z.zadatakId];
                   <app-test-zadatak [zadatak]="z" [uneto]="s?.uneto ?? {}" [status]="s?.status ?? 'cisto'" [poruka]="s?.poruka ?? null"
@@ -127,7 +130,7 @@ import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
                 }
               </main>
             </div>
-            <footer class="dno">
+            <footer class="dno" #dno>
               <span class="tiho">{{ store.cuvaSe() ? 'Čuvam…' : store.imaGresku() ? 'Nije sve sačuvano.' : 'Sve je sačuvano.' }}</span>
               <button type="button" class="dugme glavno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
                 Predaj test
@@ -252,6 +255,7 @@ export class TestPage {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly izabran = signal(0);
+  private readonly dno = viewChild<ElementRef<HTMLElement>>('dno');
   protected readonly kod = signal('');
   protected readonly salje = signal(false);
   protected readonly trebaKod = signal(false);
@@ -266,7 +270,10 @@ export class TestPage {
   /** rezultat posle predaje (kad ga server dozvoli) */
   protected readonly rezultat = signal<RezultatTestaStudenta | null>(null);
 
-  protected readonly trenutni = computed(() => this.store.zadaciTesta()[this.izabran()] ?? null);
+  protected readonly trenutni = computed(() => {
+    const zadaci = this.store.zadaciTesta();
+    return zadaci[this.izabran()] ?? zadaci[0] ?? null;
+  });
   private readonly preostalo = computed(() => {
     const p = this.store.polaganje();
     return p ? preostaloMs(p.rokMs, this.store.pomak(), this.sada()) : null;
@@ -295,6 +302,8 @@ export class TestPage {
         this.zahtevRezultata?.unsubscribe();
         this.zahtevRezultata = undefined;
         this.rezultat.set(null);
+        // N1: izbor zadatka ne prelazi u sledeći test (drugi test može imati manje zadataka)
+        this.izabran.set(0);
         this.prekiniOdjavu();
         this.osvezenoPosleRoka = false;
         this.store.ucitaj(id);
@@ -362,12 +371,31 @@ export class TestPage {
       if ((f === 'CEKANJE' || f === 'ULAZ' || posle) && this.dokument.visibilityState !== 'hidden') {
         this.store.osvezi();
       }
+      this.osveziRezultat();
     }, CEKAONICA_MS);
     this.destroyRef.onDestroy(() => {
       clearInterval(tik);
       clearInterval(cekaonica);
       this.zahtev?.unsubscribe();
       this.zahtevRezultata?.unsubscribe();
+    });
+  }
+
+  /**
+   * N2: rezultat bez detalja (smena još traje, ili čeka objavu) se čita ponovo na {@link CEKAONICA_MS}, da poeni po zadatku
+   * i ✓ / ✗ stignu sami kad se smena zatvori. Prestaje kad detalji stignu ili se strana napusti (interval se gasi uz nju).
+   */
+  private osveziRezultat(): void {
+    const r = this.rezultat();
+    const p = this.store.polaganje();
+    if (!r || r.detaljiVidljivi || (this.zahtevRezultata && !this.zahtevRezultata.closed) || this.dokument.visibilityState === 'hidden') return;
+    if (p?.testId !== this.id() || r.testId !== this.id()) return;
+    const id = r.testId;
+    this.zahtevRezultata = this.api.rezultat(id).subscribe({
+      next: novi => {
+        if (novi.testId === this.id()) this.rezultat.set(novi);
+      },
+      error: () => undefined,
     });
   }
 
@@ -390,6 +418,18 @@ export class TestPage {
       this.krajOdjave = Number.POSITIVE_INFINITY;
       this.odjavi();
     }
+  }
+
+  /**
+   * N6: polje u fokusu (klik, Tab) nikad ne ostaje ispod lepljive trake „Predaj test“: ako je donja ivica polja ispod gornje
+   * ivice trake, strana se pomeri tačno toliko (plus mali razmak).
+   */
+  protected iznadTrake(e: FocusEvent): void {
+    const polje = e.target as HTMLElement | null;
+    const traka = this.dno()?.nativeElement;
+    if (!polje || !traka || typeof polje.getBoundingClientRect !== 'function') return;
+    const visak = polje.getBoundingClientRect().bottom + RAZMAK_IZNAD_TRAKE - traka.getBoundingClientRect().top;
+    if (visak > 0) this.dokument.defaultView?.scrollBy({ top: visak });
   }
 
   protected stanjeZadatka(zadatakId: number) {

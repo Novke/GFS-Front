@@ -185,9 +185,20 @@ test.describe('online test: student', () => {
     await expect(page.locator('[data-zadatak]')).toHaveCount(0);
     await expect(page.locator('[data-sama-odjava]')).toContainText('Ovaj računar se sam odjavljuje');
 
+    // N2: nastavnik zatvori smenu; ista strana na računaru sama (na 5 s) dobije poene po zadatku i ✓ / ✗, bez ručnog učitavanja
+    const citanja = mock.zahteviZa(`public/nalog/testovi/${id}/rezultat`, 'GET').length;
+    mock.online.zavrsiTest(id);
+    await expect(page.locator('[data-zadatak]')).toHaveCount(2, { timeout: 12_000 });
+    await expect(page.locator('[data-zadatak="1"] [data-znak]')).toContainText('✓');
+    await expect(page.locator('[data-zadatak="2"] [data-znak]')).toContainText('✗');
+    // kad detalji stignu, čitanje prestaje
+    const posleDetalja = mock.zahteviZa(`public/nalog/testovi/${id}/rezultat`, 'GET').length;
+    expect(posleDetalja).toBeGreaterThan(citanja);
+    await page.waitForTimeout(6_000);
+    expect(mock.zahteviZa(`public/nalog/testovi/${id}/rezultat`, 'GET')).toHaveLength(posleDetalja);
+
     // posle zatvaranja smene (telefon, tab Testovi): poeni po zadatku i ✓ / ✗, bez tačnih vrednosti
     mock.podaci.nalogStudenta.nacin = 'KOD';
-    mock.online.zavrsiTest(id);
     await page.goto('nalog/predmet/1?k=testovi');
     await expect(page.locator(`a[data-test="${id}"]`)).toContainText('privremeno');
     await page.locator(`a[data-test="${id}"]`).click();
@@ -208,6 +219,9 @@ test.describe('online test: student', () => {
     await page.goto(`nalog/test/${prvi}`);
     await page.locator('[data-udji]').click();
     await expect(page.locator('app-test-zadatak')).toBeVisible();
+    // prvi test završava na poslednjem zadatku (N1: izbor ne sme da pređe u drugi test)
+    await page.locator('[data-stavka="2"]').click();
+    await expect(page.locator('[data-stavka="2"]')).toHaveAttribute('aria-current', 'step');
     await page.locator('[data-predaj]').click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Predaj' }).click();
     await expect(page.locator('[data-sledeci]')).toContainText('Sledi: Kolokvijum 2. Sačekaj da nastavnik otvori ulaz.');
@@ -217,6 +231,45 @@ test.describe('online test: student', () => {
     mock.online.otvoriUlaz(drugi);
     await expect(page).toHaveURL(new RegExp(`/nalog/test/${drugi}$`), { timeout: 12_000 });
     await expect(page.locator('[data-ulaz]')).toBeVisible();
+
+    // N1: drugi test počinje od prvog zadatka, panel sa pitanjem nije prazan
+    await page.locator('[data-udji]').click();
+    mock.online.pokreniTest(drugi);
+    await expect(page.locator('app-test-zadatak')).toBeVisible({ timeout: 12_000 });
+    await expect(page.locator('[data-stavka="1"]')).toHaveAttribute('aria-current', 'step');
+    await expect(page.locator('[data-stavka="2"]')).not.toHaveAttribute('aria-current', 'step');
+  });
+
+  test('N6: na niskom prozoru (1366x768) slika zadatka je ograničena, polje u fokusu nije ispod trake „Predaj test“', async ({ page, mock }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    // visok zadatak (SVG 600 x 1600); drugi zadatak je slika bez dimenzija (mok: jedan piksel, bez granice kvadrat širine kolone)
+    mock.banka.svgovi.set('svg-ot-1', '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1600" viewBox="0 0 600 1600">'
+      + '<rect x="0" y="0" width="600" height="1600" fill="#eee"/><text x="20" y="40" font-size="32">Visok zadatak</text></svg>');
+    mock.studentPrijavljen = true;
+    const id = mock.online.napravi('U_TOKU');
+    await page.goto(`nalog/test/${id}`);
+    await page.locator('[data-udji]').click();
+    const slika = page.locator('app-test-zadatak img[data-svg="zadatak"]');
+    await expect(slika).toBeVisible();
+    await expect.poll(async () => (await slika.boundingBox())!.height).toBeGreaterThan(100);
+    expect((await slika.boundingBox())!.height).toBeLessThanOrEqual(Math.ceil(768 * 0.35) + 1);
+    await expect(page.locator('app-test-zadatak').getByRole('button', { name: 'Uvećaj' })).toBeVisible();
+
+    const traka = page.locator('footer.dno');
+    const polje = page.locator('input[data-polje="a"]');
+    await polje.focus();
+    await expect.poll(async () => (await polje.boundingBox())!.y + (await polje.boundingBox())!.height)
+      .toBeLessThanOrEqual((await traka.boundingBox())!.y);
+    await polje.fill('13');
+    expect((await polje.boundingBox())!.y + (await polje.boundingBox())!.height).toBeLessThanOrEqual((await traka.boundingBox())!.y);
+
+    // teorija: dugmad odgovora su na prvom ekranu, iznad trake
+    await page.locator('[data-stavka="2"]').click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const prva = page.locator('app-test-zadatak .opcija').first();
+    await expect(prva).toBeVisible();
+    const p = (await prva.boundingBox())!;
+    expect(p.y + p.height).toBeLessThanOrEqual((await traka.boundingBox())!.y);
   });
 
   for (const rezim of ['dan', 'noc'] as const) {

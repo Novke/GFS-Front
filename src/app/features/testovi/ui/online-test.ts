@@ -1,11 +1,13 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, Subscription, filter, switchMap } from 'rxjs';
+import { Observable, Subscription, filter, map, switchMap } from 'rxjs';
 
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { ErrorPanel, SkeletonRows } from '../../../shared/ui/list-states';
@@ -21,6 +23,9 @@ import { OnlineOdgovori } from './online-odgovori';
 import { OnlinePriprema } from './online-priprema';
 import { OnlineRezultati } from './online-rezultati';
 import { PodesavanjaTestaComponent } from './podesavanja-testa';
+
+/** Do ove širine konzola je „telefonska“ (meni reda u `online-konzola`). */
+const USKO = '(max-width: 600px)';
 
 const TABOVI: { id: TabOnline; naziv: string }[] = [
   { id: 'priprema', naziv: 'Priprema' },
@@ -108,13 +113,22 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
         }
       </nav>
 
-      @if (tab() === 'priprema' || tab() === 'uzivo') {
+      @if (tab() === 'priprema' || (tab() === 'uzivo' && !usko())) {
         <app-podesavanja-testa class="podesavanja" [vrednost]="podesavanja(t)" [zakljucano]="radi()" (promena)="promeniPodesavanja($event)" />
       }
 
       @switch (tab()) {
         @case ('priprema') { <app-online-priprema [test]="t" (promena)="test.set($event)" /> }
-        @case ('uzivo') { <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" (promenaStanja)="ucitaj()" /> }
+        @case ('uzivo') {
+          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" (promenaStanja)="ucitaj()" />
+          @if (usko()) {
+            <!-- telefon nastavnika (N5): spisak sa „Potvrdi“ prvi, podešavanja ispod i skupljena -->
+            <details class="podesavanja-usko" data-podesavanja-sklopljena>
+              <summary>Podešavanja testa</summary>
+              <app-podesavanja-testa [vrednost]="podesavanja(t)" [zakljucano]="radi()" (promena)="promeniPodesavanja($event)" />
+            </details>
+          }
+        }
         @case ('studenti') { <app-online-rezultati [test]="t" /> }
         @case ('zadaci') { <app-online-odgovori [testId]="t.testId" /> }
       }
@@ -133,6 +147,10 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
     .upozorenja { margin: 0 0 12px; padding: 10px 12px 10px 28px; border: 1px solid var(--warn); border-radius: var(--radius-sm);
       background: var(--warn-soft); }
     .podesavanja { margin-bottom: 12px; }
+    .podesavanja-usko { margin-top: 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+    .podesavanja-usko summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
+    .podesavanja-usko summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .podesavanja-usko[open] summary { margin-bottom: 8px; }
     .tabovi { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0; border-bottom: 1px solid var(--line); }
     .tab { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2);
       font: inherit; font-weight: 600; cursor: pointer; }
@@ -148,6 +166,10 @@ export class OnlineTestPrikaz {
   private readonly router = inject(Router);
 
   protected readonly tabovi = TABOVI;
+  /** Telefon nastavnika (isti prag kao meni reda u konzoli): na „Uživo“ spisak ide prvi, podešavanja skupljena ispod (N5). */
+  protected readonly usko = toSignal(inject(BreakpointObserver).observe(USKO).pipe(map(r => r.matches)), {
+    initialValue: typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(USKO).matches,
+  });
   protected readonly test = signal<OnlineTest | null>(null);
   protected readonly greska = signal<string | null>(null);
   protected readonly radi = signal(false);
