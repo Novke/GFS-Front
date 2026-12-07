@@ -33,12 +33,14 @@ test.describe('fajlovi uz prezentaciju: nalog studenta (telefon)', () => {
     dozvoljeni401: /^\/api\/public\/nalog\/(ja|cas|predmeti|prijava|obavestenja)$/,
   });
 
-  test('Materijali: Fajlovi po prezentaciji, Preuzmi i „Pošalji mi na mejl” (poruka sa maskom, pa 429)', async ({ page, mock, javnaMreza }) => {
+  test('Materijali (Časovi): fajlovi u redu časa, Preuzmi i „Pošalji mi na mejl” (poruka sa maskom, pa 429)', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
     await page.goto(`nalog/predmet/${PREDMET}`);
-    const odeljak = page.locator('[data-fajlovi]');
-    await expect(odeljak.getByRole('heading', { level: 3, name: 'Fajlovi' })).toBeVisible();
+    // spec materijala 2026-12-07: najnoviji čas je otvoren, na redu spajalica sa brojem fajlova
+    const odeljak = page.locator(`[data-cas="${PREZENTACIJA}"]`);
+    await expect(odeljak).toHaveAttribute('open', '');
     await expect(odeljak).toContainText('Konverzije – vežbe');
+    await expect(odeljak.locator('[data-broj-fajlova]')).toHaveText('3 fajla');
     const word = odeljak.locator(`[data-fajl="${FAJL_WORD}"]`);
     await expect(word).toContainText('Zadaci za vežbu.docx');
     await expect(word).toContainText('Word · 20 KB');
@@ -77,7 +79,7 @@ test.describe('fajlovi uz prezentaciju: nalog studenta (telefon)', () => {
   test('HTML materijal: „Otvori” vodi na ceo ekran sa okvirom samo allow-scripts; koraci na klik; peskovnik bez kolačića, skladišta, stranice i mreže', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
     await page.goto(`nalog/predmet/${PREDMET}`);
-    const html = page.locator(`[data-fajlovi] [data-fajl="${FAJL_HTML}"]`);
+    const html = page.locator(`[data-cas="${PREZENTACIJA}"] [data-fajl="${FAJL_HTML}"]`);
     await expect(html).toContainText('Kako se radi – konverzije.html');
     await expect(html).toContainText('HTML · 2 KB');
     await expect(html.locator('[data-preuzmi]')).toHaveAttribute('href', `api/public/nalog/fajlovi/${FAJL_HTML}`);
@@ -118,7 +120,7 @@ test.describe('fajlovi uz prezentaciju: nalog studenta (telefon)', () => {
 
     await page.getByRole('link', { name: '← Nazad na predmet' }).click();
     await expect(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}$`));
-    await expect(page.locator('[data-fajlovi]')).toBeVisible();
+    await expect(page.locator(`[data-cas="${PREZENTACIJA}"]`)).toBeVisible();
   });
 
   test('HTML materijal iz pregleda prezentacije; fajl koji nije HTML ili nije u spisku: "nije pronađen" bez okvira i bez prikaza', async ({ page, mock }) => {
@@ -145,13 +147,13 @@ test.describe('fajlovi uz prezentaciju: nalog studenta (telefon)', () => {
   });
 
   for (const rezim of ['dan', 'noc'] as const) {
-    test(`axe (${rezim}), 360 px: Materijali sa fajlovima i pregled`, async ({ page, mock }) => {
+    test(`axe (${rezim}), 360 px: Materijali (Časovi) sa fajlovima i pregled`, async ({ page, mock }) => {
       mock.studentPrijavljen = true;
       test.info().annotations.push({ type: 'rezim', description: rezim });
       await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
       await page.setViewportSize({ width: 360, height: 800 });
       await page.goto(`nalog/predmet/${PREDMET}`);
-      await expect(page.locator('[data-fajlovi]')).toBeVisible();
+      await expect(page.locator(`[data-cas="${PREZENTACIJA}"]`)).toBeVisible();
       await page.locator(`[data-fajl="${FAJL_WORD}"]`).getByRole('button', { name: 'Pošalji mi na mejl' }).click();
       await expect(page.locator(`[data-fajl="${FAJL_WORD}"] [data-poruka]`)).toBeVisible();
       await bezOzbiljnihKrsenja(page);
