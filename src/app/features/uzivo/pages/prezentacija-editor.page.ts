@@ -30,6 +30,7 @@ import { SlajdPrikazComponent } from '../ui/slajd-prikaz.component';
 import { TEME, promenljiveTeme, vazecaTema } from '../ui/teme';
 import { FajloviPanelComponent, SlajdZaFajl } from './fajlovi-panel.component';
 import { IzborGrupeOtvarac } from './izbor-grupe-otvarac';
+import { IspitPodesavanjeComponent } from './ispit-podesavanje.component';
 import { otvoriPokreni, pokretanjeBezDijaloga } from './pokreni.dialog';
 import { SlajdFormaComponent } from './slajd-forma.component';
 import { PlatnoEditorComponent } from '../editor-platna/platno-editor.component';
@@ -75,7 +76,8 @@ const STATUS: Record<string, string> = { miruje: '', cuva: 'Čuva se…', sacuva
   `,
   imports: [
     CdkDrag, CdkDragHandle, CdkDropList, RouterLink, MatButtonModule, MatExpansionModule, MatIconModule, MatMenuModule,
-    MatProgressBarModule, MatRadioModule, MatSlideToggleModule, FajloviPanelComponent, SlajdFormaComponent, SlajdPrikazComponent,
+    MatProgressBarModule, MatRadioModule, MatSlideToggleModule, FajloviPanelComponent, IspitPodesavanjeComponent, SlajdFormaComponent,
+    SlajdPrikazComponent,
     // samo u @defer bloku: kompajler pravi dinamički uvoz, editor platna je zaseban (lenj) chunk
     PlatnoEditorComponent,
   ],
@@ -152,6 +154,8 @@ const STATUS: Record<string, string> = { miruje: '', cuva: 'Čuva se…', sacuva
                      (change)="sacuvajVezbu($any($event.target))" (keydown.enter)="$any($event.target).blur()">
               <span class="uz-ed-napomena" id="uz-ed-vezba-napomena">Redosled u listi i predlog „sledeće“ za grupu; 0 = uvod, prazno = bez broja.</span>
             </div>
+            <app-ispit-podesavanje [ispit]="p.ispit" [ispitDatum]="p.ispitDatum"
+                                   (promena)="store.postaviIspit($event.ispit, $event.datum)" />
             <mat-slide-toggle [checked]="p.takmicenje" (change)="podesi({ takmicenje: $event.checked })">
               Takmičenje: poeni za brzinu i rang-lista
             </mat-slide-toggle>
@@ -379,7 +383,8 @@ export class PrezentacijaEditorPage implements NemaNesacuvanih {
     const telefon = p.telefonPrikaz === 'PITANJE' ? 'telefon: celo pitanje'
       : `telefon: samo dugmad${p.detaljiDozvoljeni ? ', Detalji dozvoljeni' : ''}`;
     const vezba = p.vezba === null ? 'bez broja vežbe' : nazivVezbe(p.vezba);
-    return `${vezba} · ${p.takmicenje ? 'Takmičenje' : 'Bez takmičenja'} · ${telefon}`;
+    const ispit = p.ispit ? ` · Ispit: ${p.ispit}` : '';
+    return `${vezba}${ispit} · ${p.takmicenje ? 'Takmičenje' : 'Bez takmičenja'} · ${telefon}`;
   });
 
   private readonly aktivnoZa = computed(() => {

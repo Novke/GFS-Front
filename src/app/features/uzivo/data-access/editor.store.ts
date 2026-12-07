@@ -854,6 +854,40 @@ export const EditorStore = signalStore(
       },
 
       /**
+       * „Na nalogu studenta” (`PATCH prezentacije/{id}/ispit`, spec materijala 2026-12-07, odeljak 4): `ispit` = naziv ispita
+       * za koji je prezentacija priprema, `null` = prezentacija sa časa (tada i `datum` `null`). Optimistično, kao broj vežbe:
+       * neuspeh vraća staru oznaku. Proveru (naziv 1-80, datum samo uz naziv) radi forma pre poziva, server je ponavlja.
+       */
+      postaviIspit(ispit: string | null, datum: string | null): void {
+        const p = store.prezentacija();
+        if (!p) return;
+        const staro = { ispit: p.ispit ?? null, ispitDatum: p.ispitDatum ?? null };
+        const novo = { ispit, ispitDatum: ispit === null ? null : datum };
+        if (staro.ispit === novo.ispit && staro.ispitDatum === novo.ispitDatum) return;
+        const primeni = (v: { ispit: string | null; ispitDatum: string | null }) => {
+          const sada = store.prezentacija();
+          if (sada) patchState(store, { prezentacija: { ...sada, ...v } });
+        };
+        primeni(novo);
+        const gen = generacija;
+        let ishod: string | null | undefined;
+        pocni();
+        pratiZahtev(api.postaviIspit(p.id, novo.ispit, novo.ispitDatum))
+          .pipe(finalize(() => gen === generacija && zavrsi(ishod)))
+          .subscribe({
+            next: d => {
+              ishod = null;
+              if (gen === generacija) primeni({ ispit: d.ispit ?? null, ispitDatum: d.ispitDatum ?? null });
+            },
+            error: e => {
+              ishod = razlogGreske(e, PORUKA_CUVANJE);
+              if (vanEkrana(gen)) javiPriIzlasku('Oznaka „Na nalogu studenta” nije sačuvana', e);
+              if (gen === generacija) primeni(staro);
+            },
+          });
+      },
+
+      /**
        * Rezultat uvoza iz PowerPointa (cela prezentacija posle `POST slajdovi/uvoz`): slajdovi po `rb`, izabran prvi slajd
        * čiji id ranije nije postojao. Id-jevi postojećih slajdova se ne menjaju, pa lokalno stanje čuvanja (izmene, nacrti
        * zamenjeni pravim id-jem) i dalje važi; slajd sa izmenom koja još nije na serveru zadržava lokalni sadržaj. Uvoz
