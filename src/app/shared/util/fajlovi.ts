@@ -28,12 +28,19 @@ export interface FajloviCasa {
   fajlovi: FajlCasa[];
 }
 
-/** `GET api/public/nalog/predmeti/<id>/fajlovi`: fajlovi po prezentaciji koju je grupa studenta završila. */
+/**
+ * `GET api/public/nalog/predmeti/<id>/fajlovi`: fajlovi po prezentaciji koju je grupa studenta završila, i pripreme za ispit
+ * predmeta (spec materijala 2026-12-07: `odrzana` je tada `null` dok priprema nije puštena grupi). `vezba`, `ispit` i
+ * `ispitDatum` stariji backend ne šalje (nedostaje = `null`).
+ */
 export interface FajloviPrezentacije {
   prezentacijaId: number;
   naziv: string;
   odrzana: string | null;
   fajlovi: FajlKratko[];
+  vezba?: number | null;
+  ispit?: string | null;
+  ispitDatum?: string | null;
 }
 
 /** `NastavnickoStanje.fajlovi`: link za projektor, konzolu i daljinski (`null` kad slajd nema fajl ili kod ne važi). */
