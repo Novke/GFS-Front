@@ -1747,7 +1747,11 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   `sabloni/:id` (editor, `unsavedChangesGuard`) sit before the `:id` matcher. `testovi/novo?nacin=online` opens the online form
   (toggle "Na papiru / Online"; the paper form is unchanged and stays the default). `testovi/:id` renders `ui/online-test` (behind
   `@defer`) when `TestDetails.nacin === 'ONLINE'`, else the old paper page. `testovi/:id/projektor` is a top-level route in
-  `app.routes.ts` (ProjectorLayout, `projekcija: true`): clock, `<base>/r`, entry code, "Predalo X od Y", no names.
+  `app.routes.ts` (ProjectorLayout, `projekcija: true`): time, `<base>/r`, entry code, "Predalo X od Y", no names. **Time is individual
+  (since 2026-12-08):** each student's time runs from his entry (from "Pokreni" for whoever entered before it), so there is no shared
+  countdown; the projector shows the duration ("45 min"), "Teče svakom od ulaska · preostalo vreme je na tvom ekranu" and "Poslednji završava
+  u 10:52" (`KonzolaTesta.najkasnijiRokMs`), all from `vremeProjektora` in `online.pravila.ts`. The console's "Vreme" column
+  (`StudentKonzole.rokMs`) and the student's clock (`PolaganjeStudenta.rokMs`) are per primerak; `SmenaTesta.rokMs` is only the base deadline.
 - **Teacher pieces:** `OnlineTestoviApi` (all of section 4, plus `banka/stablo?namena=TEST` and `banka/grupe/{id}/varijante` read here
   because `gfs/granice-featurea` forbids importing banka `data-access`), `online.pravila.ts` (clock, labels, tabs, points; duplicated from
   the student side on purpose for the same reason), `online-ispravke.ts` (`kljucIzTeksta`: "Ispravi ključ" text -> `OdgovorPolja`).

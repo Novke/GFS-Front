@@ -149,10 +149,13 @@ test.describe('online test: nastavnik', () => {
     await expect.poll(() => mock.zahteviZa(`test/${id}/objava`, 'POST').at(-1)?.telo).toEqual({ tacni: true });
   });
 
-  test('projektor: sat, adresa /r i ulazni kod, „Predalo X od Y“, bez imena', async ({ page, mock }) => {
+  test('projektor: vreme za rad (od ulaska), adresa /r i ulazni kod, „Predalo X od Y“, bez imena', async ({ page, mock }) => {
     const id = mock.online.napravi('U_TOKU', { ulazniKod: MockOnlineTestovi.KOD_ULAZA });
     mock.online.predaoStudent(id, { 1: '13' });
     await page.goto(`testovi/${id}/projektor`);
+    // individualno vreme: nema zajedničkog sata koji odbrojava, nego trajanje i „preostalo je na tvom ekranu“
+    await expect(page.locator('[data-sat]')).toHaveText('45 min');
+    await expect(page.locator('[data-napomena-vremena]')).toContainText('od ulaska');
     await expect(page.locator('[data-adresa]')).toContainText('/r');
     await expect(page.locator('[data-ulazni-kod]')).toContainText(MockOnlineTestovi.KOD_ULAZA);
     await expect(page.locator('[data-predalo]')).toContainText('Predalo 1 od 4');

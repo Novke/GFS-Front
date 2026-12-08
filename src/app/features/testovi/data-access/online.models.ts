@@ -150,6 +150,10 @@ export interface SmenaTesta {
   ulazniKod: string | null;
   ulazOtvoren: string | null;
   pokrenuta: string | null;
+  /**
+   * Osnovni rok (epoch ms): „Pokreni“ + trajanje + nadoknada zastoja = rok onih koji su ušli do „Pokreni“, bez produženja. Vreme je
+   * individualno, pa rok studenta je `StudentKonzole.rokMs`; ovo nije sat za sve.
+   */
   rokMs: number | null;
   zatvorena: string | null;
 }
@@ -268,6 +272,10 @@ export interface KonzolaTesta {
   potvrdaIdentiteta: boolean;
   /** ušli, nisu poništeni, a identitet nije potvrđen */
   cekajuPotvrdu: number;
+  /** vreme za rad svakog studenta (teče od ulaska, a pre „Pokreni“ ušlima od „Pokreni“) */
+  trajanjeMin: number;
+  /** najkasniji rok (epoch ms) među primercima koji rade; `null` kad niko ne radi */
+  najkasnijiRokMs: number | null;
 }
 
 /** `POST /test/{id}/online/primerci/{pid}/identitet`; napomena obavezna za potvrdu posle zatvaranja smene (do 200). */
