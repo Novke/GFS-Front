@@ -120,3 +120,44 @@ export function zvezdice(nivo: number): string {
   const n = Math.max(0, Math.min(3, Math.round(nivo)));
   return '★'.repeat(n) + '☆'.repeat(3 - n);
 }
+
+/** Šta projektor online testa pokazuje levo: naslov, veliki „sat“, napomena ispod i najkasniji kraj (ili `null`). */
+export interface VremeProjektora {
+  naslov: string;
+  sat: string;
+  napomena: string | null;
+  kraj: string | null;
+}
+
+/**
+ * Projektor online testa (individualno vreme, odluka 8.12.2026): vreme za rad teče svakom studentu od njegovog ulaska (ko je ušao
+ * pre „Pokreni“, od „Pokreni“), pa zajednički sat koji odbrojava ne postoji i ne crta se. Pre početka trajanje kao sat; u toku
+ * trajanje („30 min“), napomena da je preostalo vreme na ekranu studenta i „Poslednji završava u 10:52“ (najkasniji rok među
+ * onima koji rade, `KonzolaTesta.najkasnijiRokMs`, lokalno vreme); posle kraja `0:00`.
+ */
+export function vremeProjektora(stanje: StanjeOnline, trajanjeMin: number | null, najkasnijiRokMs: number | null): VremeProjektora {
+  const trajanje = trajanjeMin ? formatSata(trajanjeMin * 60_000) : '—';
+  switch (stanje) {
+    case 'PRIPREMA':
+      return { naslov: 'Test još nije otvoren', sat: trajanje, napomena: null, kraj: null };
+    case 'ULAZ':
+      return {
+        naslov: 'Ulaz je otvoren · čeka se početak', sat: trajanje,
+        napomena: 'Vreme teče od početka testa, a ko uđe kasnije, od svog ulaska.', kraj: null,
+      };
+    case 'U_TOKU':
+      return {
+        naslov: 'Vreme za rad', sat: trajanjeMin ? `${trajanjeMin} min` : '—',
+        napomena: 'Teče svakom od ulaska · preostalo vreme je na tvom ekranu.',
+        kraj: najkasnijiRokMs === null ? null : `Poslednji završava u ${satIMinut(najkasnijiRokMs)}`,
+      };
+    default:
+      return { naslov: 'Test je završen', sat: '0:00', napomena: null, kraj: null };
+  }
+}
+
+/** `10:52` (lokalno vreme pregledača) iz epoch ms. */
+function satIMinut(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}

@@ -386,7 +386,14 @@ export class MockOnlineTestovi {
       serverVremeMs: Date.now(), maxPoena: MAX_POENA, usli: t.primerci.filter(p => p.stanje !== 'NIJE_USAO').length,
       predalo: t.primerci.filter(p => p.stanje === 'PREDAO').length, ukupno: t.primerci.length, studenti,
       potvrdaIdentiteta: t.podesavanja.potvrdaIdentiteta, cekajuPotvrdu: this.cekajuPotvrdu(t),
+      trajanjeMin: t.trajanjeMin, najkasnijiRokMs: this.najkasnijiRok(t),
     };
+  }
+
+  /** Najkasniji rok među onima koji rade (individualno vreme; mok ne modeluje kasni ulaz, pa je to rok + najveće produženje). */
+  private najkasnijiRok(t: TestM): number | null {
+    const roci = t.primerci.filter(p => p.stanje === 'RADI').map(p => this.rok(t, p)).filter((r): r is number => r !== null);
+    return roci.length ? Math.max(...roci) : null;
   }
 
   private rezultati(t: TestM) {

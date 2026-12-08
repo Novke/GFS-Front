@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatPoena, formatSata, greskaStavke, maxPoenaStavki, podrazumevaniTab, prikazUnetog, rucniPoeniIzTeksta, satTesta, svgUrl,
-  tabIzUpita, zvezdice,
+  tabIzUpita, vremeProjektora, zvezdice,
 } from './online.pravila';
 
 describe('online.pravila', () => {
@@ -18,6 +18,21 @@ describe('online.pravila', () => {
     expect(satTesta('PRIPREMA', null, 0, 0, 45)).toBe('45:00');
     expect(satTesta('ULAZ', null, 0, 0, null)).toBe('—');
     expect(satTesta('ZAVRSEN', 100, 0, 0, 45)).toBe('0:00');
+  });
+
+  it('projektor: individualno vreme, u toku trajanje i najkasniji kraj umesto zajedničkog sata', () => {
+    expect(vremeProjektora('PRIPREMA', 45, null)).toEqual({ naslov: 'Test još nije otvoren', sat: '45:00', napomena: null, kraj: null });
+    const ulaz = vremeProjektora('ULAZ', 10, null);
+    expect(ulaz.sat).toBe('10:00');
+    expect(ulaz.napomena).toContain('od svog ulaska');
+    const kraj = new Date(2026, 11, 9, 10, 52, 30).getTime();
+    const uToku = vremeProjektora('U_TOKU', 45, kraj);
+    expect(uToku.naslov).toBe('Vreme za rad');
+    expect(uToku.sat).toBe('45 min');
+    expect(uToku.napomena).toContain('od ulaska');
+    expect(uToku.kraj).toBe('Poslednji završava u 10:52');
+    expect(vremeProjektora('U_TOKU', 45, null).kraj).toBeNull();
+    expect(vremeProjektora('ZAVRSEN', 45, kraj)).toEqual({ naslov: 'Test je završen', sat: '0:00', napomena: null, kraj: null });
   });
 
   it('poeni: dve decimale sa zarezom, crta bez vrednosti', () => {

@@ -87,7 +87,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
           @case ('ULAZ') {
             <section class="kartica" data-ulaz>
               <h2>Ulaz u test</h2>
-              <p>Trajanje: {{ trajanje() }} min · najviše {{ poeni(p.maxPoena) }}. Kad uđeš, sačekaj da nastavnik pokrene test.</p>
+              <p>Trajanje: {{ trajanje() }} min · najviše {{ poeni(p.maxPoena) }}. Vreme ti teče od ulaska; ako test još nije počeo, od trenutka kad ga nastavnik pokrene.</p>
               <form class="ulaz" (submit)="$event.preventDefault(); udji()">
                 @if (trebaKod()) {
                   <label for="ulazni-kod">Ulazni kod sa table</label>
