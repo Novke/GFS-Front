@@ -8,7 +8,9 @@ import { TestoviStudentaApi } from './testovi-studenta.api';
 import {
   PolaganjeStudenta, PORUKA_DRUGI_UREDJAJ, PORUKA_ISTEKLO, PORUKA_PREDAT, PORUKA_ZASTARELA, UnetoPolja, ZadatakTesta,
 } from './testovi-studenta.models';
-import { istiUnos, kljucKopije, odlaganjePonovo, pomakSata, praznihPolja, ZADRZAVANJE_CUVANJA_MS } from './testovi-studenta.pravila';
+import {
+  istiUnos, kljucKopije, odlaganjePonovo, pomakSata, praznihPolja, serverNedostupan, ZADRZAVANJE_CUVANJA_MS,
+} from './testovi-studenta.pravila';
 
 export type StatusCuvanja = 'cisto' | 'ceka' | 'cuva' | 'greska';
 
@@ -42,10 +44,16 @@ interface Stanje {
   /** 401: sesija je istekla, strana vodi na prijavu sa `nazad`. */
   odjavljen: boolean;
   predaje: boolean;
+  /**
+   * Server ne odgovara (mreža, 5xx): poslednje čuvanje ili čitanje nije stiglo do njega. Strana pokazuje obaveštenje; prvi
+   * uspešan odgovor ga gasi, odmah šalje sve što čeka vezu i čita stanje (rok pomeren nadoknadom zastoja).
+   */
+  nedostupan: boolean;
 }
 
 const POCETNO: Stanje = {
   testId: null, polaganje: null, zadaci: {}, pomak: 0, ucitava: false, greska: null, zakljucano: false, odjavljen: false, predaje: false,
+  nedostupan: false,
 };
 
 interface Interno {
@@ -55,6 +63,13 @@ interface Interno {
   zastarelih: Map<number, number>;
   pretplate: Subscription[];
   cekaPraznjenje: (() => void)[];
+  /** Zadaci čije čuvanje nije uspelo jer server ne odgovara: šalju se odmah čim se veza vrati. */
+  cekajuVezu: Set<number>;
+  /** Čitanja stanja u letu (bez `posle`, nova čitanja se ne gomilaju). */
+  citanjaULetu: number;
+  /** Ponovno čitanje stanja dok server ne odgovori (2, 4, 8, pa 15 s). */
+  citanjePonovo: ReturnType<typeof setTimeout> | null;
+  pokusajiCitanja: number;
 }
 
 function kopija(testId: number, zadatakId: number): Record<string, UnetoPolja> | null {
@@ -101,6 +116,7 @@ export const PolaganjeStore = signalStore(
     _api: inject(TestoviStudentaApi),
     _i: {
       tajmeri: new Map(), uLetu: new Set(), pokusaji: new Map(), zastarelih: new Map(), pretplate: [], cekaPraznjenje: [],
+      cekajuVezu: new Set(), citanjaULetu: 0, citanjePonovo: null, pokusajiCitanja: 0,
     } as Interno,
   })),
   withComputed(store => ({
@@ -172,24 +188,70 @@ export const PolaganjeStore = signalStore(
           zadaci[id] = { ...zadaci[id], status: zadaci[id].status === 'cisto' ? 'cisto' : 'greska' };
         }
       }
-      patchState(store, { testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false });
+      // prvo stanje posle neuspelog učitavanja strane (zastoj): poruka „Test nije učitan.“ više ne važi
+      const prvo = store.polaganje() === null ? { greska: null } : {};
+      patchState(store, { testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, ...prvo });
       zaSlanje.forEach(id => zakazi(id, 0));
+      vezaVracena(false);
       javiPraznjenje();
+    };
+
+    /** Server ne odgovara: obaveštenje na strani (vrednosti ostaju; čuvanje i čitanje se ponavljaju). */
+    const vezaPrekinuta = () => {
+      if (!store.nedostupan()) patchState(store, { nedostupan: true });
+    };
+
+    /**
+     * Prvi odgovor servera posle prekida: obaveštenje nestaje, sve što je čekalo vezu se šalje odmah (ne tek na sledećem
+     * koraku 2-15 s), a posle uspešnog čuvanja stanje se čita ponovo (`procitaj`), da sat dobije rok pomeren za zastoj.
+     */
+    const vezaVracena = (procitaj: boolean) => {
+      if (i.citanjePonovo !== null) {
+        clearTimeout(i.citanjePonovo);
+        i.citanjePonovo = null;
+      }
+      i.pokusajiCitanja = 0;
+      if (!store.nedostupan()) return;
+      patchState(store, { nedostupan: false });
+      const cekaju = [...i.cekajuVezu];
+      i.cekajuVezu.clear();
+      for (const id of cekaju) {
+        if (zadatak(id)?.status === 'greska' && !i.uLetu.has(id)) zakazi(id, 0);
+      }
+      if (procitaj) ucitajTiho();
     };
 
     const ucitajTiho = (posle?: () => void) => {
       const testId = store.testId();
       if (testId === null) return;
+      i.citanjaULetu += 1;
       i.pretplate.push(store._api.polaganje(testId).subscribe({
         next: p => {
+          i.citanjaULetu -= 1;
           primi(p);
           posle?.();
         },
         error: (e: unknown) => {
-          if (statusGreske(e) === 401) patchState(store, { odjavljen: true });
+          i.citanjaULetu -= 1;
+          const s = statusGreske(e);
+          if (s === 401) patchState(store, { odjavljen: true });
+          if (serverNedostupan(s)) {
+            vezaPrekinuta();
+            citajPonovo();
+          }
           posle?.();
         },
       }));
+    };
+
+    /** Čitanje stanja nije stiglo do servera: ponovo dok ne odgovori (jedan tajmer, ne gomila se). */
+    const citajPonovo = () => {
+      if (i.citanjePonovo !== null || store.odjavljen()) return;
+      i.pokusajiCitanja += 1;
+      i.citanjePonovo = setTimeout(() => {
+        i.citanjePonovo = null;
+        ucitajTiho();
+      }, odlaganjePonovo(i.pokusajiCitanja));
     };
 
     const posalji = (id: number): void => {
@@ -210,6 +272,7 @@ export const PolaganjeStore = signalStore(
           i.uLetu.delete(id);
           i.pokusaji.delete(id);
           i.zastarelih.delete(id);
+          i.cekajuVezu.delete(id);
           const sada = zadatak(id);
           const isto = istiUnos(sada.uneto, poslato);
           postavi(id, { rev: o.rev, sacuvano: o.sacuvano, status: isto ? 'cisto' : 'ceka', poruka: null });
@@ -218,6 +281,7 @@ export const PolaganjeStore = signalStore(
           } else if (!i.tajmeri.has(id)) {
             zakazi(id, 0);
           }
+          vezaVracena(true);
           javiPraznjenje();
         },
         error: (e: unknown) => {
@@ -268,6 +332,10 @@ export const PolaganjeStore = signalStore(
         return;
       }
       // mreža (0), 429, 5xx, ostalo: ponovo, vrednosti ostaju u memoriji i u sessionStorage
+      if (serverNedostupan(s)) {
+        i.cekajuVezu.add(id);
+        vezaPrekinuta();
+      }
       const n = (i.pokusaji.get(id) ?? 0) + 1;
       i.pokusaji.set(id, n);
       postavi(id, { status: 'greska', poruka: PORUKA_NIJE_SACUVANO });
@@ -287,6 +355,11 @@ export const PolaganjeStore = signalStore(
           },
           error: (e: unknown) => {
             patchState(store, { ucitava: false, greska: razlogServera(e) ?? 'Test nije učitan.', odjavljen: statusGreske(e) === 401 });
+            // server ne odgovara (npr. strana osvežena za vreme zastoja): čitaj ponovo dok ne odgovori
+            if (serverNedostupan(statusGreske(e))) {
+              vezaPrekinuta();
+              citajPonovo();
+            }
           },
         }));
       },
@@ -296,8 +369,13 @@ export const PolaganjeStore = signalStore(
         patchState(store, { greska: poruka });
       },
 
-      /** Ponovno čitanje bez prekidanja (čekaonica na 5 s, posle isteka roka). */
+      /**
+       * Ponovno čitanje bez prekidanja (čekaonica na 5 s, tokom testa na ~30 s, posle isteka roka). Ne gomila se: dok je
+       * čitanje u letu ili čeka ponovni pokušaj posle prekida, ništa. Čitanje koje ne stigne do servera ponavlja se samo
+       * dok server ne odgovori.
+       */
       osvezi(): void {
+        if (i.citanjaULetu > 0 || i.citanjePonovo !== null) return;
         ucitajTiho();
       },
 
@@ -374,6 +452,7 @@ export const PolaganjeStore = signalStore(
             },
             error: (e: unknown) => {
               patchState(store, { predaje: false, odjavljen: statusGreske(e) === 401 });
+              if (serverNedostupan(statusGreske(e))) vezaPrekinuta();
               if (statusGreske(e) === 409) ucitajTiho();
               resolve(razlogServera(e) ?? 'Predaja nije uspela. Proveri internet i pokušaj ponovo.');
             },
@@ -393,6 +472,8 @@ export const PolaganjeStore = signalStore(
     onDestroy(store) {
       store._i.tajmeri.forEach(t => clearTimeout(t));
       store._i.tajmeri.clear();
+      if (store._i.citanjePonovo !== null) clearTimeout(store._i.citanjePonovo);
+      store._i.citanjePonovo = null;
       store._i.pretplate.forEach(s => s.unsubscribe());
       store._i.cekaPraznjenje.splice(0).forEach(f => f());
     },

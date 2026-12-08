@@ -15,7 +15,8 @@ import { putanjaPrijave } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
-  CEKAONICA_MS, formatPoena, formatSata, popunjenost, POSLE_ROKA_MS, preostaloMs, SAMOSTALNA_ODJAVA_MS, vremeIzIso,
+  CEKAONICA_MS, formatPoena, formatSata, OSVEZAVANJE_TESTA_MS, popunjenost, POSLE_ROKA_MS, preostaloMs, RASIPANJE_OSVEZAVANJA_MS,
+  SAMOSTALNA_ODJAVA_MS, vremeIzIso,
 } from '../data-access/testovi-studenta.pravila';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
@@ -32,6 +33,10 @@ const RAZMAK_IZNAD_TRAKE = 12;
  * Na RACUNAR sesiji sama odjava 2 min od prikaza rezultata, nikad dok se čeka potvrda ili sledeći test. Meki znaci:
  * `visibilitychange` i `blur` prozora šalju `dogadjaj` (napustio/vratio se). Tokom testa nikakva povratna informacija o tačnosti.
  * Zove samo `api/public/nalog/*` i slike.
+ *
+ * Zastoj servera (spot prekid mašine): slike svih zadataka su preuzete unapred ({@link SlikeTesta}), student kuca dalje,
+ * obaveštenje kaže da se odgovori šalju sami; stanje se čita na ~30 s tokom testa i odmah posle povratka veze, pa sat dobija
+ * rok pomeren nadoknadom zastoja (backend `NadoknadaZastoja`) ili produženjem; na 0:00 bez veze strana čita dok server ne odgovori.
  */
 @Component({
   selector: 'app-test-page',
@@ -101,7 +106,12 @@ const RAZMAK_IZNAD_TRAKE = 12;
             </section>
           }
           @case ('U_TOKU') {
-            @if (store.imaGresku() && !store.zakljucano()) {
+            <div class="veza" role="status" aria-live="polite">
+              @if (store.nedostupan() && !store.zakljucano()) {
+                <p class="baner upozorenje" data-bez-veze>{{ porukaBezVeze }}</p>
+              }
+            </div>
+            @if (store.imaGresku() && !store.zakljucano() && !store.nedostupan()) {
               <p class="baner greska" role="alert" data-nesacuvano>
                 Neki odgovori nisu sačuvani. Ne zatvaraj stranu; pokušavam ponovo, a uneto ostaje i ako se strana osveži.
               </p>
@@ -213,6 +223,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .tiho { margin: 0; color: var(--ink-2); }
     .baner { margin: 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; }
     .baner.greska { border-color: var(--danger); background: var(--danger-soft); color: var(--ink); }
+    .veza:empty { display: none; }
     .baner.upozorenje { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       border-color: var(--warn); background: var(--warn-soft); }
     .baner.upozorenje p { margin: 0; }
@@ -250,6 +261,7 @@ export class TestPage {
 
   protected readonly store = inject(PolaganjeStore);
   protected readonly slike = inject(SlikeTesta);
+  protected readonly porukaBezVeze = PORUKA_BEZ_VEZE;
   private readonly api = inject(TestoviStudentaApi);
   private readonly nalog = inject(NalogApi);
   private readonly router = inject(Router);
@@ -267,6 +279,9 @@ export class TestPage {
   private napustioMs: number | null = null;
   private potvrdaOtvorena = false;
   private osvezenoPosleRoka = false;
+  private tajmerPosleRoka?: ReturnType<typeof setTimeout>;
+  /** Sledeće čitanje stanja tokom testa (`Date.now()`), sa rasipanjem. */
+  private sledeceCitanje = 0;
   private krajOdjave: number | null = null;
   private zahtev?: Subscription;
   private zahtevRezultata?: Subscription;
@@ -309,6 +324,7 @@ export class TestPage {
         this.izabran.set(0);
         this.prekiniOdjavu();
         this.osvezenoPosleRoka = false;
+        this.sledeceCitanje = 0;
         this.store.ucitaj(id);
       });
     });
@@ -379,14 +395,20 @@ export class TestPage {
       const f = this.store.faza();
       const p = this.store.polaganje();
       const posle = f === 'PREDATO' && (this.cekaPotvrdu() || !!p?.sledeci);
-      if ((f === 'CEKANJE' || f === 'ULAZ' || posle) && this.dokument.visibilityState !== 'hidden') {
+      const vidljiva = this.dokument.visibilityState !== 'hidden';
+      if ((f === 'CEKANJE' || f === 'ULAZ' || posle) && vidljiva) {
         this.store.osvezi();
+      } else if (f === 'U_TOKU' && vidljiva && Date.now() >= this.sledeceCitanje) {
+        // rok pomeren nadoknadom zastoja ili produženjem stiže i studentu koji ništa ne kuca (jedan mali GET na ~30 s)
+        if (this.sledeceCitanje !== 0) this.store.osvezi();
+        this.sledeceCitanje = Date.now() + OSVEZAVANJE_TESTA_MS + Math.floor(Math.random() * RASIPANJE_OSVEZAVANJA_MS);
       }
       this.osveziRezultat();
     }, CEKAONICA_MS);
     this.destroyRef.onDestroy(() => {
       clearInterval(tik);
       clearInterval(cekaonica);
+      if (this.tajmerPosleRoka !== undefined) clearTimeout(this.tajmerPosleRoka);
       this.zahtev?.unsubscribe();
       this.zahtevRezultata?.unsubscribe();
     });
@@ -419,11 +441,19 @@ export class TestPage {
   private otkucaj(): void {
     this.sada.set(Date.now());
     const ms = this.preostalo();
-    if (this.store.faza() === 'U_TOKU' && ms === 0 && !this.osvezenoPosleRoka) {
-      // server prima izmene još 10 s posle roka; posle toga pročitaj kraj
+    if (this.store.faza() === 'U_TOKU' && ms !== null && ms > 0) {
+      // rok je pomeren (nadoknada zastoja, produženje): sledeći 0:00 opet čuva i čita
+      this.osvezenoPosleRoka = false;
+    } else if (this.store.faza() === 'U_TOKU' && ms === 0 && !this.osvezenoPosleRoka) {
+      // server prima izmene još 10 s posle roka; posle toga pročitaj kraj. Student i dalje kuca (ništa se ne zaključava na
+      // klijentu); bez veze čitanje se ponavlja dok server ne odgovori (store), a rok pomeren za zastoj vraća sat
       this.osvezenoPosleRoka = true;
       void this.store.sacuvajSve();
-      setTimeout(() => this.store.osvezi(), POSLE_ROKA_MS);
+      if (this.tajmerPosleRoka !== undefined) clearTimeout(this.tajmerPosleRoka);
+      this.tajmerPosleRoka = setTimeout(() => {
+        this.tajmerPosleRoka = undefined;
+        this.store.osvezi();
+      }, POSLE_ROKA_MS);
     }
     if (this.krajOdjave !== null && Date.now() >= this.krajOdjave && !this.salje()) {
       this.krajOdjave = Number.POSITIVE_INFINITY;
@@ -536,6 +566,10 @@ export class TestPage {
     }
   }
 }
+
+/** Obaveštenje dok server ne odgovara (zastoj): student radi dalje, ništa se ne gubi. */
+export const PORUKA_BEZ_VEZE = 'Server trenutno ne odgovara. Nastavi da radiš: odgovori su sačuvani na ovom računaru i poslaće se sami '
+  + 'čim se veza vrati. Ne zatvaraj i ne osvežavaj stranicu.';
 
 function patchGreska(store: InstanceType<typeof PolaganjeStore>, poruka: string): void {
   store.postaviGresku(poruka);

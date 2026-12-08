@@ -14,10 +14,21 @@ export const KARTICA_TESTA_MS = 20_000;
 export const SAMOSTALNA_ODJAVA_MS = 120_000;
 /** Server prima izmenu do 10 s posle roka (spec 12); posle toga front čita stanje. */
 export const POSLE_ROKA_MS = 11_000;
+/**
+ * Tokom testa (vidljiva kartica) stanje se čita najviše jednom u 30 s, uz rasipanje do 5 s da ceo razred ne pita u istoj
+ * sekundi: rok pomeren posle zastoja servera (nadoknada) ili produženjem nastavnika stiže i studentu koji ništa ne kuca.
+ */
+export const OSVEZAVANJE_TESTA_MS = 30_000;
+export const RASIPANJE_OSVEZAVANJA_MS = 5_000;
 
 /** Ponavljanje posle greške mreže ili 429: 2, 4, 8, pa najviše 15 s. */
 export function odlaganjePonovo(pokusaj: number): number {
   return Math.min(15_000, 2_000 * 2 ** Math.max(0, pokusaj - 1));
+}
+
+/** Server se ne vidi (prekid mreže, 502/503/504 dok backend ili mašina ne rade, ostale 5xx); 429 znači da server radi. */
+export function serverNedostupan(status: number): boolean {
+  return status === 0 || status >= 500;
 }
 
 /** Polje je popunjeno kad tekst nije prazan, odnosno kad je izabrana bar jedna opcija. */
