@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 import { expect, test } from './javna-mreza';
 import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
@@ -110,6 +110,51 @@ test.describe('online test: student', () => {
     const putovi = mock.zahteviZa(/^public\/nalog\/testovi\/\d+\/zadaci\/\d+$/, 'PUT').map(z => (z.telo as { rev: number }).rev);
     expect(putovi).toEqual([0, 4]);
     await expect(page.locator('input[data-polje="a"]')).toHaveValue('13');
+    await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/);
+  });
+
+  test('zastoj servera: slike unapred, obaveštenje, uneto ostaje; posle povratka sve se sačuva i sat dobija pomeren rok', async ({ page, mock }) => {
+    test.slow();
+    mock.studentPrijavljen = true;
+    const id = mock.online.napravi('U_TOKU');
+    await page.goto(`nalog/test/${id}`);
+    await page.locator('[data-udji]').click();
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    await expect(page.locator('[data-sat]')).toHaveText(/4[45]:\d\d/);
+    // obe slike preuzete unapred (blob:), i ona drugog zadatka koji student još nije otvorio
+    await expect(page.locator('img[data-svg="zadatak"]')).toHaveAttribute('src', /^blob:/);
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource')
+      .filter(e => e.name.includes('/api/public/mediji/svg-ot-')).map(e => new URL(e.name).pathname))
+      .then(p => [...new Set(p)].sort()))
+      .toEqual(['/api/public/mediji/svg-ot-1', '/api/public/mediji/svg-ot-2']);
+
+    // server (i mašina) ne rade: svaki API zahtev pada, uključujući slike
+    const prekid = (r: Route) => r.abort('connectionrefused');
+    await page.route('**/api/**', prekid);
+    await page.locator('input[data-polje="a"]').fill('7');
+    const obavestenje = page.locator('[data-bez-veze]');
+    await expect(obavestenje).toBeVisible({ timeout: 5_000 });
+    await expect(obavestenje).toHaveText(
+      'Server trenutno ne odgovara. Nastavi da radiš: odgovori su sačuvani na ovom računaru i poslaće se sami čim se veza vrati. '
+      + 'Ne zatvaraj i ne osvežavaj stranicu.',
+    );
+    await expect(page.locator('.veza')).toHaveAttribute('aria-live', 'polite');
+    await page.locator('button[data-sledeci]').click();
+    const slika2 = page.locator('img[data-svg="zadatak"]');
+    await expect(slika2).toHaveAttribute('src', /^blob:/);
+    await expect.poll(() => slika2.evaluate(i => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)).toBe(true);
+    await page.getByRole('button', { name: 'Druga' }).click();
+    await page.locator('[data-stavka="1"]').click();
+    await expect(page.locator('input[data-polje="a"]')).toHaveValue('7');
+    expect(mock.online.unetoStudenta(id, 1)).toBeNull();
+
+    // server se vratio i pomerio rok za zastoj (+10 min)
+    mock.online.pomeriRok(id, 10 * 60_000);
+    await page.unroute('**/api/**', prekid);
+    await expect.poll(() => mock.online.unetoStudenta(id, 1), { timeout: 20_000 }).toEqual({ a: '7' });
+    await expect.poll(() => mock.online.unetoStudenta(id, 2), { timeout: 20_000 }).toEqual({ a: 2 });
+    await expect(obavestenje).toBeHidden();
+    await expect(page.locator('[data-sat]')).toHaveText(/5[45]:\d\d/, { timeout: 10_000 });
     await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/);
   });
 

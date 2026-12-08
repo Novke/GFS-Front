@@ -98,18 +98,23 @@ describe('PolaganjeStore', () => {
     http.expectOne(`${URL}/zadaci/2`).flush({ reason: 'Previše zahteva.' }, { status: 429, statusText: 'Too Many' });
     expect(store.zadaci()[2]).toMatchObject({ status: 'greska', poruka: PORUKA_NIJE_SACUVANO, uneto: { a: '5' } });
     expect(store.imaGresku()).toBe(true);
+    expect(store.nedostupan()).toBe(false); // 429: server radi
     expect(sessionStorage.getItem(kljucKopije(7, 2))).toBe('{"a":"5"}');
     vi.advanceTimersByTime(1_999);
     http.expectNone(`${URL}/zadaci/2`);
     vi.advanceTimersByTime(1);
     http.expectOne(`${URL}/zadaci/2`).error(new ProgressEvent('error'));
     expect(store.zadaci()[2].uneto).toEqual({ a: '5' });
+    expect(store.nedostupan()).toBe(true);
     vi.advanceTimersByTime(4_000);
     const r = http.expectOne(`${URL}/zadaci/2`);
     expect(r.request.body).toEqual({ rev: 0, uneto: { a: '5' } });
     r.flush({ rev: 1, sacuvano: '2026-12-09T10:42:00' });
     expect(store.zadaci()[2]).toMatchObject({ status: 'cisto', poruka: null });
     expect(store.imaGresku()).toBe(false);
+    expect(store.nedostupan()).toBe(false);
+    // veza vraćena: stanje se čita ponovo (rok pomeren za zastoj)
+    http.expectOne(URL).flush(polaganje({ zadaci: [zadatak(1), zadatak(2, { uneto: { a: '5' }, rev: 1 })] }));
   });
 
   it('409 Zastarela izmena: pročita stanje i ponovo pošalje svoje vrednosti sa rev-om servera', () => {
@@ -184,6 +189,7 @@ describe('PolaganjeStore', () => {
     // ponovni pokušaj i dalje radi
     vi.advanceTimersByTime(2_000);
     http.expectOne(`${URL}/zadaci/1`).flush({ rev: 1, sacuvano: '2026-12-09T10:43:00' });
+    http.expectOne(URL).flush(polaganje({ zadaci: [zadatak(1, { uneto: { a: '1' }, rev: 1 }), zadatak(2)] }));
   });
 
   it('409 Vreme je isteklo: ponovo učita stanje; 401: odjavljen', () => {
@@ -202,6 +208,82 @@ describe('PolaganjeStore', () => {
     store.ucitaj(7);
     http.expectOne(URL).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
     expect(store.odjavljen()).toBe(true);
+  });
+
+  describe('zastoj servera (spot prekid)', () => {
+    it('čuvanje bez veze: obaveštenje; prvi uspešan odgovor odmah šalje sve što čeka i čita stanje sa pomerenim rokom', () => {
+      const rok = Date.now() + 60_000;
+      ucitaj(polaganje({ rokMs: rok }));
+      store.unesi(1, 'a', '1');
+      store.unesi(2, 'a', '2');
+      vi.advanceTimersByTime(800);
+      http.expectOne(`${URL}/zadaci/1`).error(new ProgressEvent('error'));
+      http.expectOne(`${URL}/zadaci/2`).flush({ reason: 'Bad Gateway' }, { status: 502, statusText: 'Bad Gateway' });
+      expect(store.nedostupan()).toBe(true);
+      expect(store.zadaci()[1]).toMatchObject({ status: 'greska', uneto: { a: '1' } });
+      // student kuca dalje: vrednosti u memoriji i u sessionStorage
+      store.unesi(2, 'b', 'x');
+      expect(sessionStorage.getItem(kljucKopije(7, 2))).toBe('{"a":"2","b":"x"}');
+      vi.advanceTimersByTime(800);
+      http.expectOne(`${URL}/zadaci/2`).error(new ProgressEvent('error'));
+      // periodično čitanje stigne do servera pre sledećeg koraka čuvanja: rok pomeren za zastoj
+      store.osvezi();
+      http.expectOne(URL).flush(polaganje({ rokMs: rok + 300_000 }));
+      expect(store.nedostupan()).toBe(false);
+      expect(store.polaganje()!.rokMs).toBe(rok + 300_000);
+      expect(store.zadaci()[2].uneto).toEqual({ a: '2', b: 'x' }); // čitanje ne briše neposlato
+      vi.advanceTimersByTime(0); // ne čeka 2-15 s
+      http.expectOne(`${URL}/zadaci/1`).flush({ rev: 1, sacuvano: '2026-12-09T10:50:00' });
+      const r2 = http.expectOne(`${URL}/zadaci/2`);
+      expect(r2.request.body).toEqual({ rev: 0, uneto: { a: '2', b: 'x' } });
+      r2.flush({ rev: 1, sacuvano: '2026-12-09T10:50:00' });
+      expect(store.imaGresku()).toBe(false);
+      expect(store.cuvaSe()).toBe(false);
+      vi.advanceTimersByTime(60_000);
+      http.expectNone(`${URL}/zadaci/1`);
+      http.expectNone(URL);
+    });
+
+    it('čitanje bez veze se ponavlja (2, 4 s ...) dok server ne odgovori; osvezi se ne gomila', () => {
+      ucitaj();
+      store.osvezi();
+      http.expectOne(URL).error(new ProgressEvent('error'));
+      expect(store.nedostupan()).toBe(true);
+      store.osvezi(); // već čeka ponovni pokušaj
+      http.expectNone(URL);
+      vi.advanceTimersByTime(2_000);
+      http.expectOne(URL).flush({ reason: 'Service Unavailable' }, { status: 503, statusText: 'Service Unavailable' });
+      vi.advanceTimersByTime(3_999);
+      http.expectNone(URL);
+      vi.advanceTimersByTime(1);
+      http.expectOne(URL).flush(polaganje({ rokMs: Date.now() + 120_000 }));
+      expect(store.nedostupan()).toBe(false);
+      vi.advanceTimersByTime(60_000);
+      http.expectNone(URL);
+    });
+
+    it('server se javi sa „predato“ dok ima neposlatog: ništa ne puca, neposlato ostaje kao greška', () => {
+      ucitaj();
+      store.unesi(1, 'a', '7');
+      vi.advanceTimersByTime(800);
+      http.expectOne(`${URL}/zadaci/1`).error(new ProgressEvent('error'));
+      store.osvezi();
+      http.expectOne(URL).flush(polaganje({ faza: 'ZAVRSEN', zadaci: [zadatak(1), zadatak(2)] }));
+      expect(store.faza()).toBe('ZAVRSEN');
+      expect(store.nedostupan()).toBe(false);
+      vi.advanceTimersByTime(30_000);
+      http.expectNone(`${URL}/zadaci/1`);
+    });
+
+    it('prvo učitavanje strane bez veze: čita ponovo i posle uspeha nema poruke „Test nije učitan.“', () => {
+      store.ucitaj(7);
+      http.expectOne(URL).error(new ProgressEvent('error'));
+      expect(store.greska()).toBe('Test nije učitan.');
+      vi.advanceTimersByTime(2_000);
+      http.expectOne(URL).flush(polaganje());
+      expect(store.greska()).toBeNull();
+      expect(store.faza()).toBe('U_TOKU');
+    });
   });
 
   it('pomak sata iz serverVremeMs', () => {

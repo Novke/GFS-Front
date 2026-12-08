@@ -168,6 +168,12 @@ export class MockOnlineTestovi {
     return id;
   }
 
+  /** Server je posle zastoja (spot prekid) pomerio rok smene za `ms` (nadoknada zastoja). */
+  pomeriRok(testId: number, ms: number): void {
+    const t = this.testovi.get(testId)!;
+    t.rokMs = (t.rokMs ?? Date.now()) + ms;
+  }
+
   /** Unos prijavljenog studenta po rednom broju zadatka (provera u testu). */
   unetoStudenta(testId: number, rb: number): Record<string, unknown> | null {
     const p = this.primerakStudenta(testId);

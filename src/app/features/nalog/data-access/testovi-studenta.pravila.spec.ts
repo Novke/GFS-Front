@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  formatPoena, formatSata, istiUnos, odlaganjePonovo, popunjenost, popunjenoPolje, praznihPolja, preostaloMs, vremeIzIso,
+  formatPoena, formatSata, istiUnos, odlaganjePonovo, popunjenost, popunjenoPolje, praznihPolja, preostaloMs, serverNedostupan, vremeIzIso,
 } from './testovi-studenta.pravila';
 
 describe('testovi-studenta.pravila', () => {
@@ -42,5 +42,15 @@ describe('testovi-studenta.pravila', () => {
     expect(vremeIzIso('2026-12-09T10:41', false)).toBe('10:41');
     expect(formatPoena(2.5)).toBe('2,5');
     expect(formatPoena(null)).toBe('—');
+  });
+
+  it('server nedostupan: prekid mreže i 5xx da, 429 i 4xx ne', () => {
+    expect(serverNedostupan(0)).toBe(true);
+    expect(serverNedostupan(502)).toBe(true);
+    expect(serverNedostupan(503)).toBe(true);
+    expect(serverNedostupan(500)).toBe(true);
+    expect(serverNedostupan(429)).toBe(false);
+    expect(serverNedostupan(409)).toBe(false);
+    expect(serverNedostupan(401)).toBe(false);
   });
 });
