@@ -169,7 +169,7 @@ describe('NoviTest', () => {
     harness.detectChanges();
     expect(el().querySelector('[data-online-forma]')).not.toBeNull();
     expect(el().querySelector('[data-sacuvaj]')).toBeNull();
-    expect(el().querySelector<HTMLSelectElement>('[data-o-sablon]')!.value).toBe('9');
+    expect(el().querySelector('[data-o-sablon]')!.getAttribute('data-vrednost')).toBe('9');
     expect(el().querySelector<HTMLInputElement>('[data-o-trajanje]')!.value).toBe('60');
     expect(el().textContent).toContain('Studenti (1)');
     expect(el().textContent).toContain('stariji');

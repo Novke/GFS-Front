@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixture';
 import type { MockApi } from './mock-api';
@@ -12,6 +12,12 @@ import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
  */
 
 /** Banka namene TEST (fikstura banke ima samo PREDAVANJE): jedna tema sa dva tipa. */
+/** Material select: otvori panel i klikni opciju po `data-vrednost`. */
+async function izaberi(page: Page, izbor: Locator, vrednost: string): Promise<void> {
+  await izbor.click();
+  await page.locator(`mat-option[data-vrednost="${vrednost}"]`).click();
+}
+
 function bankaTesta(mock: MockApi): void {
   mock.na('GET', 'banka/stablo', (z, _p, dalje) => {
     if (z.query.get('namena') !== 'TEST') return dalje();
@@ -76,21 +82,21 @@ test.describe('online test: nastavnik', () => {
     const sablon = page.locator('[data-o-sablon]');
     const tip = page.locator('[data-o-tip]');
     // otvara se na najnovijem šablonu, sa njegovim tipom
-    await expect(sablon).toHaveValue('2');
-    await expect(tip).toHaveValue('2');
+    await expect(sablon).toHaveAttribute('data-vrednost', '2');
+    await expect(tip).toHaveAttribute('data-vrednost', '2');
     // drugi šablon nosi svoj tip
-    await sablon.selectOption('1');
-    await expect(tip).toHaveValue('1');
+    await izaberi(page, sablon, '1');
+    await expect(tip).toHaveAttribute('data-vrednost', '1');
     // tip bez svojih šablona: šablon ostaje
-    await tip.selectOption('4');
-    await expect(tip).toHaveValue('4');
-    await expect(sablon).toHaveValue('1');
+    await izaberi(page, tip, '4');
+    await expect(tip).toHaveAttribute('data-vrednost', '4');
+    await expect(sablon).toHaveAttribute('data-vrednost', '1');
     // tip sa svojim šablonom: prelazi na njegov najnoviji, tip ostaje izabran (bez petlje)
-    await tip.selectOption('2');
-    await expect(sablon).toHaveValue('2');
-    await expect(tip).toHaveValue('2');
-    await sablon.selectOption('1');
-    await expect(tip).toHaveValue('1');
+    await izaberi(page, tip, '2');
+    await expect(sablon).toHaveAttribute('data-vrednost', '2');
+    await expect(tip).toHaveAttribute('data-vrednost', '2');
+    await izaberi(page, sablon, '1');
+    await expect(tip).toHaveAttribute('data-vrednost', '1');
     await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
     await page.locator('[data-generisi]').click();
     await expect(page).toHaveURL(/\/testovi\/\d+$/);
@@ -103,7 +109,7 @@ test.describe('online test: nastavnik', () => {
     await page.goto('testovi/novo?predmet=1&grupa=1');
     await page.locator('[data-nacin-online]').click();
     await expect(page).toHaveURL(/nacin=online/);
-    await expect(page.locator('[data-o-sablon]')).toHaveValue('1');
+    await expect(page.locator('[data-o-sablon]')).toHaveAttribute('data-vrednost', '1');
     await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
     await page.locator('[data-generisi]').click();
     await expect(page).toHaveURL(/\/testovi\/\d+$/);
