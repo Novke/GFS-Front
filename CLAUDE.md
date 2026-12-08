@@ -176,6 +176,12 @@ the `href` is never an arbitrary URL. The teacher side lives on the group's Stud
 `<a download>` to `api/grupe/{id}/kontakti.vcf` (vCard; the phone offers the import into Contacts), "Pošalji WA link" is a
 `mailto:` built by `mailtoWaLinka` (`core/api/grupe.models.ts`: shown students' addresses in BCC, RFC 6068 encoding) that
 opens the teacher's own mail app, and `ui/wa-link-dialog` sets the link (`PATCH grupe/{id}/wa-link`).
+"Izvezi studente" on the same tab (`ui/izvoz-studenata-dialog`, rules in `data-access/izvoz-studenata.ts`) exports the rows the tab shows
+(search and sort applied) in the browser only, no request: format CSV (separator `;` default, `,` or tab; the saved file gets a UTF-8 BOM
+for Excel; a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a name from the public form cannot be a formula and
+`+381...` stays text), JSON or XML, fields from `POLJA_IZVOZA` always in that order, then "Kopiraj u clipboard" (`kopirajTekst`) or
+"Sačuvaj fajl" (`studenti-<grupa>-<datum>.<ext>`). The last choice lives in `localStorage` `gfs.izvoz-studenata.v1` (outside
+`PreferencesStore`, like `gfs.rang-na-tabli.v1`, to stay out of the initial bundle).
 
 ## Prijava (teacher session and student account)
 
