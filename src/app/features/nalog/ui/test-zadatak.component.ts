@@ -29,7 +29,7 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
       <h2>{{ z.rb }}. {{ z.naziv }}</h2>
       <span class="poeni">{{ poeni(z.maxPoena) }}</span>
     </header>
-    <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" />
+    <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" [izvor]="slika()" />
     @if (!z.polja.length || z.rucno) {
       <p class="napomena" data-papir>
         {{ z.polja.length ? 'Ovaj zadatak nastavnik pregleda ručno.' : 'Ovaj zadatak radiš na papiru; predaješ ga nastavniku.' }}
@@ -117,6 +117,8 @@ export class TestZadatak {
   readonly poruka = input<string | null>(null);
   readonly sacuvano = input<string | null>(null);
   readonly zakljucano = input(false);
+  /** Slika zadatka preuzeta unapred (`blob:`, `SlikeTesta`); `null` = mrežna adresa. */
+  readonly slika = input<string | null>(null);
   readonly izmena = output<IzmenaPolja>();
 
   protected readonly opcija = jeOpcija;

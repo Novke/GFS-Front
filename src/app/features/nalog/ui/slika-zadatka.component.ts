@@ -12,12 +12,12 @@ import { medijUrl } from '../data-access/portal.pravila';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'zatvori()' },
   template: `
-    <div class="slika" [class.ograniceno]="ograniceno()"><img [src]="url(svgId())" [alt]="naziv()" [attr.data-svg]="oznaka()"></div>
+    <div class="slika" [class.ograniceno]="ograniceno()"><img [src]="izvor() ?? url(svgId())" [alt]="naziv()" [attr.data-svg]="oznaka()"></div>
     <button type="button" class="uvecaj" aria-haspopup="dialog" (click)="otvori()">Uvećaj{{ naziv() === 'Zadatak' ? '' : ' ' + naziv().toLowerCase() }}</button>
     @if (uvecano()) {
       <div class="uvecano" role="dialog" aria-modal="true" [attr.aria-label]="naziv()">
         <div class="vrh"><button #zatvoriDugme type="button" class="uvecaj" (click)="zatvori()">Zatvori</button></div>
-        <div class="uvecano-slika"><img [src]="url(svgId())" [alt]="naziv()"></div>
+        <div class="uvecano-slika"><img [src]="izvor() ?? url(svgId())" [alt]="naziv()"></div>
       </div>
     }
   `,
@@ -50,6 +50,11 @@ export class SlikaZadatka {
   /** `data-svg` za testove (`zadatak` / `resenje`). */
   readonly oznaka = input<string | null>(null);
 
+  /**
+   * Slika već preuzeta u memoriju (online test, `blob:` iz `SlikeTesta`); ima prednost nad mrežnom adresom. Kad se mrežna slika
+   * ne učita (zastoj servera), `SlikeTesta` ponavlja preuzimanje dok ne uspe, pa se vidljiva slika sama popravi.
+   */
+  readonly izvor = input<string | null>(null);
   protected readonly url = medijUrl;
   protected readonly uvecano = signal(false);
   private readonly zatvoriDugme = viewChild<ElementRef<HTMLButtonElement>>('zatvoriDugme');

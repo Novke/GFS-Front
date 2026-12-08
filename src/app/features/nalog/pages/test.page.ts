@@ -10,6 +10,7 @@ import { Subscription } from 'rxjs';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { NalogApi } from '../data-access/nalog.api';
 import { PolaganjeStore } from '../data-access/polaganje.store';
+import { SlikeTesta } from '../data-access/slike-testa';
 import { putanjaPrijave } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
@@ -35,7 +36,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
 @Component({
   selector: 'app-test-page',
   imports: [RouterLink, RezultatTesta, TestZadatak],
-  providers: [PolaganjeStore],
+  providers: [PolaganjeStore, SlikeTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:visibilitychange)': 'vidljivost()',
@@ -120,7 +121,8 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 @if (trenutni(); as z) {
                   @let s = store.zadaci()[z.zadatakId];
                   <app-test-zadatak [zadatak]="z" [uneto]="s?.uneto ?? {}" [status]="s?.status ?? 'cisto'" [poruka]="s?.poruka ?? null"
-                                    [sacuvano]="s?.sacuvano ?? null" [zakljucano]="store.zakljucano()" (izmena)="unesi(z.zadatakId, $event)" />
+                                    [sacuvano]="s?.sacuvano ?? null" [zakljucano]="store.zakljucano()" [slika]="slike.adresa(z.svgId)"
+                                    (izmena)="unesi(z.zadatakId, $event)" />
                   <div class="kretanje">
                     <button type="button" class="dugme" [disabled]="izabran() === 0" (click)="izabran.set(izabran() - 1)">Prethodni</button>
                     @if (izabran() < store.zadaciTesta().length - 1) {
@@ -247,6 +249,7 @@ export class TestPage {
   readonly id = input.required({ transform: numberAttribute });
 
   protected readonly store = inject(PolaganjeStore);
+  protected readonly slike = inject(SlikeTesta);
   private readonly api = inject(TestoviStudentaApi);
   private readonly nalog = inject(NalogApi);
   private readonly router = inject(Router);
@@ -362,6 +365,14 @@ export class TestPage {
           this.krajOdjaveSignal.set(this.krajOdjave);
         }
       });
+    });
+    // slike svih zadataka unapred, čim je test u toku (i kad se spisak zadataka promeni): zastoj servera ne sme da ostavi
+    // neotvoren zadatak bez slike
+    effect(() => {
+      if (this.store.faza() === 'U_TOKU') {
+        const ids = this.store.zadaciTesta().map(z => z.svgId);
+        untracked(() => this.slike.ucitaj(ids));
+      }
     });
     const tik = setInterval(() => this.otkucaj(), 1_000);
     const cekaonica = setInterval(() => {
