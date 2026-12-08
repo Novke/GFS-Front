@@ -207,6 +207,12 @@ export class MockOnlineTestovi {
     this.primerakStudenta(testId)!.identitetPotvrdjen = lokalno();
   }
 
+  /** Student je izašao sa testa i vratio se posle `sekundi` (NAPUSTIO + VRATIO, kao sa strane testa). */
+  izasaoStudent(testId: number, sekundi: number): void {
+    const p = this.primerakStudenta(testId)!;
+    p.dogadjaji.push({ vreme: lokalno(), vrsta: 'NAPUSTIO', detalj: null }, { vreme: lokalno(), vrsta: 'VRATIO', detalj: `${sekundi} s` });
+  }
+
   /** Telefon je odobrio zahtev (prijava računara bez drugog pregledača u testu). */
   odobriZahtev(): void {
     if (this.zahtev) this.zahtev.stanje = 'ODOBREN';
@@ -376,7 +382,9 @@ export class MockOnlineTestovi {
         primerakId: p.primerakId, studentId: p.studentId, ime: s?.ime ?? '?', prezime: s?.prezime ?? '?', indeks: s?.indeks ?? '?',
         grupaTesta: p.grupaTesta, stanje: p.stanje, popunjeno: this.popunjeno(p), ukupnoPolja: ZADACI.length, rokMs: this.rok(t, p),
         produzenjeMin: p.produzenjeMin, predato: p.predato, racunar: false, promenaUredjaja: 0,
-        napustanja: p.dogadjaji.filter(d => d.vrsta === 'NAPUSTIO').length, napustanjaSekundi: 0, drugaMreza: false,
+        napustanja: p.dogadjaji.filter(d => d.vrsta === 'NAPUSTIO').length,
+        napustanjaSekundi: p.dogadjaji.filter(d => d.vrsta === 'VRATIO').reduce((z, d) => z + (Number.parseInt(d.detalj ?? '0', 10) || 0), 0),
+        drugaMreza: false,
         prepisivao: p.prepisivao, poeni: this.poeni(t, p), identitetPotvrdjen: p.identitetPotvrdjen,
       };
     });

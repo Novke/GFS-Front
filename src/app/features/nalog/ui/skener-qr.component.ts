@@ -1,12 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, DOCUMENT, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { uredjajIz } from '../../../core/pwa/instalacija.pravila';
 import { CitacQr, IzvorSlike, napraviCitac } from '../data-access/citac-qr';
-import { PORUKA_NIJE_NAS_QR, tokenIzQr, uputstvoZaKameru } from '../data-access/skener.pravila';
+import { adresaPogotka, RezimSkenera, TEKSTOVI_SKENERA, tokenZaRezim, uputstvoZaKameru } from '../data-access/skener.pravila';
 
 /**
- * - `zatvoren`: dugme „Skeniraj QR sa table“;
+ * - `zatvoren`: dugme „Skeniraj QR sa table“ (režim `racunar`: „Skeniraj QR sa računara“);
  * - `pre-dozvole`: kratko objašnjenje pre zahteva za kameru (preskače se kad je dozvola već data);
  * - `kamera`: živa slika zadnje kamere i čitanje kadrova;
  * - `odbijeno`: kamera odbijena ili je nema: uputstvo, „Slikaj tablu“ i poslednja rezerva (kamera telefona).
@@ -22,6 +22,10 @@ const RAZMAK_MS = 300;
  * (`tokenIzQr`) i vodi na postojeću rutu čekiranja, bez novog API-ja. Ako kamere nema ili je odbijena: „Slikaj tablu“
  * (`capture="environment"`, sistemska kamera bez dozvole sajtu), pa tekst „Otvori kameru telefona…“ kao danas.
  * Čitač (`BarcodeDetector` ili lenji `jsqr`) se učitava tek na dodir. Kamera se gasi pri zatvaranju, pogotku i odlasku.
+ *
+ * Režim `racunar` (kartica testa „samo na računaru“): isti skener, ali prihvata samo QR prijave računara sa `/r`
+ * (`nalog/racunar/<token>`, `racunarTokenIzQr`) i vodi na postojeću stranu odobrenja; tuđ QR: „Ovo nije QR sa računara.“.
+ * Podrazumevani režim je `cas`, sa istim tekstovima i ponašanjem kao pre režima.
  */
 @Component({
   selector: 'app-skener-qr',
@@ -29,11 +33,11 @@ const RAZMAK_MS = 300;
   template: `
     @switch (faza()) {
       @case ('zatvoren') {
-        <button type="button" class="dugme glavno" (click)="otvori()" data-skeniraj>Skeniraj QR sa table</button>
+        <button type="button" class="dugme glavno" (click)="otvori()" data-skeniraj>{{ t().dugme }}</button>
       }
       @case ('pre-dozvole') {
         <div class="okvir" data-pre-dozvole>
-          <p class="tekst">Treba nam kamera samo za QR sa table. Slobodno dozvoli.</p>
+          <p class="tekst">{{ t().preDozvole }}</p>
           <div class="akcije">
             <button type="button" class="dugme glavno" (click)="pokreniKameru()" data-ukljuci-kameru>Uključi kameru</button>
             <button type="button" class="dugme" (click)="zatvori()">Otkaži</button>
@@ -43,13 +47,13 @@ const RAZMAK_MS = 300;
       @case ('odbijeno') {
         <div class="okvir" data-kamera-odbijena>
           @if (bezKamere()) {
-            <p class="tekst">Ovaj browser ne može da koristi kameru ovde. Slikaj tablu, pa ćemo pročitati QR sa slike.</p>
+            <p class="tekst">{{ t().bezKamereTekst }}</p>
           } @else {
-            <p class="tekst"><strong>Bez brige: dozvoli kameru ovde.</strong> Služi samo za QR sa table.</p>
+            <p class="tekst"><strong>Bez brige: dozvoli kameru ovde.</strong> {{ t().dozvolaSluzi }}</p>
             <p class="pomoc">{{ uputstvo }}</p>
           }
           <div class="akcije">
-            <button type="button" class="dugme glavno" (click)="fajl.click()" data-slikaj>Slikaj tablu</button>
+            <button type="button" class="dugme glavno" (click)="fajl.click()" data-slikaj>{{ t().slikaj }}</button>
             @if (!bezKamere()) {
               <button type="button" class="dugme" (click)="pokreniKameru()">Pokušaj ponovo</button>
             }
@@ -59,7 +63,7 @@ const RAZMAK_MS = 300;
       }
       @default {
         <div class="okvir kamera" data-kamera>
-          <video #video class="video" muted playsinline aria-label="Kamera: usmeri je na QR sa table"></video>
+          <video #video class="video" muted playsinline [attr.aria-label]="t().video"></video>
           <span class="nisan" aria-hidden="true"></span>
           <div class="akcije">
             <button type="button" class="dugme" (click)="zatvori()">Zatvori kameru</button>
@@ -96,6 +100,10 @@ const RAZMAK_MS = 300;
 export class SkenerQr {
   private readonly router = inject(Router);
   private readonly dokument = inject(DOCUMENT);
+
+  /** `cas` (tab Čas, čekiranje) ili `racunar` (prijava računara za test „samo na računaru“). */
+  readonly rezim = input<RezimSkenera>('cas');
+  protected readonly t = computed(() => TEKSTOVI_SKENERA[this.rezim()]);
 
   protected readonly faza = signal<Faza>('zatvoren');
   protected readonly poruka = signal<string | null>(null);
@@ -172,11 +180,11 @@ export class SkenerQr {
       const tekstovi = await (await this.ucitajCitac())(slika);
       if (!this.pogodak(tekstovi)) {
         this.poruka.set(tekstovi.length > 0
-          ? PORUKA_NIJE_NAS_QR
-          : 'Na slici nema QR-a. Slikaj ponovo izbliza, ili otvori kameru telefona i skeniraj QR sa table.');
+          ? this.t().nijeNas
+          : this.t().nemaQrNaSlici);
       }
     } catch {
-      this.poruka.set('Slika ne može da se pročita. Otvori kameru telefona i skeniraj QR sa table.');
+      this.poruka.set(this.t().slikaNecitljiva);
     }
   }
 
@@ -222,7 +230,7 @@ export class SkenerQr {
           this.pogodak(await (await this.ucitajCitac())(v));
         }
       } catch {
-        this.poruka.set('Čitač QR-a nije dostupan. Otvori kameru telefona i skeniraj QR sa table.');
+        this.poruka.set(this.t().citacNedostupan);
         this.zatvoriKameru();
         return;
       }
@@ -232,20 +240,21 @@ export class SkenerQr {
     }, RAZMAK_MS);
   }
 
-  /** Naš QR vodi na čekiranje; tuđ ostavlja poruku. Vraća da li je pogođen naš. */
+  /** Naš QR vodi na čekiranje (režim `racunar`: na odobrenje računara); tuđ ostavlja poruku. Vraća da li je pogođen naš. */
   private pogodak(tekstovi: string[]): boolean {
+    const rezim = this.rezim();
     for (const t of tekstovi) {
-      const token = tokenIzQr(t, this.dokument.baseURI);
+      const token = tokenZaRezim(rezim, t, this.dokument.baseURI);
       if (token) {
         this.ugasi();
         this.faza.set('zatvoren');
         this.poruka.set(null);
-        void this.router.navigateByUrl(`/nalog/cas/${encodeURIComponent(token)}`);
+        void this.router.navigateByUrl(adresaPogotka(rezim, token));
         return true;
       }
     }
     if (tekstovi.length > 0) {
-      this.poruka.set(PORUKA_NIJE_NAS_QR);
+      this.poruka.set(this.t().nijeNas);
     }
     return false;
   }

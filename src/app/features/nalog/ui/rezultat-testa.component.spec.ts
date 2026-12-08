@@ -66,4 +66,21 @@ describe('RezultatTesta', () => {
     expect(el().querySelector('[data-privremeno]')).toBeNull();
     expect(el().textContent).toContain('položeno');
   });
+
+  it('zbir sa procentom: „52 od 64 · 81 %“, decimalni poeni, bez procenta (i bez NaN) kad je maksimum 0', () => {
+    prikazi(rezultat());
+    expect(el().querySelector('[data-ukupno]')!.textContent).toBe('Osvojio si 52 od 64 · 81 %');
+    fixture.componentRef.setInput('rezultat', rezultat({ poeni: 12.5, maxPoena: 20 }));
+    fixture.detectChanges();
+    expect(el().querySelector('[data-ukupno]')!.textContent).toBe('Osvojio si 12,5 od 20 · 63 %');
+    fixture.componentRef.setInput('rezultat', rezultat({ poeni: 0, maxPoena: 0 }));
+    fixture.detectChanges();
+    expect(el().querySelector('[data-ukupno]')!.textContent).toBe('Osvojio si 0 od 0');
+    expect(el().textContent).not.toContain('NaN');
+  });
+
+  it('položeno / nije položeno ostaje uz zbir', () => {
+    prikazi(rezultat({ polozio: false }));
+    expect(el().querySelector('[data-polozio]')!.textContent).toBe('nije položeno');
+  });
 });
