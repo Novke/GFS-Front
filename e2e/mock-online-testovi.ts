@@ -188,6 +188,14 @@ export class MockOnlineTestovi {
     for (const [rb, v] of Object.entries(uneto)) p.uneto[zadatakId(p, Number(rb))] = { a: v };
   }
 
+  /** Prijavljeni student je ušao u test i radi (ili čeka „Pokreni“ dok test nije u toku). */
+  usaoStudent(testId: number): void {
+    const t = this.testovi.get(testId)!;
+    const p = this.primerakStudenta(testId)!;
+    p.stanje = t.stanje === 'U_TOKU' ? 'RADI' : 'CEKA';
+    p.usao = lokalno();
+  }
+
   /** Nastavnik je pritisnuo „Završi smenu“. */
   zavrsiTest(testId: number): void {
     const t = this.testovi.get(testId)!;

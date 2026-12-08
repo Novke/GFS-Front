@@ -5,9 +5,8 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { Observable, Subscription, filter } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 
-import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { StatusChip } from '../../../shared/ui/status-chip';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
@@ -15,9 +14,9 @@ import {
   KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, vremeIzIso,
 } from '../data-access/online.pravila';
 import { RacunarDialog } from './racunar-dialog';
+import { RadnjeTesta } from './radnje-testa';
 import { PrikazKonzole, ucitajPrikaz } from './ucionica/ucionica.model';
 import { Ucionica, UcionicaPrekidac, UcionicaRadnja } from './ucionica/ucionica';
-import { UnosDialog } from './unos-dialog';
 
 /** Ušao, nije poništen, a indeks nije potvrđen (isto što broji server u `cekajuPotvrdu`). */
 export function cekaPotvrdu(s: StudentKonzole): boolean {
@@ -216,6 +215,7 @@ export class OnlineKonzola {
   readonly promenaStanja = output<void>();
 
   private readonly api = inject(OnlineTestoviApi);
+  private readonly radnje = inject(RadnjeTesta);
   private readonly dialog = inject(MatDialog);
   private readonly dokument = inject(DOCUMENT);
   protected readonly k = signal<KonzolaTesta | null>(null);
@@ -284,58 +284,30 @@ export class OnlineKonzola {
     o.subscribe(k => this.primi(k));
   }
 
+  // Dijalozi i pozivi radnji su u `RadnjeTesta` (isti i za Učionicu uživo); odustajanje ne šalje ništa.
   protected produzi(s: StudentKonzole | null): void {
-    UnosDialog.otvori(this.dialog, {
-      naslov: s ? `Produži: ${s.ime} ${s.prezime}` : 'Produži svima',
-      tekst: s ? 'Koliko minuta dodaješ ovom studentu?' : 'Koliko minuta dodaješ svima koji još rade?',
-      labela: 'Minuti', potvrdi: 'Produži', pocetno: '5', pomoc: 'Od 1 do 120.',
-      proveri: v => (/^\d{1,3}$/u.test(v) && +v >= 1 && +v <= 120 ? null : 'Unesi ceo broj od 1 do 120.'),
-    }).pipe(filter((v): v is string => typeof v === 'string'))
-      .subscribe(v => this.akcija(this.api.produzi(this.testId(), Number(v), s?.primerakId ?? null)));
+    this.akcija(this.radnje.produzi(this.testId(), s));
   }
 
   protected vrati(s: StudentKonzole): void {
-    ConfirmDialog.otvori(this.dialog, {
-      naslov: 'Vratiti predat test?', tekst: `${s.ime} ${s.prezime} ponovo može da menja odgovore do svog roka.`, potvrdi: 'Vrati',
-    }).pipe(filter(Boolean)).subscribe(() => this.akcija(this.api.vrati(this.testId(), s.primerakId)));
+    this.akcija(this.radnje.vrati(this.testId(), s));
   }
 
   protected ponisti(s: StudentKonzole): void {
-    UnosDialog.otvori(this.dialog, {
-      naslov: `Poništiti test: ${s.ime} ${s.prezime}?`,
-      tekst: 'Primerak se zatvara i ne boduje se. Napomena ostaje uz primerak.',
-      labela: 'Napomena', potvrdi: 'Poništi', destruktivno: true,
-    }).pipe(filter((v): v is string => typeof v === 'string'))
-      .subscribe(n => this.akcija(this.api.ponisti(this.testId(), s.primerakId, n)));
+    this.akcija(this.radnje.ponisti(this.testId(), s));
   }
 
   protected prepisivao(s: StudentKonzole, da: boolean): void {
-    this.akcija(this.api.prepisivao(this.testId(), s.primerakId, da));
+    this.akcija(this.radnje.prepisivao(this.testId(), s, da));
   }
 
   /** Potvrda indeksa; posle zatvaranja smene (student je otišao) traži napomenu. */
   protected potvrdi(s: StudentKonzole): void {
-    if (this.k()?.smena.zatvorena) {
-      UnosDialog.otvori(this.dialog, {
-        naslov: `Potvrditi indeks: ${s.ime} ${s.prezime}?`,
-        tekst: 'Smena je zatvorena: napiši kako si proverio indeks (do 200 znakova).',
-        labela: 'Napomena', potvrdi: 'Potvrdi',
-        proveri: v => (v.length <= 200 ? null : 'Najviše 200 znakova.'),
-      }).pipe(filter((v): v is string => typeof v === 'string'))
-        .subscribe(n => this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: true, napomena: n })));
-      return;
-    }
-    this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: true, napomena: null }));
+    this.akcija(this.radnje.potvrdi(this.testId(), s, !!this.k()?.smena.zatvorena));
   }
 
   protected povuci(s: StudentKonzole): void {
-    ConfirmDialog.otvori(this.dialog, {
-      naslov: `Povući potvrdu indeksa: ${s.ime} ${s.prezime}?`,
-      tekst: 'Dok indeks nije potvrđen, test se ne računa i student ne vidi rezultat. Potvrda se povlači i na drugim testovima '
-        + 'istog dana sa istog računara.',
-      potvrdi: 'Povuci',
-    }).pipe(filter(Boolean)).subscribe(() =>
-      this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: false, napomena: null })));
+    this.akcija(this.radnje.povuci(this.testId(), s));
   }
 
   /** Radnje sa kartice u prikazu „Učionica“: iste metode kao red tabele. */

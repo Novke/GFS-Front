@@ -1833,6 +1833,28 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   „Izlazili: N“ filters like „Čekaju potvrdu“ (one filter at a time); the „Znaci“ cell stays a table cell (flex on the inner div). Native
   `<option>` colours come from tokens globally (`_base.scss`, form-field tokens in `_theme.scss`); the night token block is one rule for
   `:root[data-mode="noc"]` and `.rezim-noc` to stay inside the 800 000 B initial budget.
+- **Učionica uživo (`/testovi/ucionica`, branch `feat/ucionica-uzivo`, front only):** several online tests of one term on one screen (lazy
+  `pages/ucionica-uzivo`, links „Učionica uživo“ on the test list and in the online test header, `data-ucionica-uzivo`).
+  - **Data:** `GET test/pretraga?pregledan=false&size=100&sort=datum,desc` every 30 s (no new endpoint), filtered on the client
+    (`kandidatiIzSpiska`): ONLINE tests in ULAZ or U_TOKU on any date, PRIPREMA and ZAVRSEN only today. Then `GET test/{id}/online/konzola`
+    per tracked test every `KONZOLA_MS` (3 s) while visible, one request in flight per test. A test older than the 100 newest unevaluated
+    ones is not offered.
+  - **Tracking:** a checkbox per test strip, stored in `gfs.ucionica-uzivo.testovi.v1` (`{testId: bool}`, pruned to the offered tests);
+    without a choice ULAZ/U_TOKU are tracked and PRIPREMA/ZAVRSEN are not.
+  - **One card per `studentId`** (`spojiPoStudentu`), one row per tracked test (`kratkiNazivi`: the part after the last „–“, the whole name or
+    the group when two tracked tests collide); the row of the test he is working on is highlighted; orange when the total time outside
+    on any test is >= `PRAG_IZLASKA_S`.
+  - **Seats are per student**, in `gfs.ucionica-uzivo.v1` (same `Raspored` shape as the single-test key `gfs.ucionica.raspored.v1.<id>`,
+    which stays separate); „Isprazni raspored“ asks first.
+  - **„Potvrdi indeks“** (`ui/ucionica-uzivo/potvrda-svuda.ts`) calls `identitet` on every tracked test where he entered and is not
+    confirmed, **one after another** (`concatMap`: the backend locks the student's primerci on other tests of the day). One note is asked
+    once when any of those smene is closed. A partial failure names the test in the snackbar. The other card actions are per test, grouped
+    by test in the menu.
+  - **Shared with the single-test Učionica** (`ui/ucionica/`): `STIL_UCIONICE` (`ucionica.stil.ts`), `PunEkran` (`pun-ekran.ts`, „Proširi“
+    and Esc), `UredjivanjeRasporeda` (dimensions, Rotiraj, place, drag), `celijeMreze`, `…RasporedPoKljucu`. The test dialogs (Produži,
+    Vrati, Poništi, Prepisivao, Potvrdi/Povuci indeks, Pokreni, Završi smenu) live in `ui/radnje-testa.ts` (`RadnjeTesta`, root), used by
+    `online-konzola`, `online-test` and Učionica uživo.
+  - **e2e:** `e2e/online-ucionica-uzivo.spec.ts` (`mock.online.usaoStudent`).
 - **e2e:** `e2e/mock-online-testovi.ts` (`mock.online`, no online tests by default; helpers `napravi(stanje, izmena, podesavanja)` (default
   `KLASICNA_PODESAVANJA` = behaviour before the dorada; `NOVA_PODESAVANJA` = new defaults), `zavrsiTest`, `otvoriUlaz`, `potvrdiIdentitet`,
   `racunarOdNastavnika`, `pokreniTest`,

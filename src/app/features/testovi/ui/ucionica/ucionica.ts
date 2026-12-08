@@ -1,5 +1,4 @@
-import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 
@@ -7,9 +6,12 @@ import { StatusChip } from '../../../../shared/ui/status-chip';
 import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
 import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, vremeIzIso } from '../../data-access/online.pravila';
 import {
-  MAX_DIMENZIJA, MIN_DIMENZIJA, PrikazKonzole, Raspored, dimenzijeEkrana, indeksCeka, kljucMesta, napoljuDugo,
-  nazivMesta, nerasporedjeni, ogranici, polozaj, postavi, rotiraj, sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, ukloni,
+  CelijaMreze, MAX_DIMENZIJA, MIN_DIMENZIJA, PrikazKonzole, Raspored, celijeMreze, dimenzijeEkrana, indeksCeka, napoljuDugo,
+  nerasporedjeni, sacuvajPrikaz, sacuvajRaspored, ucitajRaspored,
 } from './ucionica.model';
+import { PunEkran } from './pun-ekran';
+import { UredjivanjeRasporeda } from './uredjivanje-rasporeda';
+import { STIL_UCIONICE } from './ucionica.stil';
 
 /** Radnja nad studentom sa kartice; roditelj (`OnlineKonzola`) je izvršava istim metodama kao red tabele. */
 export interface UcionicaRadnja {
@@ -51,22 +53,9 @@ export class UcionicaPrekidac {
 /** Brojači u traci režima „Preko celog ekrana“ (isti kao u zaglavlju konzole). */
 export interface UcionicaZbir { usli: number; predalo: number; ukupno: number; cekajuPotvrdu: number; }
 
-/** Esc zatvara režim samo kad nema otvorenog menija ili dijaloga (CDK overlay): njima Esc pripada prvi. */
-export function escZatvaraRezim(e: Pick<KeyboardEvent, 'key' | 'defaultPrevented'>, overlayOtvoren: boolean): boolean {
-  return e.key === 'Escape' && !e.defaultPrevented && !overlayOtvoren;
-}
+export { escZatvaraRezim } from './pun-ekran';
 
-interface Celija {
-  /** klupa (red) i računar (kolona) kako ih numeriše oznaka mesta */
-  red: number;
-  kolona: number;
-  /** mesto u mreži na ekranu, od 1 (zavisi od strane table) */
-  ekranRed: number;
-  ekranKolona: number;
-  kljuc: string;
-  naziv: string;
-  student: StudentKonzole | null;
-}
+type Celija = CelijaMreze<StudentKonzole>;
 
 /**
  * Prikaz **Učionica** kartice Uživo: mreža klupa × računara sa karticom studenta na svakom mestu. Tabla je podrazumevano levo
@@ -207,62 +196,7 @@ interface Celija {
       </ng-template>
     </mat-menu>
   `,
-  styles: `
-    :host { display: block; }
-    .tiho { color: var(--ink-2); }
-    .podesavanja { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 10px; font-size: 13px; color: var(--ink-2); }
-    .podesavanja label { display: flex; align-items: center; gap: 6px; }
-    .podesavanja input { width: 56px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
-    .nerasp { margin-bottom: 12px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--surface); }
-    .nerasp h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); }
-    .nerasp p { margin: 0; font-size: 13px; }
-    .nerasp ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-    .nerasp li { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; cursor: grab; }
-    .indeks { color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; }
-    .dugme { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
-    .okvir { display: flex; gap: 10px; }
-    .okvir.o-dole { flex-direction: column; }
-    .okvir.o-gore { flex-direction: column; }
-    .okvir.o-levo .tabla, .okvir.o-gore .tabla { order: -1; }
-    .okvir.o-levo .tabla, .okvir.o-desno .tabla { writing-mode: vertical-rl; padding: 8px 10px; }
-    .mreza-okvir { flex: 1; min-width: 0; min-height: 0; overflow-x: auto; padding-bottom: 4px; }
-    .mreza { display: grid; grid-template-columns: repeat(var(--kolone, 3), minmax(160px, 1fr)); gap: 8px; }
-    /* preko celog ekrana (fixed, iznad shell-a; CDK overlay je na 1000): sva mesta staju bez skrolovanja */
-    .koren.pun { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg); color: var(--ink); }
-    .traka { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; }
-    .traka .naslov { font-size: 15px; }
-    .razmak { flex: 1; }
-    .pun .okvir { flex: 1; min-height: 0; }
-    .pun .mreza-okvir { overflow: hidden; padding: 0; }
-    .pun .mreza { height: 100%; gap: 4px; grid-template-columns: repeat(var(--kolone, 3), minmax(0, 1fr)); grid-template-rows: repeat(var(--redova, 5), minmax(0, 1fr)); }
-    .pun .mesto { container-type: size; min-height: 0; min-width: 0; overflow: hidden; gap: 1px; padding: 4px 6px; font-size: clamp(9px, 1.6vmin, 15px); }
-    .pun .ime { font-size: clamp(10px, 2vmin, 18px); }
-    .pun .tabla { padding-block: 4px; }
-    .pun .okvir.o-levo .tabla, .pun .okvir.o-desno .tabla { padding: 8px 4px; }
-    @container (max-height: 120px) { .indeks, .chip { display: none; } }
-    @container (max-height: 80px) { .kl, .sporedan { display: none; } }
-    .mesto { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 76px; padding: 8px 10px; border: 1px solid var(--line);
-      border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-    .mesto.prazno { align-items: center; justify-content: center; border-style: dashed; background: transparent; }
-    .kl { color: var(--ink-2); font-size: 11.5px; }
-    .ime { font-size: 14px; overflow-wrap: anywhere; }
-    .red, .popuna { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-    .popuna progress { width: 70px; height: 8px; accent-color: var(--ok); }
-    .broj { font-family: var(--font-mono); font-size: 12.5px; }
-    .znaci { display: flex; flex-wrap: wrap; gap: 4px; }
-    .znak { padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); font-size: 12px; }
-    .potvrdjen { color: var(--ok); font-family: var(--font-mono); font-size: 12px; }
-    .kartica.predao { border-color: var(--ok); }
-    .kartica.nije { opacity: .75; }
-    /* ukupno napolju >= PRAG_IZLASKA_S: narandžasta, debeo okvir i traka sa leve strane (ne samo boja) */
-    .kartica.napolju { border: 2px solid var(--warn); border-left-width: 8px; background: var(--warn-soft); box-shadow: 0 0 0 2px var(--warn-soft); }
-    .kartica.napolju .znak { background: var(--surface); border: 1px solid var(--warn); }
-    .znak.jak { font-weight: 700; border: 1px solid var(--warn); }
-    .tabla { padding: 8px; border-radius: var(--radius-sm); background: var(--ink); color: var(--surface); text-align: center;
-      font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
-    .opasno { color: var(--danger); }
-    @media (max-width: 600px) { .koren:not(.pun) .mreza { grid-template-columns: repeat(var(--kolone, 3), minmax(140px, 1fr)); } }
-  `,
+  styles: [STIL_UCIONICE],
 })
 export class Ucionica {
   readonly testId = input.required<number>();
@@ -281,78 +215,24 @@ export class Ucionica {
   protected readonly formatPoena = formatPoena;
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly indeksCeka = indeksCeka;
-  protected readonly vuceni = signal<number | null>(null);
 
   /** čita se po testu (i kad se test promeni); piše se samo kroz `postavljen` */
   protected readonly raspored = linkedSignal<Raspored>(() => ucitajRaspored(this.testId()));
   protected readonly nerasp = computed(() => nerasporedjeni(this.studenti(), this.raspored()));
   protected readonly ekran = computed(() => dimenzijeEkrana(this.raspored().tabla, this.raspored().redovi, this.raspored().kolone));
   /** mesta po redosledu čitanja na ekranu (isti redosled je i redosled tastature) */
-  protected readonly celije = computed<Celija[]>(() => {
-    const r = this.raspored();
-    const poId = new Map(this.studenti().map(s => [s.studentId, s]));
-    const sva: Celija[] = [];
-    for (let red = 1; red <= r.redovi; red++) {
-      for (let kolona = 1; kolona <= r.kolone; kolona++) {
-        const kljuc = kljucMesta(red, kolona);
-        const p = polozaj(r.tabla, red, kolona, r.redovi, r.kolone);
-        sva.push({ red, kolona, kljuc, naziv: nazivMesta(red, kolona), student: poId.get(r.mesta[kljuc]) ?? null,
-          ekranRed: p.red + 1, ekranKolona: p.kolona + 1 });
-      }
-    }
-    return sva.sort((a, b) => a.ekranRed - b.ekranRed || a.ekranKolona - b.ekranKolona);
-  });
+  protected readonly celije = computed<Celija[]>(() => celijeMreze(this.raspored(), this.studenti()));
   protected readonly izlazili = computed(() => this.studenti().filter(s => s.napustanja > 0).length);
-  protected readonly pun = signal(false);
-  private readonly dokument = inject(DOCUMENT);
-  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
-
-  constructor() {
-    // capture: meni i dijalog (CDK overlay) još postoje kad stigne Esc, pa im on pripada prvi
-    const esc = (e: KeyboardEvent) => {
-      if (this.pun() && escZatvaraRezim(e, !!this.dokument.querySelector('.cdk-overlay-container .cdk-overlay-pane'))) this.postaviPun(false);
-    };
-    this.dokument.addEventListener('keydown', esc, true);
-    inject(DestroyRef).onDestroy(() => {
-      this.dokument.removeEventListener('keydown', esc, true);
-      this.vratiNaMesto();
-    });
-  }
-
-  /** mesto u strani na koje se vraća host posle režima preko celog ekrana */
-  private oznaka: Comment | null = null;
-
-  /**
-   * Shell (`mat-sidenav-content`) pravi svoj stacking context, pa `position: fixed` iznutra ne može iznad bočne navigacije i gornje
-   * trake. Zato se u režimu preko celog ekrana host seli pod `<body>` (Angular i dalje upravlja njegovim sadržajem), a oznaka
-   * (komentar) čuva mesto za povratak. CDK overlay (z-index 1000) ostaje iznad sloja (500).
-   */
-  private odvoji(): void {
-    const host = this.el.nativeElement;
-    if (this.oznaka || !host.parentNode) return;
-    this.oznaka = this.dokument.createComment('ucionica');
-    host.parentNode.insertBefore(this.oznaka, host);
-    this.dokument.body.appendChild(host);
-  }
-
-  private vratiNaMesto(): void {
-    const host = this.el.nativeElement;
-    const o = this.oznaka;
-    this.oznaka = null;
-    if (!o) return;
-    if (o.parentNode) o.parentNode.insertBefore(host, o);
-    else host.remove();
-    o.remove();
-  }
+  /** „Proširi“: host preko celog prozora (deljeno sa Učionicom uživo) */
+  private readonly punEkran = new PunEkran();
+  protected readonly pun = this.punEkran.pun;
 
   protected postaviPun(da: boolean): void {
-    if (da) this.odvoji(); else this.vratiNaMesto();
-    this.pun.set(da);
-    setTimeout(() => this.el.nativeElement.querySelector<HTMLElement>(da ? '[data-zatvori]' : '[data-prosiri]')?.focus());
+    this.punEkran.postavi(da);
   }
 
   protected rotirajTablu(): void {
-    this.postavljen({ ...this.raspored(), tabla: rotiraj(this.raspored().tabla) });
+    this.izmene.rotirajTablu();
   }
 
   protected stanje(s: StudentKonzole): string { return NAZIV_STANJA_PRIMERKA[s.stanje]; }
@@ -371,47 +251,32 @@ export class Ucionica {
     return delovi.join(', ') + '. Otvori radnje';
   }
 
-  private postavljen(r: Raspored): void {
-    this.raspored.set(r);
-    sacuvajRaspored(this.testId(), r);
-  }
+  /** dimenzije, rotacija, smeštanje i prevlačenje (deljeno sa Učionicom uživo); raspored se pamti po testu */
+  private readonly izmene = new UredjivanjeRasporeda(this.raspored, r => sacuvajRaspored(this.testId(), r));
+  protected readonly vuceni = this.izmene.vuceni;
 
   protected dimenzija(polje: 'redovi' | 'kolone', el: HTMLInputElement): void {
-    const n = ogranici(Number(el.value));
-    el.value = String(n);
-    this.postavljen({ ...this.raspored(), [polje]: n });
+    this.izmene.dimenzija(polje, el);
   }
 
   protected smesti(kljuc: string, s: StudentKonzole): void {
-    this.postavljen(postavi(this.raspored(), kljuc, s.studentId));
+    this.izmene.smesti(kljuc, s.studentId);
   }
 
   protected ukloniSaMesta(kljuc: string): void {
-    this.postavljen(ukloni(this.raspored(), kljuc));
+    this.izmene.ukloniSaMesta(kljuc);
   }
 
   protected povuci(e: DragEvent, s: StudentKonzole): void {
-    this.vuceni.set(s.studentId);
-    e.dataTransfer?.setData('text/plain', String(s.studentId));
-    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    this.izmene.povuci(e, s.studentId);
   }
 
   protected preko(e: DragEvent): void {
-    if (this.vuceni() !== null) e.preventDefault();
+    this.izmene.preko(e);
   }
 
   /** `kljuc` = mesto, `null` = traka „Nisu raspoređeni“ (skida sa mesta) */
   protected spusti(e: DragEvent, kljuc: string | null): void {
-    const id = this.vuceni();
-    this.vuceni.set(null);
-    if (id === null) return;
-    e.preventDefault();
-    const r = this.raspored();
-    if (kljuc === null) {
-      const staro = Object.entries(r.mesta).find(([, sid]) => sid === id)?.[0];
-      if (staro) this.postavljen(ukloni(r, staro));
-      return;
-    }
-    this.postavljen(postavi(r, kljuc, id));
+    this.izmene.spusti(e, kljuc);
   }
 }
