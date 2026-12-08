@@ -8,6 +8,9 @@ import type { GrupaTesta, Rezim, StanjeOnline, StanjePrimerka } from './online.m
 /** Konzola (tab Uživo) i projektor čitaju stanje na 3 s. */
 export const KONZOLA_MS = 3_000;
 
+/** Ukupno sekundi van testa od kojih je red studenta u konzoli narandžast (meki znak „izašao“). */
+export const PRAG_IZLASKA_S = 10;
+
 /** `31:12`, `1:05:09`; `0:00` na isteku. */
 export function formatSata(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));

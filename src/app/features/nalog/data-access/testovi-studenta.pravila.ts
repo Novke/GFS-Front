@@ -21,6 +21,19 @@ export const POSLE_ROKA_MS = 11_000;
 export const OSVEZAVANJE_TESTA_MS = 30_000;
 export const RASIPANJE_OSVEZAVANJA_MS = 5_000;
 
+/**
+ * Upozorenje posle izlaska sa testa (prozor u pozadini ili druga aplikacija): „Izašao si sa testa…“ ostaje dok ga student ne
+ * zatvori („U redu“) ili najduže `UPOZORENJE_IZLASKA_MS`; za izlazak kraći od `NAJKRACI_IZLAZAK_MS` (treptaj) ga nema.
+ * Događaj NAPUSTIO/VRATIO se šalje i za kratke izlaske.
+ */
+export const NAJKRACI_IZLAZAK_MS = 1_000;
+export const UPOZORENJE_IZLASKA_MS = 8_000;
+export const PORUKA_IZLASKA = 'Izašao si sa testa. Nastavnik vidi svaki izlazak i koliko je trajao.';
+
+export function upozoriPosleIzlaska(faza: FazaTesta | null, trajanjeMs: number): boolean {
+  return faza === 'U_TOKU' && trajanjeMs >= NAJKRACI_IZLAZAK_MS;
+}
+
 /** Ponavljanje posle greške mreže ili 429: 2, 4, 8, pa najviše 15 s. */
 export function odlaganjePonovo(pokusaj: number): number {
   return Math.min(15_000, 2_000 * 2 ** Math.max(0, pokusaj - 1));

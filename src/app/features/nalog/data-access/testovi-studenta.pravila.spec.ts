@@ -1,8 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  formatPoena, formatSata, istiUnos, odlaganjePonovo, popunjenost, popunjenoPolje, praznihPolja, preostaloMs, serverNedostupan, vremeIzIso,
+  formatPoena, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
+  preostaloMs, serverNedostupan, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
 } from './testovi-studenta.pravila';
+
+describe('upozorenje posle izlaska sa testa', () => {
+  it('samo tokom testa i za izlazak od ~1 s naviše (treptaj ne plaši studenta)', () => {
+    expect(NAJKRACI_IZLAZAK_MS).toBe(1_000);
+    expect(upozoriPosleIzlaska('U_TOKU', 999)).toBe(false);
+    expect(upozoriPosleIzlaska('U_TOKU', 1_000)).toBe(true);
+    expect(upozoriPosleIzlaska('U_TOKU', 45_000)).toBe(true);
+    for (const f of ['ULAZ', 'CEKANJE', 'PREDATO', 'ZAVRSEN'] as const) {
+      expect(upozoriPosleIzlaska(f, 45_000)).toBe(false);
+    }
+    expect(upozoriPosleIzlaska(null, 45_000)).toBe(false);
+  });
+
+  it('tekst i trajanje trake', () => {
+    expect(PORUKA_IZLASKA).toBe('Izašao si sa testa. Nastavnik vidi svaki izlazak i koliko je trajao.');
+    expect(UPOZORENJE_IZLASKA_MS).toBeGreaterThanOrEqual(5_000);
+  });
+});
 
 describe('testovi-studenta.pravila', () => {
   it('popunjenost polja po tipu', () => {

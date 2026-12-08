@@ -15,8 +15,8 @@ import { putanjaPrijave } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
-  CEKAONICA_MS, formatPoena, formatSata, OSVEZAVANJE_TESTA_MS, popunjenost, POSLE_ROKA_MS, preostaloMs, RASIPANJE_OSVEZAVANJA_MS,
-  SAMOSTALNA_ODJAVA_MS, vremeIzIso,
+  CEKAONICA_MS, formatPoena, formatSata, OSVEZAVANJE_TESTA_MS, popunjenost, PORUKA_IZLASKA, POSLE_ROKA_MS, preostaloMs,
+  RASIPANJE_OSVEZAVANJA_MS, SAMOSTALNA_ODJAVA_MS, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
 } from '../data-access/testovi-studenta.pravila';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
@@ -110,6 +110,12 @@ const RAZMAK_IZNAD_TRAKE = 12;
               @if (store.nedostupan() && !store.zakljucano()) {
                 <p class="baner upozorenje" data-bez-veze>{{ porukaBezVeze }}</p>
               }
+              @if (izasao()) {
+                <div class="baner upozorenje" data-izasao>
+                  <p>{{ porukaIzlaska }}</p>
+                  <button type="button" class="dugme" (click)="zatvoriIzlazak()" data-izasao-u-redu>U redu</button>
+                </div>
+              }
             </div>
             @if (store.imaGresku() && !store.zakljucano() && !store.nedostupan()) {
               <p class="baner greska" role="alert" data-nesacuvano>
@@ -144,7 +150,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
             </div>
             <footer class="dno" #dno>
               <span class="tiho">{{ store.cuvaSe() ? 'Čuvam…' : store.imaGresku() ? 'Nije sve sačuvano.' : 'Sve je sačuvano.' }}</span>
-              <button type="button" class="dugme opasno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
+              <button type="button" class="dugme glavno opasno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
                 Predaj test
               </button>
             </footer>
@@ -211,7 +217,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .sledi { font-size: 20px; }
     .sat { flex: none; padding: 6px 12px; border-radius: 8px; background: var(--surface); color: var(--ink);
       font-family: var(--font-mono); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .sat.malo { background: var(--warn-soft); color: var(--warn-ink, var(--ink)); }
+    .sat.malo { background: var(--warn-soft); color: var(--ink); }
     .kartica { display: flex; flex-direction: column; gap: 12px; max-width: 560px; padding: 20px; border: 1px solid var(--line);
       border-radius: var(--radius); background: var(--surface); }
     .kartica h2 { margin: 0; font-size: 20px; }
@@ -231,7 +237,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .spisak { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 8px; }
     .stavka { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 10px;
       border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
-    .stavka.aktivna { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+    .aktivna { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
     .stavka:focus-visible, .dugme:focus-visible, .unos:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
     .rb { font-weight: 700; font-family: var(--font-mono); }
     .sz { font-size: 13px; color: var(--ink-2); }
@@ -244,9 +250,9 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .dugme { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; border: 1px solid var(--line);
       border-radius: 8px; background: var(--surface); color: var(--primary); font: inherit; font-weight: 600; text-decoration: none;
       cursor: pointer; }
-    .dugme.glavno { border-color: var(--primary); background: var(--primary); color: var(--primary-ink); }
+    .glavno { border-color: var(--primary); background: var(--primary); color: var(--primary-ink); }
     /* „Predaj test“: završna radnja, crvena (tokeni opasnosti, čitljivi danju i noću); „Sledeći“ je glavno dugme */
-    .dugme.opasno { border-color: var(--danger); background: var(--danger); color: var(--danger-ink); }
+    .opasno { --primary: var(--danger); --primary-ink: var(--danger-ink); }
     .dugme:disabled { opacity: 0.6; cursor: default; }
     @media (max-width: 720px) {
       .strana { padding: 8px; }
@@ -264,6 +270,10 @@ export class TestPage {
   protected readonly store = inject(PolaganjeStore);
   protected readonly slike = inject(SlikeTesta);
   protected readonly porukaBezVeze = PORUKA_BEZ_VEZE;
+  protected readonly porukaIzlaska = PORUKA_IZLASKA;
+  /** Traka „Izašao si sa testa…“ posle povratka (u `role="status"` oblasti, bez fokusa, ne pokriva polja). */
+  protected readonly izasao = signal(false);
+  private tajmerIzlaska?: ReturnType<typeof setTimeout>;
   private readonly api = inject(TestoviStudentaApi);
   private readonly nalog = inject(NalogApi);
   private readonly router = inject(Router);
@@ -411,6 +421,7 @@ export class TestPage {
       clearInterval(tik);
       clearInterval(cekaonica);
       if (this.tajmerPosleRoka !== undefined) clearTimeout(this.tajmerPosleRoka);
+      clearTimeout(this.tajmerIzlaska);
       this.zahtev?.unsubscribe();
       this.zahtevRezultata?.unsubscribe();
     });
@@ -559,6 +570,16 @@ export class TestPage {
     const trajanje = Date.now() - this.napustioMs;
     this.napustioMs = null;
     this.store.dogadjaj('VRATIO', trajanje);
+    if (upozoriPosleIzlaska(this.store.faza(), trajanje)) {
+      this.izasao.set(true);
+      clearTimeout(this.tajmerIzlaska);
+      this.tajmerIzlaska = setTimeout(() => this.izasao.set(false), UPOZORENJE_IZLASKA_MS);
+    }
+  }
+
+  protected zatvoriIzlazak(): void {
+    clearTimeout(this.tajmerIzlaska);
+    this.izasao.set(false);
   }
 
   /** Neposlato pri zatvaranju taba: pregledač pita (vrednosti su i u sessionStorage). */

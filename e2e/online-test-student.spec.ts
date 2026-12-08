@@ -158,6 +158,35 @@ test.describe('online test: student', () => {
     });
   }
 
+  test('izlazak sa testa: kratak bez trake; duži (≥ 1 s) traka „Izašao si sa testa…“ bez krađe fokusa, „U redu“ je zatvara', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    const id = mock.online.napravi('U_TOKU');
+    await page.goto(`nalog/test/${id}`);
+    await page.locator('[data-udji]').click();
+    const polje = page.locator('input[data-polje="a"]');
+    await polje.click();
+    await polje.pressSequentially('1');
+    const izlazak = async (ms: number) => {
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await page.waitForTimeout(ms);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    };
+    // treptaj: događaji se šalju, traka se ne pokazuje
+    await izlazak(100);
+    await expect.poll(() => mock.online.dogadjaji.map(d => d.vrsta)).toEqual(['NAPUSTIO', 'VRATIO']);
+    await expect(page.locator('[data-izasao]')).toHaveCount(0);
+    // pravi izlazak: traka u oblasti role="status", fokus ostaje u polju i kucanje se nastavlja
+    await izlazak(1_200);
+    const traka = page.locator('[role="status"] [data-izasao]');
+    await expect(traka).toHaveText(/Izašao si sa testa\. Nastavnik vidi svaki izlazak i koliko je trajao\./);
+    expect(mock.online.dogadjaji.at(-1)!.trajanjeMs).toBeGreaterThanOrEqual(1_000);
+    expect(await polje.evaluate(el => el === document.activeElement)).toBe(true);
+    await page.keyboard.type('3');
+    await expect(polje).toHaveValue('13');
+    await traka.locator('[data-izasao-u-redu]').click();
+    await expect(page.locator('[data-izasao]')).toHaveCount(0);
+  });
+
   test('zastoj servera: slike unapred, obaveštenje, uneto ostaje; posle povratka sve se sačuva i sat dobija pomeren rok', async ({ page, mock }) => {
     test.slow();
     mock.studentPrijavljen = true;

@@ -220,6 +220,29 @@ test.describe('online test: nastavnik', () => {
     await bezOzbiljnihKrsenja(page);
   });
 
+  test('izlasci u konzoli: red narandžast od 10 s ukupno, oznaka istaknuta, „Izlazili: N“ filtrira', async ({ page, mock }) => {
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    mock.online.izasaoStudent(id, 4);
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    const red = page.locator(`[data-primerak="${mock.online.primerakStudenta(id)!.primerakId}"]`);
+    await expect(red.locator('[data-napustanja]')).toHaveText('izašao 1× (4 s)');
+    await expect(red).not.toHaveAttribute('data-dugo-izlazio');
+    await expect(page.locator('[data-izlazili]')).toHaveText(/Izlazili: 1/);
+    mock.online.izasaoStudent(id, 7);
+    await expect(red).toHaveAttribute('data-dugo-izlazio', 'true', { timeout: 8_000 });
+    await expect(red.locator('[data-napustanja]')).toHaveText('⚠ izašao 2× (11 s)');
+    const ukupno = await page.locator('[data-primerak]').count();
+    await page.locator('[data-izlazili]').click();
+    await expect(page.locator('[data-izlazili]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-primerak]')).toHaveCount(1);
+    // „Čekaju potvrdu“ i „Izlazili“ su jedan filter: drugi uključen gasi prvi
+    await page.locator('[data-cekaju-potvrdu]').click();
+    await expect(page.locator('[data-izlazili]')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('[data-cekaju-potvrdu]').click();
+    await expect(page.locator('[data-primerak]')).toHaveCount(ukupno);
+  });
+
   test('dorada 4.12.: „Šta student vidi“ i „Ko sme da radi test“ menjaju se odmah na testu', async ({ page, mock }) => {
     const id = mock.online.napravi('ZAVRSEN', {}, NOVA_PODESAVANJA);
     await page.goto(`testovi/${id}`);
@@ -281,6 +304,7 @@ test.describe('online test: nastavnik', () => {
       await bezOzbiljnihKrsenja(page);
       const id = mock.online.napravi('U_TOKU');
       mock.online.predaoStudent(id, { 1: '13', 2: 1 });
+      mock.online.izasaoStudent(id, 15); // narandžast red i istaknuta oznaka u axe proveri (dan i noć)
       await page.goto(`testovi/${id}`);
       for (const [tab, znak] of [['priprema', '[data-grupa-testa]'], ['uzivo', '[data-primerak]'], ['studenti', '[data-rezultat-studenta]'],
         ['zadaci', '[data-varijanta-odgovora]']] as const) {
