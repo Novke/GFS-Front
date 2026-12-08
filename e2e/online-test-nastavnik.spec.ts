@@ -137,6 +137,17 @@ test.describe('online test: nastavnik', () => {
     await expect(page.locator('[data-tab="studenti"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-rezultat-studenta]').first()).toBeVisible();
 
+    // poravnanje: naslov i ćelija kolone zadatka i „Ukupno“ imaju isti text-align (centrirano)
+    const poravnanja = await page.locator('table.tabela').first().evaluate(t => {
+      const zaglavlja = Array.from(t.querySelectorAll('thead th'));
+      const red = t.querySelector('tbody tr');
+      const celije = red ? Array.from(red.children) : [];
+      return zaglavlja.map((th, i) => ({ naziv: th.textContent?.trim() ?? '', th: getComputedStyle(th).textAlign, td: celije[i] ? getComputedStyle(celije[i]).textAlign : null }));
+    });
+    const brojne = poravnanja.filter(p => /^\d+$/.test(p.naziv) || p.naziv === 'Ukupno');
+    expect(brojne.length).toBeGreaterThan(1);
+    for (const p of brojne) { expect(p.th, p.naziv).toBe('center'); expect(p.td, p.naziv).toBe('center'); }
+
     // po zadacima: obe varijante sa grupama odgovora
     await page.locator('[data-tab="zadaci"]').click();
     await expect(page.locator('[data-varijanta-odgovora]')).toHaveCount(2);
