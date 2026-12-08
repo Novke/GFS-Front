@@ -45,6 +45,10 @@ export class UcionicaUzivoStanje {
   });
   readonly studenti = computed(() => spojiPoStudentu(
     this.praceni().map(t => ({ testId: t.testId, kratak: this.nazivi().get(t.testId) ?? t.naziv })), this.konzole()));
+  /** svi praćeni testovi imaju bar jednu konzolu: tek tada se porede ušli (ponuda „Gde sedi?“), da se ne nude svi pri učitavanju */
+  readonly spremno = computed(() => this.praceni().length > 0 && this.praceni().every(t => this.konzole().has(t.testId)));
+  /** skup praćenih testova; kad se promeni, ušli se uzimaju kao polazno stanje (bez ponude) */
+  readonly osnova = computed(() => this.praceni().map(t => t.testId).join(','));
   readonly zbirovi = computed<ZbirTesta[]>(() => this.praceni().flatMap(t => {
     const k = this.konzole().get(t.testId);
     return k ? [zbirTesta(t.testId, this.nazivi().get(t.testId) ?? t.naziv, k)] : [];

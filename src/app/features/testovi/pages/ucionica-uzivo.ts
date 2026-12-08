@@ -56,7 +56,8 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
       }
     }
 
-    <app-mreza-uzivo [studenti]="stanje.studenti()" [zbirovi]="stanje.zbirovi()" [vreme]="vreme" (radnja)="radnja($event)" />
+    <app-mreza-uzivo [studenti]="stanje.studenti()" [zbirovi]="stanje.zbirovi()" [vreme]="vreme" [spremno]="stanje.spremno()"
+                     [osnova]="stanje.osnova()" (radnja)="radnja($event)" />
   `,
   styles: `
     :host { display: block; }

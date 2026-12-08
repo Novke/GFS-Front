@@ -11,9 +11,11 @@ export class UredjivanjeRasporeda {
   /** `studentId` koji se trenutno prevlači */
   readonly vuceni = signal<number | null>(null);
 
+  /** `animacija`: izvodi promenu „Rotiraj“ (npr. `FlipRotacija.izvedi`, glatko); bez nje promena je trenutna. */
   constructor(
     private readonly raspored: WritableSignal<Raspored>,
     private readonly sacuvaj: (r: Raspored) => void,
+    private readonly animacija: (promena: () => void) => void = p => p(),
   ) {}
 
   postavljen(r: Raspored): void {
@@ -22,7 +24,7 @@ export class UredjivanjeRasporeda {
   }
 
   rotirajTablu(): void {
-    this.postavljen({ ...this.raspored(), tabla: rotiraj(this.raspored().tabla) });
+    this.animacija(() => this.postavljen({ ...this.raspored(), tabla: rotiraj(this.raspored().tabla) }));
   }
 
   dimenzija(polje: 'redovi' | 'kolone', el: HTMLInputElement): void {

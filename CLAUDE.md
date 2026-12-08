@@ -1855,6 +1855,22 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     Vrati, Poništi, Prepisivao, Potvrdi/Povuci indeks, Pokreni, Završi smenu) live in `ui/radnje-testa.ts` (`RadnjeTesta`, root), used by
     `online-konzola`, `online-test` and Učionica uživo.
   - **e2e:** `e2e/online-ucionica-uzivo.spec.ts` (`mock.online.usaoStudent`).
+- **Učionica, dorada 9.12. (both views: the console's Učionica and Učionica uživo, branch `fix/ucionica-dorada`, no backend):**
+  - **Equal seats:** every seat, empty or taken, has the same fixed size (`.mreza` rows `var(--visina-mesta, 9.5rem)`, equal columns, card
+    content clipped). In the normal view a grid that does not fit scrolls; in „Proširi“ everything still fits and the seats stay equal.
+    Učionica uživo makes the seat taller per tracked test (`visinaMesta`).
+  - **Smooth „Rotiraj“:** `ui/ucionica/flip-rotacija.ts` (`FlipRotacija`, FLIP with Web Animations, 420 ms, seats and board keyed by
+    `data-mesto` / `data-tabla`; instant with `prefers-reduced-motion`), passed to `UredjivanjeRasporeda` as the third argument. e2e that
+    measure positions after „Rotiraj“ wait until `document.getAnimations()` is empty.
+  - **Strip „Nisu raspoređeni“ only for students who entered** (`jeUsao`: CEKA, RADI, PREDAO; `usliBezMesta`); the free-seat menu lists
+    the same.
+  - **„Gde sedi?“:** `PracenjeUlazaka` (`ulasci.ts`) compares the entered-without-seat set on every refresh; the first refresh is the
+    baseline (nobody pops up), new ones queue and are offered one at a time („još N“), „Kasnije“ drops one without a new pop-up, and there is
+    no offer without a free seat. Console, view Tabela: `PonudaMesta` (`ponuda-mesta.ts`), a non-modal box in the corner with a small grid in
+    the same orientation (`data-ponuda-kutija`, `data-ponuda-mesto`, „Kasnije“, „Otvori Učionicu“); it never takes focus and announces through
+    a `role="status"` that is always present. View Učionica and Učionica uživo (also in „Proširi“): `UcionicaPonuda` strip, the new student
+    first in the strip with „novo“ (`data-novo`, pulse), free seats become one-click targets (`data-cilj`). Učionica uživo compares only when
+    every tracked test has a console (`spremno`) and takes a new set of tracked tests as a new baseline (`osnova`, `upoznaj`).
 - **e2e:** `e2e/mock-online-testovi.ts` (`mock.online`, no online tests by default; helpers `napravi(stanje, izmena, podesavanja)` (default
   `KLASICNA_PODESAVANJA` = behaviour before the dorada; `NOVA_PODESAVANJA` = new defaults), `zavrsiTest`, `otvoriUlaz`, `potvrdiIdentitet`,
   `racunarOdNastavnika`, `pokreniTest`,

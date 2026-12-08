@@ -211,3 +211,21 @@ export function indeksCeka(s: Pick<StudentKonzole, 'identitetPotvrdjen' | 'stanj
   return s.identitetPotvrdjen === null && s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN';
 }
 
+/**
+ * Student je ušao u test (prijavio se i ušao u čekaonicu, radi ili je predao). Samo takvi idu u traku „Nisu raspoređeni“ i u
+ * ponudu „Gde sedi?“; poništen primerak i onaj ko nije ušao se ne nude. Kad računar posle prijave odmah uđe u test, „ušao“ znači
+ * „prijavio se na računaru“.
+ */
+export function jeUsao(s: Pick<StudentKonzole, 'stanje'>): boolean {
+  return s.stanje === 'CEKA' || s.stanje === 'RADI' || s.stanje === 'PREDAO';
+}
+
+/** Ušli studenti bez mesta u vidljivoj mreži, redom spiska. */
+export function usliBezMesta<T extends Pick<StudentKonzole, 'studentId' | 'stanje'>>(studenti: readonly T[], r: Raspored): T[] {
+  return nerasporedjeni(studenti.filter(jeUsao), r);
+}
+
+/** Ima bar jedno mesto bez studenta sa spiska (mesto studenta kog nema na spisku je slobodno, kao u mreži). */
+export function imaSlobodnihMesta(r: Raspored, studenti: readonly Pick<StudentKonzole, 'studentId'>[]): boolean {
+  return celijeMreze(r, studenti).some(c => c.student === null);
+}

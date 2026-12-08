@@ -106,4 +106,23 @@ test.describe('online testovi: Učionica uživo', () => {
       await bezOzbiljnihKrsenja(page);
     });
   }
+
+  test('„Gde sedi?“: ko uđe između dva osvežavanja je „novo“, jedan klik na mesto ga postavlja (raspored po studentu)', async ({ page, mock }) => {
+    test.slow();
+    const zadaci = mock.online.napravi('U_TOKU', { tipTestaId: 1 }, NOVA_PODESAVANJA);
+    mock.online.napravi('U_TOKU', { tipTestaId: 2 }, NOVA_PODESAVANJA);
+    await page.goto('testovi/ucionica');
+    await expect(page.locator('[data-brojaci]')).toHaveCount(2);
+    await expect(page.locator('[data-nerasp]')).toHaveCount(0);
+    mock.online.usaoStudent(zadaci);
+    await expect(page.locator('[data-nerasp][data-novo]')).toHaveCount(1, { timeout: 10_000 });
+    await expect(page.locator('[data-ponuda] [role="status"]')).toContainText('Gde sedi?');
+    await page.locator('[data-cilj][data-mesto="1-1"]').click();
+    await expect(page.locator('[data-mesto="1-1"][data-student]')).toBeVisible();
+    await expect(page.locator('[data-cilj]')).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gfs.ucionica-uzivo.v1')!).mesta)).toEqual({ '1-1': 1 });
+    // „Rotiraj“ je glatka (FLIP) i ovde
+    await page.locator('[data-rotiraj]').click();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 1_000, intervals: [20] }).toBeGreaterThan(0);
+  });
 });

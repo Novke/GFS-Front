@@ -15,8 +15,12 @@ import {
 } from '../data-access/online.pravila';
 import { RacunarDialog } from './racunar-dialog';
 import { RadnjeTesta } from './radnje-testa';
-import { PrikazKonzole, ucitajPrikaz } from './ucionica/ucionica.model';
+import { PonudaMesta } from './ucionica/ponuda-mesta';
+import {
+  PrikazKonzole, imaSlobodnihMesta, rasporedKljuc, sacuvajPrikaz, ucitajPrikaz, ucitajRaspored, usliBezMesta,
+} from './ucionica/ucionica.model';
 import { Ucionica, UcionicaPrekidac, UcionicaRadnja } from './ucionica/ucionica';
+import { PracenjeUlazaka } from './ucionica/ulasci';
 
 /** Ušao, nije poništen, a indeks nije potvrđen (isto što broji server u `cekajuPotvrdu`). */
 export function cekaPotvrdu(s: StudentKonzole): boolean {
@@ -45,7 +49,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
  */
 @Component({
   selector: 'app-online-konzola',
-  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac],
+  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac, PonudaMesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (k(); as k) {
@@ -76,7 +80,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
       </div>
       @if (prikaz() === 'ucionica') {
         <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
-                      [vreme]="vremeStudenta" [naziv]="naziv()" [zbir]="k" (radnja)="ucionicaRadnja($event)" />
+                      [vreme]="vremeStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
       } @else {
       <div class="tabela-okvir">
         <table class="tabela">
@@ -150,6 +154,9 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
           </tbody>
         </table>
       </div>
+      <!-- ponuda „Gde sedi?“ u prikazu Tabela: neblokirajući pop-up u uglu, ne uzima fokus -->
+      <app-ponuda-mesta [student]="ponudjen()" [studenti]="k.studenti" [kljuc]="rasporedKljuc(testId())" [jos]="josPonude()"
+                        (kasnije)="pracenje().skloni($event)" (postavljen)="postavljenIzPonude($event)" (otvoriUcionicu)="otvoriUcionicu()" />
       }
       <mat-menu #meni="matMenu">
         <ng-template matMenuContent let-s="s">
@@ -228,6 +235,22 @@ export class OnlineKonzola {
   private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());
+  protected readonly rasporedKljuc = rasporedKljuc;
+  /** ponuda „Gde sedi?“ (jedna po testu; živi dok je konzola otvorena, i kad se menja prikaz) */
+  protected readonly pracenje = computed(() => {
+    this.testId();
+    return new PracenjeUlazaka();
+  });
+  /** ušli bez mesta i ima li slobodnih mesta, po rasporedu iz pregledača pri poslednjem osvežavanju */
+  private readonly bezMesta = signal<{ ids: readonly number[]; slobodno: boolean }>({ ids: [], slobodno: false });
+  private readonly redPonude = computed(() => this.pracenje().aktivni(this.bezMesta().ids));
+  /** student kome se u prikazu Tabela nudi mesto (u prikazu Učionica ponudu prikazuje mreža) */
+  protected readonly ponudjen = computed(() => {
+    const id = this.redPonude()[0];
+    if (id === undefined || !this.bezMesta().slobodno) return null;
+    return this.k()?.studenti.find(s => s.studentId === id) ?? null;
+  });
+  protected readonly josPonude = computed(() => (this.ponudjen() ? this.redPonude().length - 1 : 0));
   protected readonly vremeStudenta = (s: StudentKonzole): string => this.vreme(s);
   protected readonly dugoIzlazio = dugoIzlazio;
   /** filter „Čekaju potvrdu“ ili „Izlazili“ (jedan u isto vreme; drugi klik na isti ga skida) */
@@ -267,10 +290,30 @@ export class OnlineKonzola {
 
   private primi(k: KonzolaTesta): void {
     this.k.set(k);
+    this.proveriUlaske(k);
     this.pomak.set(k.serverVremeMs - Date.now());
     if (k.stanje !== this.stanjeTesta()) {
       this.promenaStanja.emit();
     }
+  }
+
+  /** posle svakog osvežavanja: ko je ušao bez mesta prvi put (od otvaranja konzole) ide u red ponude „Gde sedi?“ */
+  private proveriUlaske(k: KonzolaTesta): void {
+    const r = ucitajRaspored(this.testId());
+    const ids = usliBezMesta(k.studenti, r).map(s => s.studentId);
+    this.pracenje().azuriraj(ids);
+    this.bezMesta.set({ ids, slobodno: imaSlobodnihMesta(r, k.studenti) });
+  }
+
+  protected postavljenIzPonude(studentId: number): void {
+    this.pracenje().skloni(studentId);
+    const k = this.k();
+    if (k) this.proveriUlaske(k);
+  }
+
+  protected otvoriUcionicu(): void {
+    this.prikaz.set('ucionica');
+    sacuvajPrikaz('ucionica');
   }
 
   protected vreme(s: StudentKonzole): string {
