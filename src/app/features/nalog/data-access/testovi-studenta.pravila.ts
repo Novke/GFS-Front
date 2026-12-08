@@ -1,4 +1,6 @@
-import type { FazaTesta, PoljeTesta, RezultatTestaKratko, TestNaNalogu, UnetoPolja, ZadatakTesta } from './testovi-studenta.models';
+import type {
+  FazaTesta, PolaganjeStudenta, PoljeTesta, RezultatTestaKratko, TestNaNalogu, UnetoPolja, ZadatakTesta,
+} from './testovi-studenta.models';
 
 /*
  * Čista pravila online testa na nalogu studenta (bez Angular-a i HTTP-a): popunjenost, sat, ponavljanje čuvanja, kopija
@@ -166,4 +168,54 @@ export function ukupnoDana(stavke: { poeni: number | null; maxPoena: number }[])
   if (stavke.length < 2 || stavke.some(s => s.poeni === null || !Number.isFinite(s.poeni))) return null;
   const zbir = (f: (s: { poeni: number | null; maxPoena: number }) => number) => Math.round(stavke.reduce((z, s) => z + f(s), 0) * 100) / 100;
   return { poeni: zbir(s => s.poeni ?? 0), maxPoena: zbir(s => s.maxPoena) };
+}
+
+// ------------------------------------------------------------------------------- računar u učionici: samo test (9.12.2026)
+
+/** Strana izbora testa na računaru (`nalog/test`) pita spisak testova na ovoliko dok nijedan nije otvoren. */
+export const IZBOR_TESTA_MS = 5_000;
+
+/** Tekst kad računar nema otvoren test. */
+export const NEMA_OTVORENOG_TESTA = 'Nemaš otvoren test. Sačekaj da nastavnik otvori ulaz.';
+
+/**
+ * Test u koji računar (sesija RACUNAR) ulazi sam: **jedan**, nikad dva odjednom (ulaz pokreće studentov sat). Test koji je već
+ * započet (čekaonica ili rad) ima prednost, da se ne otvori drugi sat; inače nepredat sa otvorenim ulazom. Među njima najmanji
+ * `testId` (redosled kojim ih je nastavnik napravio). Bez takvog: `null`.
+ */
+export function testZaUlazNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza'>[]): number | null {
+  const najmanji = (f: (faza: FazaTesta) => boolean): number | null => testovi
+    .filter(t => f(t.faza)).reduce<number | null>((m, t) => (m === null || t.testId < m ? t.testId : m), null);
+  return najmanji(f => f === 'U_TOKU' || f === 'CEKANJE') ?? najmanji(f => f === 'ULAZ');
+}
+
+/**
+ * Kuda računar ide sa strane izbora: test za ulaz ({@link testZaUlazNaRacunaru}); kad su svi predati (smena još traje),
+ * poslednji predat (najveći id), da se vidi rezultat i da teče sama odjava. `null`: nijedan test nije otvoren.
+ */
+export function testNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza'>[]): number | null {
+  const ulaz = testZaUlazNaRacunaru(testovi);
+  if (ulaz !== null) return ulaz;
+  const predati = testovi.filter(t => t.faza === 'PREDATO' || t.faza === 'ZAVRSEN').map(t => t.testId);
+  return predati.length ? Math.max(...predati) : null;
+}
+
+/**
+ * Strana testa na računaru ulazi sama (jednom po testu): sesija RACUNAR, faza ULAZ, test je na spisku otvorenih i ne traži
+ * ulazni kod (kod se kuca ručno). Tako konzola odmah vidi da je student ušao.
+ */
+export function udjiSamNaRacunaru(p: Pick<PolaganjeStudenta, 'testId' | 'faza' | 'racunar'> | null,
+  t: Pick<TestNaNalogu, 'testId' | 'trebaKod'> | undefined, vecProbao: boolean): boolean {
+  return !!p && !!t && p.racunar && p.faza === 'ULAZ' && t.testId === p.testId && !t.trebaKod && !vecProbao;
+}
+
+/**
+ * Sama odjava računara posle testa (2 min) sme da krene: sesija RACUNAR, test je predat ili završen, ne čeka se potvrda indeksa,
+ * nema sledećeg nepredatog testa istog dana (`sledeci`, i kad mu ulaz još nije otvoren) i dozvoljen rezultat je već na ekranu.
+ */
+export function samaOdjavaKrece(p: Pick<PolaganjeStudenta, 'racunar' | 'faza' | 'sledeci' | 'rezultatDostupan'> | null,
+  cekaPotvrdu: boolean, rezultatNaEkranu: boolean): boolean {
+  if (!p?.racunar || (p.faza !== 'PREDATO' && p.faza !== 'ZAVRSEN')) return false;
+  if (cekaPotvrdu || p.sledeci) return false;
+  return !(p.faza === 'PREDATO' && p.rezultatDostupan && !rezultatNaEkranu);
 }

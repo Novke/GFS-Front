@@ -526,8 +526,8 @@ export class MockOnlineTestovi {
     const tacni = objavljeno && t.objavaTacni;
     const detalji = tacni || (t.podesavanja.prikazNetacnih && (objavljeno || t.zatvorena !== null));
     return {
-      testId: t.testId, tipTesta: this.o.tipTesta(t.tipTestaId), predmet: this.o.predmet(t.predmetId), datum: t.datum, poeni,
-      maxPoena: MAX_POENA, polozio: null, tacniPrikazani: tacni,
+      testId: t.testId, tipTesta: this.o.tipTesta(t.tipTestaId), predmet: this.o.predmet(t.predmetId), predmetId: t.predmetId, datum: t.datum,
+      poeni, maxPoena: MAX_POENA, polozio: null, tacniPrikazani: tacni,
       zadaci: !detalji ? [] : ZADACI.map(z => {
         const v = p.uneto[zadatakId(p, z.rb)]?.['a'] ?? null;
         // kao server (@JsonInclude NON_NULL): ključevi `resenjeSvgId` i `tacno` postoje samo uz objavu sa tačnim

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
-import { forkJoin, of, Subscription, switchMap } from 'rxjs';
+import { forkJoin, map, of, Subscription, switchMap } from 'rxjs';
 
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaKratko, RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
@@ -8,7 +8,7 @@ import { cekaJosRezultata, ostaliRezultatiDana, ukupnoDana, zbirSaProcentom } fr
 /**
  * Ostali testovi istog dana iz istog predmeta na ekranu posle predaje (npr. prvo teorija, pa zadaci na istom računaru): svaki u
  * maloj kartici (naziv, poeni, procenat), pa „Ukupno … · … %“ kad je više testova i svi rezultati su dostupni. Samo postojeći
- * API, jednom po testu: `GET predmeti` (id predmeta po nazivu iz rezultata), `GET predmeti/{id}/testovi` (samo dozvoljeni
+ * API, jednom po testu: id predmeta iz rezultata (`predmetId`; stari backend: `GET predmeti` po nazivu), `GET predmeti/{id}/testovi` (samo dozvoljeni
  * rezultati, i za zatvorene smene) i `GET testovi` (otvorene smene: test tog dana bez rezultata znači da ukupnog nema).
  * Greške ćute: tada se vidi samo trenutni rezultat. Bez ostalih testova ne crta ništa.
  */
@@ -73,11 +73,16 @@ export class RezultatiDana {
     this.zahtev?.unsubscribe();
     this.ostali.set([]);
     this.cekaJos.set(true);
-    this.zahtev = forkJoin([this.api.predmeti(), this.api.testovi()]).pipe(
-      switchMap(([predmeti, testovi]) => {
+    // id predmeta stiže uz rezultat (sesija RACUNAR ne vidi `GET predmeti`); stari backend ga ne šalje, pa po nazivu
+    const idPredmeta = r.predmetId != null
+      ? of(r.predmetId)
+      : this.api.predmeti().pipe(map(predmeti => {
         const p = predmeti.filter(x => x.naziv === r.predmet);
-        return forkJoin([p.length === 1 ? this.api.testoviPredmeta(p[0].id) : of([] as RezultatTestaKratko[]), of(testovi ?? [])]);
-      }),
+        return p.length === 1 ? p[0].id : null;
+      }));
+    this.zahtev = forkJoin([idPredmeta, this.api.testovi()]).pipe(
+      switchMap(([id, testovi]) =>
+        forkJoin([id !== null ? this.api.testoviPredmeta(id) : of([] as RezultatTestaKratko[]), of(testovi ?? [])])),
     ).subscribe({
       next: ([rezultati, testovi]) => {
         const ostali = ostaliRezultatiDana(r.testId, r.datum, rezultati ?? []);
