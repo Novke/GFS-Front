@@ -1,0 +1,175 @@
+import { StudentKonzole } from '../../data-access/online.models';
+import { PRAG_IZLASKA_S } from '../../data-access/online.pravila';
+
+
+export const MIN_DIMENZIJA = 1;
+export const MAX_DIMENZIJA = 10;
+export const POCETNI_REDOVI = 5;
+export const POCETNE_KOLONE = 3;
+
+export type PrikazKonzole = 'tabela' | 'ucionica';
+
+/** Ključ u localStorage; van `gfs.prefs.v1` (`PreferencesStore`), da postavka ne ulazi u početni paket aplikacije. */
+export const PRIKAZ_KLJUC = 'gfs.konzola-prikaz.v1';
+export const rasporedKljuc = (testId: number): string => `gfs.ucionica.raspored.v1.${testId}`;
+
+/** Raspored jednog testa: `mesta` mapira „red-kolona“ (od 1) u `studentId`. Čuva se samo u pregledaču nastavnika. */
+export interface Raspored {
+  redovi: number;
+  kolone: number;
+  /** na kojoj strani ekrana je tabla; menja samo prikaz, ne mesta ni raspored */
+  tabla: Orijentacija;
+  mesta: Record<string, number>;
+}
+
+/** Strana ekrana na kojoj je tabla. Ekran je širi nego viši, pa je podrazumevano levo (klupe su vertikalne kolone). */
+export type Orijentacija = 'levo' | 'dole' | 'desno' | 'gore';
+export const ORIJENTACIJE: readonly Orijentacija[] = ['levo', 'dole', 'desno', 'gore'];
+export const POCETNA_ORIJENTACIJA: Orijentacija = 'levo';
+export const NAZIV_ORIJENTACIJE: Record<Orijentacija, string> = { levo: 'levo', dole: 'dole', desno: 'desno', gore: 'gore' };
+
+/** Sledeća strana table pri „Rotiraj“: levo → dole → desno → gore → levo. */
+export const rotiraj = (o: Orijentacija): Orijentacija => ORIJENTACIJE[(ORIJENTACIJE.indexOf(o) + 1) % ORIJENTACIJE.length];
+
+export interface Polozaj { red: number; kolona: number; }
+
+/** Dimenzije mreže na ekranu (redova, kolona): sa tablom levo ili desno klupe su kolone, računari idu odozgo nadole. */
+export function dimenzijeEkrana(o: Orijentacija, redovi: number, kolone: number): { redova: number; kolona: number } {
+  return o === 'levo' || o === 'desno' ? { redova: kolone, kolona: redovi } : { redova: redovi, kolona: kolone };
+}
+
+/**
+ * (klupa, računar) → mesto u mreži na ekranu (od 0). Prva klupa je uvek najbliža tabli. Levo: klupe su kolone sleva nadesno,
+ * računari odozgo nadole; dole: klupe su redovi odozdo nagore, računari sleva nadesno; desno i gore su okrenuti za 180°.
+ */
+export function polozaj(o: Orijentacija, klupa: number, racunar: number, redovi: number, kolone: number): Polozaj {
+  switch (o) {
+    case 'levo': return { red: racunar - 1, kolona: klupa - 1 };
+    case 'desno': return { red: kolone - racunar, kolona: redovi - klupa };
+    case 'dole': return { red: redovi - klupa, kolona: racunar - 1 };
+    case 'gore': return { red: klupa - 1, kolona: kolone - racunar };
+  }
+}
+
+export const prazanRaspored = (): Raspored => ({ redovi: POCETNI_REDOVI, kolone: POCETNE_KOLONE, tabla: POCETNA_ORIJENTACIJA, mesta: {} });
+
+export const kljucMesta = (red: number, kolona: number): string => `${red}-${kolona}`;
+
+export function ogranici(n: number): number {
+  if (!Number.isFinite(n)) return MIN_DIMENZIJA;
+  return Math.min(MAX_DIMENZIJA, Math.max(MIN_DIMENZIJA, Math.trunc(n)));
+}
+
+export const kolonePoRedu = (kolone: number): number[] => Array.from({ length: ogranici(kolone) }, (_, i) => i + 1);
+
+export const nazivMesta = (red: number, kolona: number): string => `Klupa ${red} · ${kolona}`;
+
+export function napoljuDugo(s: Pick<StudentKonzole, 'napustanjaSekundi'>): boolean {
+  return s.napustanjaSekundi >= PRAG_IZLASKA_S;
+}
+
+function jeVidljivo(r: Raspored, kljuc: string): boolean {
+  const [red, kolona] = kljuc.split('-').map(Number);
+  return red >= 1 && red <= r.redovi && kolona >= 1 && kolona <= r.kolone;
+}
+
+/** Mesto studenta u vidljivoj mreži ili `null`. */
+export function mestoStudenta(r: Raspored, studentId: number): string | null {
+  for (const [k, id] of Object.entries(r.mesta)) {
+    if (id === studentId && jeVidljivo(r, k)) return k;
+  }
+  return null;
+}
+
+/** Student je na mestu: bez ijednog drugog mesta. Zauzeto mesto drugog studenta se menja (taj ostaje bez mesta) ili, ako je student došao sa drugog mesta, zamenjuje. */
+export function postavi(r: Raspored, kljuc: string, studentId: number): Raspored {
+  const mesta = { ...r.mesta };
+  const staro = Object.entries(mesta).find(([, id]) => id === studentId)?.[0] ?? null;
+  const izbacen = mesta[kljuc];
+  if (staro !== null) delete mesta[staro];
+  mesta[kljuc] = studentId;
+  if (staro !== null && izbacen !== undefined && izbacen !== studentId) mesta[staro] = izbacen;
+  return { ...r, mesta };
+}
+
+export function ukloni(r: Raspored, kljuc: string): Raspored {
+  const mesta = { ...r.mesta };
+  delete mesta[kljuc];
+  return { ...r, mesta };
+}
+
+/** Studenti bez mesta u vidljivoj mreži (i oni čije je mesto ostalo van mreže posle smanjenja). */
+export function nerasporedjeni(studenti: readonly StudentKonzole[], r: Raspored): StudentKonzole[] {
+  return studenti.filter(s => mestoStudenta(r, s.studentId) === null);
+}
+
+export function sirovoUPrikaz(v: unknown): PrikazKonzole {
+  return v === 'ucionica' ? 'ucionica' : 'tabela';
+}
+
+export function sirovoURaspored(v: unknown): Raspored {
+  if (typeof v !== 'object' || v === null) return prazanRaspored();
+  const o = v as Record<string, unknown>;
+  const mesta: Record<string, number> = {};
+  if (typeof o['mesta'] === 'object' && o['mesta'] !== null) {
+    const videni = new Set<number>();
+    for (const [k, id] of Object.entries(o['mesta'] as Record<string, unknown>)) {
+      if (/^\d{1,2}-\d{1,2}$/u.test(k) && typeof id === 'number' && Number.isInteger(id) && !videni.has(id)) {
+        videni.add(id);
+        mesta[k] = id;
+      }
+    }
+  }
+  return {
+    redovi: typeof o['redovi'] === 'number' ? ogranici(o['redovi']) : POCETNI_REDOVI,
+    kolone: typeof o['kolone'] === 'number' ? ogranici(o['kolone']) : POCETNE_KOLONE,
+    tabla: ORIJENTACIJE.find(x => x === o['tabla']) ?? POCETNA_ORIJENTACIJA,
+    mesta,
+  };
+}
+
+function skladiste(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null; // zabranjen localStorage: izbor važi do zatvaranja taba
+  }
+}
+
+export function ucitajPrikaz(s: Storage | null = skladiste()): PrikazKonzole {
+  try {
+    return sirovoUPrikaz(s?.getItem(PRIKAZ_KLJUC));
+  } catch {
+    return 'tabela';
+  }
+}
+
+export function sacuvajPrikaz(p: PrikazKonzole, s: Storage | null = skladiste()): void {
+  try {
+    s?.setItem(PRIKAZ_KLJUC, p);
+  } catch {
+    // pun ili zabranjen localStorage
+  }
+}
+
+export function ucitajRaspored(testId: number, s: Storage | null = skladiste()): Raspored {
+  try {
+    const t = s?.getItem(rasporedKljuc(testId));
+    return t ? sirovoURaspored(JSON.parse(t)) : prazanRaspored();
+  } catch {
+    return prazanRaspored();
+  }
+}
+
+export function sacuvajRaspored(testId: number, r: Raspored, s: Storage | null = skladiste()): void {
+  try {
+    s?.setItem(rasporedKljuc(testId), JSON.stringify(r));
+  } catch {
+    // pun ili zabranjen localStorage
+  }
+}
+
+/** Ušao, nije poništen, a indeks nije potvrđen (isto pravilo kao `cekaPotvrdu` u `online-konzola`, ovde da nema kružnog uvoza). */
+export function indeksCeka(s: Pick<StudentKonzole, 'identitetPotvrdjen' | 'stanje'>): boolean {
+  return s.identitetPotvrdjen === null && s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN';
+}

@@ -15,6 +15,8 @@ import {
   KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, vremeIzIso,
 } from '../data-access/online.pravila';
 import { RacunarDialog } from './racunar-dialog';
+import { PrikazKonzole, ucitajPrikaz } from './ucionica/ucionica.model';
+import { Ucionica, UcionicaPrekidac, UcionicaRadnja } from './ucionica/ucionica';
 import { UnosDialog } from './unos-dialog';
 
 /** Ušao, nije poništen, a indeks nije potvrđen (isto što broji server u `cekajuPotvrdu`). */
@@ -44,7 +46,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
  */
 @Component({
   selector: 'app-online-konzola',
-  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip],
+  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (k(); as k) {
@@ -61,6 +63,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
           Izlazili: {{ izlazili() }}
         </button>
         <span class="razmak"></span>
+        <app-ucionica-prekidac [prikaz]="prikaz()" (promena)="prikaz.set($event)" />
         @if (k.stanje !== 'ZAVRSEN') {
           <button matButton="outlined" type="button" (click)="prijaviRacunar()" data-prijavi-racunar>
             <mat-icon svgIcon="computer" aria-hidden="true" />Prijavi računar umesto studenta
@@ -72,6 +75,10 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
           </button>
         }
       </div>
+      @if (prikaz() === 'ucionica') {
+        <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
+                      [vreme]="vremeStudenta" [naziv]="naziv()" [zbir]="k" (radnja)="ucionicaRadnja($event)" />
+      } @else {
       <div class="tabela-okvir">
         <table class="tabela">
           <caption class="sr-only">Konzola testa</caption>
@@ -144,6 +151,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
           </tbody>
         </table>
       </div>
+      }
       <mat-menu #meni="matMenu">
         <ng-template matMenuContent let-s="s">
           @if (s.stanje === 'RADI' || s.stanje === 'CEKA') {
@@ -203,6 +211,8 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
 export class OnlineKonzola {
   readonly testId = input.required<number>();
   readonly stanjeTesta = input.required<StanjeOnline>();
+  /** naziv testa za traku prikaza „Učionica“ preko celog ekrana */
+  readonly naziv = input('');
   readonly promenaStanja = output<void>();
 
   private readonly api = inject(OnlineTestoviApi);
@@ -217,6 +227,8 @@ export class OnlineKonzola {
   protected readonly ton = (s: StudentKonzole) => TON_STANJA_PRIMERKA[s.stanje];
   private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
   protected readonly vremeIzIso = vremeIzIso;
+  protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());
+  protected readonly vremeStudenta = (s: StudentKonzole): string => this.vreme(s);
   protected readonly dugoIzlazio = dugoIzlazio;
   /** filter „Čekaju potvrdu“ ili „Izlazili“ (jedan u isto vreme; drugi klik na isti ga skida) */
   protected readonly filter = signal<FilterKonzole>(null);
@@ -324,6 +336,18 @@ export class OnlineKonzola {
       potvrdi: 'Povuci',
     }).pipe(filter(Boolean)).subscribe(() =>
       this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: false, napomena: null })));
+  }
+
+  /** Radnje sa kartice u prikazu „Učionica“: iste metode kao red tabele. */
+  protected ucionicaRadnja(r: UcionicaRadnja): void {
+    switch (r.vrsta) {
+      case 'potvrdi': this.potvrdi(r.student); break;
+      case 'povuci': this.povuci(r.student); break;
+      case 'produzi': this.produzi(r.student); break;
+      case 'vrati': this.vrati(r.student); break;
+      case 'ponisti': this.ponisti(r.student); break;
+      case 'prepisivao': this.prepisivao(r.student, r.vrednost ?? false); break;
+    }
   }
 
   protected prijaviRacunar(): void {
