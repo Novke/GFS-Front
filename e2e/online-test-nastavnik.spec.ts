@@ -232,6 +232,13 @@ test.describe('online test: nastavnik', () => {
     mock.online.izasaoStudent(id, 7);
     await expect(red).toHaveAttribute('data-dugo-izlazio', 'true', { timeout: 8_000 });
     await expect(red.locator('[data-napustanja]')).toHaveText('⚠ izašao 2× (11 s)');
+    // ćelija „Znaci“ je obična ćelija tabele: iste visine i vrha kao red (flex je na unutrašnjem div-u)
+    const celija = await red.locator('td[data-znaci]').evaluate(td => {
+      const r = td.getBoundingClientRect();
+      const t = td.parentElement!.getBoundingClientRect();
+      return { display: getComputedStyle(td).display, visina: Math.round(r.height), red: Math.round(t.height), vrh: Math.round(r.top - t.top) };
+    });
+    expect(celija).toEqual({ display: 'table-cell', visina: celija.red, red: celija.red, vrh: 0 });
     const ukupno = await page.locator('[data-primerak]').count();
     await page.locator('[data-izlazili]').click();
     await expect(page.locator('[data-izlazili]')).toHaveAttribute('aria-pressed', 'true');

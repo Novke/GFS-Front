@@ -107,13 +107,15 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                 <td><app-status-chip [tekst]="stanjePrimerka(s)" [ton]="ton(s)" /></td>
                 <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td>
                 <td class="broj siroko">{{ vreme(s) }}@if (s.produzenjeMin) { <span class="tiho"> (+{{ s.produzenjeMin }})</span> }</td>
-                <td class="znaci siroko">
-                  @if (s.racunar) { <span title="Radi na računaru u laboratoriji">računar</span> }
-                  @if (s.napustanja) {
-                    <span class="znak" [class.jako]="dugoIzlazio(s)" data-napustanja>@if (dugoIzlazio(s)) {<span aria-hidden="true">⚠ </span>}izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span>
-                  }
-                  @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
-                  @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
+                <td class="siroko" data-znaci>
+                  <div class="znaci">
+                    @if (s.racunar) { <span title="Radi na računaru u laboratoriji">računar</span> }
+                    @if (s.napustanja) {
+                      <span class="znak" [class.jako]="dugoIzlazio(s)" data-napustanja>@if (dugoIzlazio(s)) {<span aria-hidden="true">⚠ </span>}izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span>
+                    }
+                    @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
+                    @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
+                  </div>
                 </td>
                 <td class="siroko"><mat-checkbox [checked]="s.prepisivao" (change)="prepisivao(s, $event.checked)"
                                   [aria-label]="'Prepisivao: ' + s.ime + ' ' + s.prezime" data-prepisivao /></td>
@@ -172,6 +174,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
     .tabela th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: left; white-space: nowrap; }
     .tabela td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
     .broj { font-family: var(--font-mono); white-space: nowrap; }
+    /* flex na unutrašnjem div-u, ne na td: ćelija ostaje table-cell (granice i visina kao u ostalim kolonama) */
     .znaci { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12.5px; }
     .znak { padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); }
     .radnje { white-space: nowrap; }
