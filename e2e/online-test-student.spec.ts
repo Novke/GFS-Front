@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Route } from '@playwright/test';
+import { toBuffer } from 'qrcode';
 
 import { expect, test } from './javna-mreza';
 import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
@@ -197,6 +198,26 @@ test.describe('online test: student', () => {
     // i direktan link sa telefona server odbija (403), strana kaže zašto
     await page.goto(`nalog/test/${id}`);
     await expect(page.locator('[data-greska]')).toContainText('Test se radi na računaru u učionici.');
+  });
+
+  test('kartica „samo na računaru“: „Skeniraj QR sa računara“ odbija QR čekiranja, a QR sa /r vodi na potvrdu u aplikaciji', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
+    const id = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
+    await page.goto('nalog/pocetna');
+    const skener = page.locator(`[data-test-kartica][data-test-id="${id}"] [data-test-skener]`);
+    await expect(skener.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+    const osnova = await page.evaluate(() => document.baseURI);
+    const qr = async (putanja: string) => ({
+      name: 'qr.png', mimeType: 'image/png', buffer: await toBuffer(new URL(putanja, osnova).href, { width: 400, margin: 4 }),
+    });
+    // isti put kao snimak kamere („Slikaj ekran“): slika se čita u browseru (BarcodeDetector ili jsqr)
+    await skener.locator('[data-fajl]').setInputFiles(await qr('nalog/cas/17.abc'));
+    await expect(skener.locator('[data-poruka-skenera]')).toHaveText('Ovo nije QR sa računara.');
+    await expect(page).toHaveURL(/\/nalog\/pocetna$/);
+    await skener.locator('[data-fajl]').setInputFiles(await qr(`nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}`));
+    await expect(page).toHaveURL(new RegExp(`/nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}$`));
+    await expect(page.locator('main')).toContainText(`Prijavi računar ${MockOnlineTestovi.BROJ_RACUNARA} kao`);
   });
 
   test('dorada 4.12.: na računaru „Predato“ čeka potvrdu indeksa, pa privremeni zbir; ✓ / ✗ tek kad se smena zatvori', async ({ page, mock }) => {
