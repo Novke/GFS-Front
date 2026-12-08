@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixture';
 import type { MockApi } from './mock-api';
@@ -12,6 +12,14 @@ import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
  */
 
 /** Banka namene TEST (fikstura banke ima samo PREDAVANJE): jedna tema sa dva tipa. */
+/** Material select: otvori panel i klikni opciju po `data-vrednost`. */
+async function izaberi(page: Page, izbor: Locator, vrednost: string): Promise<void> {
+  await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+  await izbor.click();
+  await page.locator(`mat-option[data-vrednost="${vrednost}"]`).click();
+  await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+}
+
 function bankaTesta(mock: MockApi): void {
   mock.na('GET', 'banka/stablo', (z, _p, dalje) => {
     if (z.query.get('namena') !== 'TEST') return dalje();
@@ -76,21 +84,21 @@ test.describe('online test: nastavnik', () => {
     const sablon = page.locator('[data-o-sablon]');
     const tip = page.locator('[data-o-tip]');
     // otvara se na najnovijem šablonu, sa njegovim tipom
-    await expect(sablon).toHaveValue('2');
-    await expect(tip).toHaveValue('2');
+    await expect(sablon).toHaveAttribute('data-vrednost', '2');
+    await expect(tip).toHaveAttribute('data-vrednost', '2');
     // drugi šablon nosi svoj tip
-    await sablon.selectOption('1');
-    await expect(tip).toHaveValue('1');
+    await izaberi(page, sablon, '1');
+    await expect(tip).toHaveAttribute('data-vrednost', '1');
     // tip bez svojih šablona: šablon ostaje
-    await tip.selectOption('4');
-    await expect(tip).toHaveValue('4');
-    await expect(sablon).toHaveValue('1');
+    await izaberi(page, tip, '4');
+    await expect(tip).toHaveAttribute('data-vrednost', '4');
+    await expect(sablon).toHaveAttribute('data-vrednost', '1');
     // tip sa svojim šablonom: prelazi na njegov najnoviji, tip ostaje izabran (bez petlje)
-    await tip.selectOption('2');
-    await expect(sablon).toHaveValue('2');
-    await expect(tip).toHaveValue('2');
-    await sablon.selectOption('1');
-    await expect(tip).toHaveValue('1');
+    await izaberi(page, tip, '2');
+    await expect(sablon).toHaveAttribute('data-vrednost', '2');
+    await expect(tip).toHaveAttribute('data-vrednost', '2');
+    await izaberi(page, sablon, '1');
+    await expect(tip).toHaveAttribute('data-vrednost', '1');
     await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
     await page.locator('[data-generisi]').click();
     await expect(page).toHaveURL(/\/testovi\/\d+$/);
@@ -103,7 +111,7 @@ test.describe('online test: nastavnik', () => {
     await page.goto('testovi/novo?predmet=1&grupa=1');
     await page.locator('[data-nacin-online]').click();
     await expect(page).toHaveURL(/nacin=online/);
-    await expect(page.locator('[data-o-sablon]')).toHaveValue('1');
+    await expect(page.locator('[data-o-sablon]')).toHaveAttribute('data-vrednost', '1');
     await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
     await page.locator('[data-generisi]').click();
     await expect(page).toHaveURL(/\/testovi\/\d+$/);
@@ -136,6 +144,17 @@ test.describe('online test: nastavnik', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Završi smenu' }).click();
     await expect(page.locator('[data-tab="studenti"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-rezultat-studenta]').first()).toBeVisible();
+
+    // poravnanje: naslov i ćelija kolone zadatka i „Ukupno“ imaju isti text-align (centrirano)
+    const poravnanja = await page.locator('table.tabela').first().evaluate(t => {
+      const zaglavlja = Array.from(t.querySelectorAll('thead th'));
+      const red = t.querySelector('tbody tr');
+      const celije = red ? Array.from(red.children) : [];
+      return zaglavlja.map((th, i) => ({ naziv: th.textContent?.trim() ?? '', th: getComputedStyle(th).textAlign, td: celije[i] ? getComputedStyle(celije[i]).textAlign : null }));
+    });
+    const brojne = poravnanja.filter(p => /^\d+$/.test(p.naziv) || p.naziv === 'Ukupno');
+    expect(brojne.length).toBeGreaterThan(1);
+    for (const p of brojne) { expect(p.th, p.naziv).toBe('center'); expect(p.td, p.naziv).toBe('center'); }
 
     // po zadacima: obe varijante sa grupama odgovora
     await page.locator('[data-tab="zadaci"]').click();

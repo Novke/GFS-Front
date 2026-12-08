@@ -84,15 +84,17 @@ const LABELE: Record<ImeKontrole, string> = {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header naslov="Nov test" [podnaslov]="online() ? 'Studenti rade test na računaru; zadaci se izvlače iz banke po šablonu.' : 'Posle čuvanja dodaješ ispitanike i unosiš poene u tabelu.'" />
+    <app-page-header naslov="Nov test" />
 
-    <div class="nacin">
-      <mat-button-toggle-group [value]="online() ? 'ONLINE' : 'PAPIR'" (change)="promeniNacin($event.value)" aria-label="Način testa"
-                               [hideSingleSelectionIndicator]="true" data-nacin>
-        <mat-button-toggle value="PAPIR" data-nacin-papir>Na papiru</mat-button-toggle>
-        <mat-button-toggle value="ONLINE" data-nacin-online>Online</mat-button-toggle>
-      </mat-button-toggle-group>
-    </div>
+    <div class="kartica">
+      <div class="nacin">
+        <mat-button-toggle-group [value]="online() ? 'ONLINE' : 'PAPIR'" (change)="promeniNacin($event.value)" aria-label="Način testa"
+                                 [hideSingleSelectionIndicator]="true" data-nacin>
+          <mat-button-toggle value="PAPIR" data-nacin-papir>Na papiru</mat-button-toggle>
+          <mat-button-toggle value="ONLINE" data-nacin-online>Online</mat-button-toggle>
+        </mat-button-toggle-group>
+        <p class="nacin-opis" data-nacin-opis>{{ online() ? 'Studenti rade test na računaru; zadaci se izvlače iz banke po šablonu.' : 'Posle čuvanja dodaješ ispitanike i unosiš poene u tabelu.' }}</p>
+      </div>
 
     @if (online()) {
       <app-novi-online-test [pocetniPredmet]="idPredmeta()" [pocetnaGrupa]="idGrupe()" />
@@ -210,13 +212,20 @@ const LABELE: Record<ImeKontrole, string> = {
       </div>
     </form>
     }
+    </div>
   `,
   styles: `
     :host { display: block; }
-    .nacin { margin: 0 0 12px; --mat-button-toggle-height: 40px; }
-    .forma { display: flex; flex-direction: column; gap: 4px; max-width: 640px; padding: 20px 16px 8px; border: 1px solid var(--line);
-      border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-    .dva { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    .kartica { padding: 20px 16px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+      box-shadow: var(--shadow); }
+    .nacin { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0 0 20px; text-align: center;
+      --mat-button-toggle-height: 48px; --mat-button-toggle-selected-state-background-color: var(--primary);
+      --mat-button-toggle-selected-state-text-color: var(--primary-ink); }
+    .nacin mat-button-toggle { font-size: 16px; font-weight: 600; }
+    .nacin ::ng-deep .mat-button-toggle-label-content { padding: 0 32px; }
+    .nacin-opis { margin: 0; font-size: 14px; color: var(--ink-2); }
+    .forma { display: flex; flex-direction: column; gap: 4px; }
+    .dva { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 12px; }
     mat-form-field { width: 100%; }
     .varijante { margin: 0 0 16px; padding: 0; border: 0; }
     legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
@@ -225,7 +234,7 @@ const LABELE: Record<ImeKontrole, string> = {
     .dugmad { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 12px; }
     .dugmad mat-progress-spinner { display: inline-block; margin-right: 8px; }
     @media (max-width: 599.98px) {
-      .forma { max-width: none; }
+      .nacin ::ng-deep .mat-button-toggle-label-content { padding: 0 20px; }
       .dva { grid-template-columns: 1fr; }
       .dugmad .mat-mdc-button-base { min-height: 44px; }
       .varijante mat-button-toggle-group { --mat-button-toggle-height: 44px; }
