@@ -98,8 +98,36 @@ export function ukloni(r: Raspored, kljuc: string): Raspored {
   return { ...r, mesta };
 }
 
+/** Mesto u mreži sa studentom (ili `null`); isti oblik za karticu jednog testa i spojenu karticu Učionice uživo. */
+export interface CelijaMreze<T> {
+  /** klupa (red) i računar (kolona) kako ih numeriše oznaka mesta */
+  red: number;
+  kolona: number;
+  /** mesto u mreži na ekranu, od 1 (zavisi od strane table) */
+  ekranRed: number;
+  ekranKolona: number;
+  kljuc: string;
+  naziv: string;
+  student: T | null;
+}
+
+/** Sva vidljiva mesta po redosledu čitanja na ekranu (isti redosled je i redosled tastature). */
+export function celijeMreze<T extends Pick<StudentKonzole, 'studentId'>>(r: Raspored, studenti: readonly T[]): CelijaMreze<T>[] {
+  const poId = new Map(studenti.map(s => [s.studentId, s]));
+  const sva: CelijaMreze<T>[] = [];
+  for (let red = 1; red <= r.redovi; red++) {
+    for (let kolona = 1; kolona <= r.kolone; kolona++) {
+      const kljuc = kljucMesta(red, kolona);
+      const p = polozaj(r.tabla, red, kolona, r.redovi, r.kolone);
+      sva.push({ red, kolona, kljuc, naziv: nazivMesta(red, kolona), student: poId.get(r.mesta[kljuc]) ?? null,
+        ekranRed: p.red + 1, ekranKolona: p.kolona + 1 });
+    }
+  }
+  return sva.sort((a, b) => a.ekranRed - b.ekranRed || a.ekranKolona - b.ekranKolona);
+}
+
 /** Studenti bez mesta u vidljivoj mreži (i oni čije je mesto ostalo van mreže posle smanjenja). */
-export function nerasporedjeni(studenti: readonly StudentKonzole[], r: Raspored): StudentKonzole[] {
+export function nerasporedjeni<T extends Pick<StudentKonzole, 'studentId'>>(studenti: readonly T[], r: Raspored): T[] {
   return studenti.filter(s => mestoStudenta(r, s.studentId) === null);
 }
 
@@ -128,7 +156,7 @@ export function sirovoURaspored(v: unknown): Raspored {
   };
 }
 
-function skladiste(): Storage | null {
+export function skladiste(): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {
@@ -153,17 +181,26 @@ export function sacuvajPrikaz(p: PrikazKonzole, s: Storage | null = skladiste())
 }
 
 export function ucitajRaspored(testId: number, s: Storage | null = skladiste()): Raspored {
+  return ucitajRasporedPoKljucu(rasporedKljuc(testId), s);
+}
+
+export function sacuvajRaspored(testId: number, r: Raspored, s: Storage | null = skladiste()): void {
+  sacuvajRasporedPoKljucu(rasporedKljuc(testId), r, s);
+}
+
+/** Raspored pod bilo kojim ključem (Učionica jednog testa: `rasporedKljuc(testId)`; Učionica uživo: jedan ključ za sve testove). */
+export function ucitajRasporedPoKljucu(kljuc: string, s: Storage | null = skladiste()): Raspored {
   try {
-    const t = s?.getItem(rasporedKljuc(testId));
+    const t = s?.getItem(kljuc);
     return t ? sirovoURaspored(JSON.parse(t)) : prazanRaspored();
   } catch {
     return prazanRaspored();
   }
 }
 
-export function sacuvajRaspored(testId: number, r: Raspored, s: Storage | null = skladiste()): void {
+export function sacuvajRasporedPoKljucu(kljuc: string, r: Raspored, s: Storage | null = skladiste()): void {
   try {
-    s?.setItem(rasporedKljuc(testId), JSON.stringify(r));
+    s?.setItem(kljuc, JSON.stringify(r));
   } catch {
     // pun ili zabranjen localStorage
   }
@@ -173,3 +210,4 @@ export function sacuvajRaspored(testId: number, r: Raspored, s: Storage | null =
 export function indeksCeka(s: Pick<StudentKonzole, 'identitetPotvrdjen' | 'stanje'>): boolean {
   return s.identitetPotvrdjen === null && s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN';
 }
+
