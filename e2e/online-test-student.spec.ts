@@ -32,6 +32,19 @@ async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+/** Kontrast teksta i pozadine (WCAG), iz izračunatih `rgb(...)` boja. */
+function kontrast(a: string, b: string): number {
+  const l = (boja: string) => {
+    const [r, g, p] = boja.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * p;
+  };
+  const [x, y] = [l(a), l(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
 /** Tela svih odgovora `api/public/nalog/testovi*` (provera tajnih ključeva). */
 function telaTestova(page: Page): string[] {
   const tela: string[] = [];
@@ -113,6 +126,37 @@ test.describe('online test: student', () => {
     await expect(page.locator('input[data-polje="a"]')).toHaveValue('13');
     await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/);
   });
+
+  for (const rezim of ['dan', 'noc'] as const) {
+    test(`dugmad testa (${rezim}): „Sledeći“ je glavno (plavo), „Predaj test“ crveno u donjoj traci; na poslednjem zadatku nema drugog „Predaj“`, async ({ page, mock }) => {
+      await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
+      mock.studentPrijavljen = true;
+      const id = mock.online.napravi('U_TOKU');
+      await page.goto(`nalog/test/${id}`);
+      await page.locator('[data-udji]').click();
+      await expect(page.locator('app-test-zadatak')).toBeVisible();
+      const boje = (sel: string) => page.locator(sel).evaluate(el => {
+        const st = getComputedStyle(el);
+        // tokeni na samom dugmetu (javni deo ima svoj režim, ne nužno onaj sa korena)
+        const tok = st;
+        const rgb = (v: string) => { const d = document.createElement('i'); d.style.color = v; el.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+        return { pozadina: st.backgroundColor, tekst: st.color, primary: rgb(tok.getPropertyValue('--primary')),
+          danger: rgb(tok.getPropertyValue('--danger')) };
+      });
+      const sledeci = await boje('button[data-sledeci]');
+      expect(sledeci.pozadina).toBe(sledeci.primary);
+      expect(kontrast(sledeci.tekst, sledeci.pozadina)).toBeGreaterThanOrEqual(4.5);
+      const predaj = await boje('[data-predaj]');
+      expect(predaj.pozadina).toBe(predaj.danger);
+      expect(kontrast(predaj.tekst, predaj.pozadina)).toBeGreaterThanOrEqual(4.5);
+      await expect(page.locator('footer.dno [data-predaj]')).toHaveText('Predaj test');
+      // poslednji zadatak: nema „Sledeći“, a „Predaj“ je i dalje samo jedan, u donjoj traci
+      await page.locator('button[data-sledeci]').click();
+      await expect(page.locator('button[data-sledeci]')).toHaveCount(0);
+      await expect(page.locator('[data-predaj]')).toHaveCount(1);
+      await expect(page.getByRole('button', { name: /Predaj/ })).toHaveCount(1);
+    });
+  }
 
   test('zastoj servera: slike unapred, obaveštenje, uneto ostaje; posle povratka sve se sačuva i sat dobija pomeren rok', async ({ page, mock }) => {
     test.slow();

@@ -136,7 +136,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
                   <div class="kretanje">
                     <button type="button" class="dugme" [disabled]="izabran() === 0" (click)="izabran.set(izabran() - 1)">Prethodni</button>
                     @if (izabran() < store.zadaciTesta().length - 1) {
-                      <button type="button" class="dugme" (click)="izabran.set(izabran() + 1)" data-sledeci>Sledeći</button>
+                      <button type="button" class="dugme glavno" (click)="izabran.set(izabran() + 1)" data-sledeci>Sledeći</button>
                     }
                   </div>
                 }
@@ -144,7 +144,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
             </div>
             <footer class="dno" #dno>
               <span class="tiho">{{ store.cuvaSe() ? 'Čuvam…' : store.imaGresku() ? 'Nije sve sačuvano.' : 'Sve je sačuvano.' }}</span>
-              <button type="button" class="dugme glavno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
+              <button type="button" class="dugme opasno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
                 Predaj test
               </button>
             </footer>
@@ -245,6 +245,8 @@ const RAZMAK_IZNAD_TRAKE = 12;
       border-radius: 8px; background: var(--surface); color: var(--primary); font: inherit; font-weight: 600; text-decoration: none;
       cursor: pointer; }
     .dugme.glavno { border-color: var(--primary); background: var(--primary); color: var(--primary-ink); }
+    /* „Predaj test“: završna radnja, crvena (tokeni opasnosti, čitljivi danju i noću); „Sledeći“ je glavno dugme */
+    .dugme.opasno { border-color: var(--danger); background: var(--danger); color: var(--danger-ink); }
     .dugme:disabled { opacity: 0.6; cursor: default; }
     @media (max-width: 720px) {
       .strana { padding: 8px; }
