@@ -12,7 +12,7 @@ import { StatusChip } from '../../../shared/ui/status-chip';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
-  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, formatSata, vremeIzIso,
+  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, vremeIzIso,
 } from '../data-access/online.pravila';
 import { RacunarDialog } from './racunar-dialog';
 import { PrikazKonzole, ucitajPrikaz } from './ucionica/ucionica.model';
@@ -24,6 +24,14 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
   return s.identitetPotvrdjen === null && s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN';
 }
 
+/** Bio je van testa ukupno bar `PRAG_IZLASKA_S` sekundi: red je narandžast, oznaka „izašao“ istaknuta. */
+export function dugoIzlazio(s: StudentKonzole): boolean {
+  return s.napustanjaSekundi >= PRAG_IZLASKA_S;
+}
+
+/** Filter konzole: samo nepotvrđeni indeksi ili samo oni koji su izlazili sa testa (bar jednom). */
+type FilterKonzole = 'potvrda' | 'izlazili' | null;
+
 /**
  * Tab **Uživo** online testa (spec 12, plan 4.3): konzola na 3 s dok je strana vidljiva. Po studentu stanje, popunjenost, preostalo
  * vreme, meki znaci (napuštanja, promena uređaja, druga mreža, računar) i radnje: produži (jednom ili svima), vrati predat
@@ -32,6 +40,9 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
  * Potvrda indeksa (spec 24.3): kolona „Indeks“ sa „Potvrdi“ ili „✓ 10:12“ (klik nudi „Povuci“), brojač „Čekaju potvrdu: N“ koji
  * i filtrira, i „Prijavi računar umesto studenta“. Na telefonu nastavnika (do 600 px) ostaju ime, indeks, stanje i „Potvrdi“, a
  * ostale radnje su u meniju reda.
+ *
+ * Izlasci: red studenta koji je ukupno bio van testa bar `PRAG_IZLASKA_S` s je narandžast (tokeni upozorenja), a oznaka
+ * „⚠ izašao N× (X s)“ podebljana; brojač „Izlazili: N“ (bar jedan izlazak) filtrira kao „Čekaju potvrdu“.
  */
 @Component({
   selector: 'app-online-konzola',
@@ -42,11 +53,15 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
       <div class="vrh">
         <p class="zbir" data-zbir>Ušlo {{ k.usli }} · predalo {{ k.predalo }} od {{ k.ukupno }}</p>
         @if (k.potvrdaIdentiteta) {
-          <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="samoNepotvrdjeni()"
-                  [attr.aria-pressed]="samoNepotvrdjeni()" (click)="samoNepotvrdjeni.set(!samoNepotvrdjeni())" data-cekaju-potvrdu>
+          <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="filter() === 'potvrda'"
+                  [attr.aria-pressed]="filter() === 'potvrda'" (click)="prebaci('potvrda')" data-cekaju-potvrdu>
             Čekaju potvrdu: {{ k.cekajuPotvrdu }}
           </button>
         }
+        <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="filter() === 'izlazili'"
+                [attr.aria-pressed]="filter() === 'izlazili'" (click)="prebaci('izlazili')" data-izlazili>
+          Izlazili: {{ izlazili() }}
+        </button>
         <span class="razmak"></span>
         <app-ucionica-prekidac [prikaz]="prikaz()" (promena)="prikaz.set($event)" />
         @if (k.stanje !== 'ZAVRSEN') {
@@ -79,7 +94,7 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
           </thead>
           <tbody>
             @for (s of prikazani(); track s.primerakId) {
-              <tr [attr.data-primerak]="s.primerakId">
+              <tr [attr.data-primerak]="s.primerakId" [class.izlazio]="dugoIzlazio(s)" [attr.data-dugo-izlazio]="dugoIzlazio(s) || null">
                 <td class="student">{{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span></td>
                 @if (k.potvrdaIdentiteta) {
                   <td class="identitet">
@@ -99,11 +114,15 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
                 <td><app-status-chip [tekst]="stanjePrimerka(s)" [ton]="ton(s)" /></td>
                 <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td>
                 <td class="broj siroko">{{ vreme(s) }}@if (s.produzenjeMin) { <span class="tiho"> (+{{ s.produzenjeMin }})</span> }</td>
-                <td class="znaci siroko">
-                  @if (s.racunar) { <span title="Radi na računaru u laboratoriji">računar</span> }
-                  @if (s.napustanja) { <span class="znak" data-napustanja>izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span> }
-                  @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
-                  @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
+                <td class="siroko" data-znaci>
+                  <div class="znaci">
+                    @if (s.racunar) { <span title="Radi na računaru u laboratoriji">računar</span> }
+                    @if (s.napustanja) {
+                      <span class="znak" [class.jako]="dugoIzlazio(s)" data-napustanja>@if (dugoIzlazio(s)) {<span aria-hidden="true">⚠ </span>}izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span>
+                    }
+                    @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
+                    @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
+                  </div>
                 </td>
                 <td class="siroko"><mat-checkbox [checked]="s.prepisivao" (change)="prepisivao(s, $event.checked)"
                                   [aria-label]="'Prepisivao: ' + s.ime + ' ' + s.prezime" data-prepisivao /></td>
@@ -127,7 +146,7 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
                 </td>
               </tr>
             } @empty {
-              <tr><td class="tiho" colspan="12">{{ samoNepotvrdjeni() ? 'Niko ne čeka potvrdu.' : 'Nema studenata.' }}</td></tr>
+              <tr><td class="tiho" colspan="12">{{ filter() === 'potvrda' ? 'Niko ne čeka potvrdu.' : filter() === 'izlazili' ? 'Niko nije izlazio sa testa.' : 'Nema studenata.' }}</td></tr>
             }
           </tbody>
         </table>
@@ -163,11 +182,15 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
     .tabela th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: left; white-space: nowrap; }
     .tabela td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
     .broj { font-family: var(--font-mono); white-space: nowrap; }
+    /* flex na unutrašnjem div-u, ne na td: ćelija ostaje table-cell (granice i visina kao u ostalim kolonama) */
     .znaci { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12.5px; }
     .znak { padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); }
     .radnje { white-space: nowrap; }
     .razmak { flex: 1; }
     .cekaju.ukljuceno { background: var(--warn-soft); }
+    .izlazio td { background: var(--warn-soft); }
+    .izlazio td:first-child { box-shadow: inset 4px 0 var(--warn); }
+    .znak.jako { border: 1px solid var(--warn); font-weight: 700; }
     .indeks { color: var(--ink-2); font-family: var(--font-mono); }
     .identitet { white-space: nowrap; }
     .potvrdjen { color: var(--ok); font-family: var(--font-mono); }
@@ -206,13 +229,20 @@ export class OnlineKonzola {
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());
   protected readonly vremeStudenta = (s: StudentKonzole): string => this.vreme(s);
-  /** filter „Čekaju potvrdu“ */
-  protected readonly samoNepotvrdjeni = signal(false);
+  protected readonly dugoIzlazio = dugoIzlazio;
+  /** filter „Čekaju potvrdu“ ili „Izlazili“ (jedan u isto vreme; drugi klik na isti ga skida) */
+  protected readonly filter = signal<FilterKonzole>(null);
+  protected readonly izlazili = computed(() => this.k()?.studenti.filter(s => s.napustanja > 0).length ?? 0);
   protected readonly prikazani = computed(() => {
     const k = this.k();
     if (!k) return [];
-    return this.samoNepotvrdjeni() ? k.studenti.filter(s => cekaPotvrdu(s)) : k.studenti;
+    const f = this.filter();
+    return f === 'potvrda' ? k.studenti.filter(s => cekaPotvrdu(s)) : f === 'izlazili' ? k.studenti.filter(s => s.napustanja > 0) : k.studenti;
   });
+
+  protected prebaci(f: Exclude<FilterKonzole, null>): void {
+    this.filter.set(this.filter() === f ? null : f);
+  }
 
   constructor() {
     const upit = () => {

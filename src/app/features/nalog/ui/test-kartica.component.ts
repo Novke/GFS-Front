@@ -7,16 +7,19 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { TestNaNalogu } from '../data-access/testovi-studenta.models';
 import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.pravila';
+import { SkenerQr } from './skener-qr.component';
 
 /**
  * Kartica „Test je otvoren · Uđi“ na Početnoj i tabu Čas (online testovi, plan 6): sama pita `GET api/public/nalog/testovi`
  * na 20 s dok je strana vidljiva (i odmah kad se vrati u prvi plan). Bez otvorenog testa ne crta ništa; greške ćute (sledeći
  * upit redovno). Test „samo na računaru“ (spec 24.2) na uređaju koji nije prijavljen računar nema dugme za ulaz, nego uputstvo
- * „Radi se na računaru: otvori gfs.trif.rs/r i skeniraj kod“; predat test i dalje ima „Pogledaj“ (rezultat se čita odasvud).
+ * „Radi se na računaru: otvori gfs.trif.rs/r i skeniraj kod“ i dugme „Skeniraj QR sa računara“ (skener u aplikaciji, režim
+ * `racunar`: prihvata samo QR sa `/r` i vodi na `nalog/racunar/<token>`, pa se broj potvrđuje u aplikaciji umesto u browseru u
+ * koji bi odvela kamera telefona); predat test i dalje ima „Pogledaj“ (rezultat se čita odasvud).
  */
 @Component({
   selector: 'app-test-kartica',
-  imports: [RouterLink],
+  imports: [RouterLink, SkenerQr],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @for (t of testovi(); track t.testId) {
@@ -26,6 +29,7 @@ import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.prav
         <p class="tk-opis">{{ t.predmet }} · {{ t.trajanjeMin }} min</p>
         @if (t.samoRacunar && t.faza !== 'PREDATO' && !sesija.racunar()) {
           <p class="tk-racunar" data-test-racunar>Radi se na računaru: otvori <strong>{{ adresaR }}</strong> i skeniraj kod.</p>
+          <div class="tk-skener" data-test-skener><app-skener-qr rezim="racunar" /></div>
         } @else {
           <div class="tk-dno">
             <a class="tk-dugme" [routerLink]="['/nalog/test', t.testId]" data-test-udji>
@@ -43,6 +47,7 @@ import { KARTICA_TESTA_MS, opisFaze } from '../data-access/testovi-studenta.prav
     .tk-naslov { margin: 0 0 4px; font-size: 17px; overflow-wrap: anywhere; }
     .tk-opis { margin: 0; font-size: 14px; color: var(--ink-2); }
     .tk-racunar { margin: 10px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+    .tk-skener { margin-top: 10px; }
     .tk-dno { display: flex; justify-content: flex-end; margin-top: 10px; }
     .tk-dugme { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--primary);
       color: var(--primary-ink); font-weight: 700; text-decoration: none; }

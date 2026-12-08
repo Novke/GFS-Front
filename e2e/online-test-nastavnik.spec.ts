@@ -149,10 +149,13 @@ test.describe('online test: nastavnik', () => {
     await expect.poll(() => mock.zahteviZa(`test/${id}/objava`, 'POST').at(-1)?.telo).toEqual({ tacni: true });
   });
 
-  test('projektor: sat, adresa /r i ulazni kod, „Predalo X od Y“, bez imena', async ({ page, mock }) => {
+  test('projektor: vreme za rad (od ulaska), adresa /r i ulazni kod, „Predalo X od Y“, bez imena', async ({ page, mock }) => {
     const id = mock.online.napravi('U_TOKU', { ulazniKod: MockOnlineTestovi.KOD_ULAZA });
     mock.online.predaoStudent(id, { 1: '13' });
     await page.goto(`testovi/${id}/projektor`);
+    // individualno vreme: nema zajedničkog sata koji odbrojava, nego trajanje i „preostalo je na tvom ekranu“
+    await expect(page.locator('[data-sat]')).toHaveText('45 min');
+    await expect(page.locator('[data-napomena-vremena]')).toContainText('od ulaska');
     await expect(page.locator('[data-adresa]')).toContainText('/r');
     await expect(page.locator('[data-ulazni-kod]')).toContainText(MockOnlineTestovi.KOD_ULAZA);
     await expect(page.locator('[data-predalo]')).toContainText('Predalo 1 od 4');
@@ -220,6 +223,36 @@ test.describe('online test: nastavnik', () => {
     await bezOzbiljnihKrsenja(page);
   });
 
+  test('izlasci u konzoli: red narandžast od 10 s ukupno, oznaka istaknuta, „Izlazili: N“ filtrira', async ({ page, mock }) => {
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    mock.online.izasaoStudent(id, 4);
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    const red = page.locator(`[data-primerak="${mock.online.primerakStudenta(id)!.primerakId}"]`);
+    await expect(red.locator('[data-napustanja]')).toHaveText('izašao 1× (4 s)');
+    await expect(red).not.toHaveAttribute('data-dugo-izlazio');
+    await expect(page.locator('[data-izlazili]')).toHaveText(/Izlazili: 1/);
+    mock.online.izasaoStudent(id, 7);
+    await expect(red).toHaveAttribute('data-dugo-izlazio', 'true', { timeout: 8_000 });
+    await expect(red.locator('[data-napustanja]')).toHaveText('⚠ izašao 2× (11 s)');
+    // ćelija „Znaci“ je obična ćelija tabele: iste visine i vrha kao red (flex je na unutrašnjem div-u)
+    const celija = await red.locator('td[data-znaci]').evaluate(td => {
+      const r = td.getBoundingClientRect();
+      const t = td.parentElement!.getBoundingClientRect();
+      return { display: getComputedStyle(td).display, visina: Math.round(r.height), red: Math.round(t.height), vrh: Math.round(r.top - t.top) };
+    });
+    expect(celija).toEqual({ display: 'table-cell', visina: celija.red, red: celija.red, vrh: 0 });
+    const ukupno = await page.locator('[data-primerak]').count();
+    await page.locator('[data-izlazili]').click();
+    await expect(page.locator('[data-izlazili]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-primerak]')).toHaveCount(1);
+    // „Čekaju potvrdu“ i „Izlazili“ su jedan filter: drugi uključen gasi prvi
+    await page.locator('[data-cekaju-potvrdu]').click();
+    await expect(page.locator('[data-izlazili]')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('[data-cekaju-potvrdu]').click();
+    await expect(page.locator('[data-primerak]')).toHaveCount(ukupno);
+  });
+
   test('dorada 4.12.: „Šta student vidi“ i „Ko sme da radi test“ menjaju se odmah na testu', async ({ page, mock }) => {
     const id = mock.online.napravi('ZAVRSEN', {}, NOVA_PODESAVANJA);
     await page.goto(`testovi/${id}`);
@@ -230,6 +263,40 @@ test.describe('online test: nastavnik', () => {
     await expect.poll(() => mock.zahteviZa(`test/${id}/online/podesavanja`, 'PATCH').at(-1)?.telo).toEqual({ samoRacunar: false });
     await expect(page.locator('[data-samo-racunar] input')).not.toBeChecked();
   });
+
+  /** Kontrast teksta i pozadine (WCAG), iz izračunatih `rgb(...)` boja. */
+  function kontrast(a: string, b: string): number {
+    const l = (boja: string) => {
+      const [r, g, p] = boja.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * p;
+    };
+    const [x, y] = [l(a), l(b)].sort((m, n) => n - m);
+    return (x + 0.05) / (y + 0.05);
+  }
+
+  for (const rezim of ['dan', 'noc'] as const) {
+    test(`native spisak (${rezim}): opcije studenta u „Prijavi računar umesto studenta“ čitljive (pozadina i tekst iz tokena)`, async ({ page, mock }) => {
+      await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
+      const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+      await page.goto(`testovi/${id}`);
+      await page.locator('[data-tab="uzivo"]').click();
+      await page.locator('[data-prijavi-racunar]').click();
+      const opcije = page.getByRole('dialog').locator('[data-racunar-student] option');
+      await expect(opcije.nth(1)).toBeAttached();
+      const boje = await opcije.evaluateAll(os => os.map(o => {
+        const st = getComputedStyle(o);
+        return { tekst: st.color, pozadina: st.backgroundColor, iskljucena: (o as HTMLOptionElement).disabled };
+      }));
+      for (const b of boje) {
+        // pozadina spiska ne sme biti providna (tada je boji browser, noću skoro crno) i tekst mora da se čita na njoj
+        expect(b.pozadina).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        expect(kontrast(b.tekst, b.pozadina), JSON.stringify(b)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
 
   for (const rezim of ['dan', 'noc'] as const) {
     test(`axe (${rezim}): šabloni, editor, nov online test, test (priprema, uživo, studenti, po zadacima)`, async ({ page, mock }) => {
@@ -247,6 +314,7 @@ test.describe('online test: nastavnik', () => {
       await bezOzbiljnihKrsenja(page);
       const id = mock.online.napravi('U_TOKU');
       mock.online.predaoStudent(id, { 1: '13', 2: 1 });
+      mock.online.izasaoStudent(id, 15); // narandžast red i istaknuta oznaka u axe proveri (dan i noć)
       await page.goto(`testovi/${id}`);
       for (const [tab, znak] of [['priprema', '[data-grupa-testa]'], ['uzivo', '[data-primerak]'], ['studenti', '[data-rezultat-studenta]'],
         ['zadaci', '[data-varijanta-odgovora]']] as const) {

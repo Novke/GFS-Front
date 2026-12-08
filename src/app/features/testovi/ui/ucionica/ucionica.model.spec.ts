@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { StudentKonzole } from '../../data-access/online.models';
+import { PRAG_IZLASKA_S } from '../../data-access/online.pravila';
 import {
-  PRAG_NAPOLJU_SEKUNDI, PRIKAZ_KLJUC, ORIJENTACIJE, dimenzijeEkrana, polozaj, rotiraj, nerasporedjeni, napoljuDugo, ogranici, postavi, prazanRaspored,
+  PRIKAZ_KLJUC, ORIJENTACIJE, dimenzijeEkrana, polozaj, rotiraj, nerasporedjeni, napoljuDugo, ogranici, postavi, prazanRaspored,
   sacuvajPrikaz, sacuvajRaspored, sirovoURaspored, ucitajPrikaz, ucitajRaspored, ukloni,
 } from './ucionica.model';
 
@@ -66,9 +67,8 @@ describe('učionica: model', () => {
   });
 
   it('narandžasti prag: tačno 10 s već važi, 9 s ne', () => {
-    expect(PRAG_NAPOLJU_SEKUNDI).toBe(10);
-    expect(napoljuDugo(student(1, 9))).toBe(false);
-    expect(napoljuDugo(student(1, 10))).toBe(true);
+    expect(napoljuDugo(student(1, PRAG_IZLASKA_S - 1))).toBe(false);
+    expect(napoljuDugo(student(1, PRAG_IZLASKA_S))).toBe(true);
   });
 
   it('dodela: student ima jedno mesto, premeštanje oslobađa staro, zauzeto se menja', () => {

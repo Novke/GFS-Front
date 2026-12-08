@@ -1,7 +1,6 @@
 import { StudentKonzole } from '../../data-access/online.models';
+import { PRAG_IZLASKA_S } from '../../data-access/online.pravila';
 
-/** Student koji je ukupno napolju bar toliko sekundi dobija narandžastu karticu (spec učionice, „izlazio“). */
-export const PRAG_NAPOLJU_SEKUNDI = 10;
 
 export const MIN_DIMENZIJA = 1;
 export const MAX_DIMENZIJA = 10;
@@ -66,7 +65,7 @@ export const kolonePoRedu = (kolone: number): number[] => Array.from({ length: o
 export const nazivMesta = (red: number, kolona: number): string => `Klupa ${red} · ${kolona}`;
 
 export function napoljuDugo(s: Pick<StudentKonzole, 'napustanjaSekundi'>): boolean {
-  return s.napustanjaSekundi >= PRAG_NAPOLJU_SEKUNDI;
+  return s.napustanjaSekundi >= PRAG_IZLASKA_S;
 }
 
 function jeVidljivo(r: Raspored, kljuc: string): boolean {

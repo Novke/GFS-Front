@@ -182,7 +182,7 @@ export class OnlineTestPrikaz {
     if (!t) return '';
     const raspodela = t.rezim === 'GRUPE' ? `${t.brojGrupa} ${t.brojGrupa === 1 ? 'grupa' : 'grupe'}` : NAZIV_REZIMA.POJEDINACNO.toLowerCase();
     const pocetak = t.smena.pokrenuta ? ` · počeo u ${vremeIzIso(t.smena.pokrenuta)}` : '';
-    return `${t.trajanjeMin} min · ${formatPoena(t.maxPoena)} poena · ${raspodela} · ${t.studenti} studenata${pocetak}`;
+    return `${t.trajanjeMin} min od ulaska · ${formatPoena(t.maxPoena)} poena · ${raspodela} · ${t.studenti} studenata${pocetak}`;
   });
   protected readonly datum = formatDatum;
   private zahtev?: Subscription;

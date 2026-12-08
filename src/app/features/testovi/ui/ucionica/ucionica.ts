@@ -7,7 +7,7 @@ import { StatusChip } from '../../../../shared/ui/status-chip';
 import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
 import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, vremeIzIso } from '../../data-access/online.pravila';
 import {
-  MAX_DIMENZIJA, MIN_DIMENZIJA, PRAG_NAPOLJU_SEKUNDI, PrikazKonzole, Raspored, dimenzijeEkrana, indeksCeka, kljucMesta, napoljuDugo,
+  MAX_DIMENZIJA, MIN_DIMENZIJA, PrikazKonzole, Raspored, dimenzijeEkrana, indeksCeka, kljucMesta, napoljuDugo,
   nazivMesta, nerasporedjeni, ogranici, polozaj, postavi, rotiraj, sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, ukloni,
 } from './ucionica.model';
 
@@ -254,7 +254,7 @@ interface Celija {
     .potvrdjen { color: var(--ok); font-family: var(--font-mono); font-size: 12px; }
     .kartica.predao { border-color: var(--ok); }
     .kartica.nije { opacity: .75; }
-    /* ukupno napolju >= PRAG_NAPOLJU_SEKUNDI: narandžasta, debeo okvir i traka sa leve strane (ne samo boja) */
+    /* ukupno napolju >= PRAG_IZLASKA_S: narandžasta, debeo okvir i traka sa leve strane (ne samo boja) */
     .kartica.napolju { border: 2px solid var(--warn); border-left-width: 8px; background: var(--warn-soft); box-shadow: 0 0 0 2px var(--warn-soft); }
     .kartica.napolju .znak { background: var(--surface); border: 1px solid var(--warn); }
     .znak.jak { font-weight: 700; border: 1px solid var(--warn); }
@@ -278,7 +278,6 @@ export class Ucionica {
 
   protected readonly MIN = MIN_DIMENZIJA;
   protected readonly MAX = MAX_DIMENZIJA;
-  protected readonly PRAG = PRAG_NAPOLJU_SEKUNDI;
   protected readonly formatPoena = formatPoena;
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly indeksCeka = indeksCeka;

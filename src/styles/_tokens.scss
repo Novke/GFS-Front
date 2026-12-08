@@ -129,13 +129,12 @@
   @include dan;
 }
 
-:root[data-mode="noc"] {
-  @include noc;
-}
-
 // `.rezim-noc` forsira noćne tokene za podstablo: INFO/PITANJE slajd sa tamnom temom prezentacije (TAMNA, PONOC) na
 // uvek dnevnom projektoru, da pločice, rezultati i podnožje ostanu čitljivi na tamnoj pozadini. Material komponente se
 // na slajdu ne koriste, pa se --mat-sys-* ovde ne ponavljaju (za razliku od `.rezim-dan` u _theme.scss).
+// Jedno pravilo za oba selektora (ista mesta u kaskadi kao ranije dva susedna pravila): noćni blok je ~1 kB, a globalni
+// stilovi ulaze u budžet početnog paketa (`e2e/lenji-editor.spec.ts`).
+:root[data-mode="noc"],
 .rezim-noc {
   @include noc;
 }

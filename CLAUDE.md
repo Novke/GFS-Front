@@ -519,6 +519,8 @@ online-only, the SW exists only for install and push.
   `getUserMedia` with `BarcodeDetector` or the lazy `jsqr` chunk (`data-access/citac-qr.ts`, in `allowedCommonJsDependencies`); denied or
   no camera: "Slikaj tablu" (`<input type=file accept=image/* capture=environment>`, decoded the same way), then spoken instructions per OS.
   `tokenIzQr` accepts only `nalog/cas/<token>` on the same origin and base (`Ovo nije QR za čekiranje.`).
+  Mode `rezim="racunar"` (test card of a „samo na računaru“ test, button „Skeniraj QR sa računara“): `racunarTokenIzQr` accepts only
+  `nalog/racunar/<token>` (`Ovo nije QR sa računara.`) and navigates to the existing approve page; texts per mode in `TEKSTOVI_SKENERA`.
 - **Teacher:** user menu "Instaliraj na telefon" -> `/podesavanja/obavestenja` (`features/podesavanja/pages/obavestenja-telefona.page.ts`:
   install guide, this device via `NastavnikPushApi` = `api/push`, kinds via `GET|PUT api/push/podesavanja`). A push opens
   `?obavestenja=otvori`: `ObavestenjaMeni` removes the parameter (`replaceUrl`) and opens the list. Timetable form: checkbox "Podsetnik
@@ -1747,7 +1749,11 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   `sabloni/:id` (editor, `unsavedChangesGuard`) sit before the `:id` matcher. `testovi/novo?nacin=online` opens the online form
   (toggle "Na papiru / Online"; the paper form is unchanged and stays the default). `testovi/:id` renders `ui/online-test` (behind
   `@defer`) when `TestDetails.nacin === 'ONLINE'`, else the old paper page. `testovi/:id/projektor` is a top-level route in
-  `app.routes.ts` (ProjectorLayout, `projekcija: true`): clock, `<base>/r`, entry code, "Predalo X od Y", no names.
+  `app.routes.ts` (ProjectorLayout, `projekcija: true`): time, `<base>/r`, entry code, "Predalo X od Y", no names. **Time is individual
+  (since 2026-12-08):** each student's time runs from his entry (from "Pokreni" for whoever entered before it), so there is no shared
+  countdown; the projector shows the duration ("45 min"), "Teče svakom od ulaska · preostalo vreme je na tvom ekranu" and "Poslednji završava
+  u 10:52" (`KonzolaTesta.najkasnijiRokMs`), all from `vremeProjektora` in `online.pravila.ts`. The console's "Vreme" column
+  (`StudentKonzole.rokMs`) and the student's clock (`PolaganjeStudenta.rokMs`) are per primerak; `SmenaTesta.rokMs` is only the base deadline.
 - **Teacher pieces:** `OnlineTestoviApi` (all of section 4, plus `banka/stablo?namena=TEST` and `banka/grupe/{id}/varijante` read here
   because `gfs/granice-featurea` forbids importing banka `data-access`), `online.pravila.ts` (clock, labels, tabs, points; duplicated from
   the student side on purpose for the same reason), `online-ispravke.ts` (`kljucIzTeksta`: "Ispravi ključ" text -> `OdgovorPolja`).
@@ -1800,7 +1806,8 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `ulazOtvoren`; the page resets its local state on `:id` change. Self logout (2 min) never while confirmation or `sledeci` is pending; it starts
     when the result is shown (or the plain "Predato" message without a result).
   - `ui/test-kartica.component`: a `samoRacunar` test that is not PREDATO, on a session that is not RACUNAR (`SesijaStudenta.racunar()`), shows
-    "Radi se na računaru: otvori <host>/r i skeniraj kod." (`data-test-racunar`) instead of the entry button. `ui/test-zadatak.component`:
+    "Radi se na računaru: otvori <host>/r i skeniraj kod." (`data-test-racunar`) instead of the entry button. Below it the in-app scanner in mode
+    `racunar` (`data-test-skener`, „Skeniraj QR sa računara“). `ui/test-zadatak.component`:
     `PRAVILO_VISE_TACNIH` under every VISE_TACNIH field (`aria-describedby`). `pages/racunar-odobri.page`: "Potvrdi samo ako sediš za tim
     računarom. Nastavnik na kraju proverava indeks." Subject tab "Testovi": unpublished allowed results with "privremeno".
   - Teacher: `ui/online-konzola` column "Indeks" (`Potvrdi` / `✓ HH:MM`, click = `ConfirmDialog` "Povuci"; after the smena closed `UnosDialog`
@@ -1811,6 +1818,15 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     Priprema and Uživo of `ui/online-test` (`PATCH .../podesavanja` at once). `ui/online-rezultati`: "Identitet nije potvrđen" and grey points.
   - Budgets: the initial closure is byte-for-byte unchanged (828 260 B of initial files, same as the merge commit; Angular reports 799.90 kB
     after the merge with `staging`); no e2e byte budget was touched.
+- **Dorada 8.12.:** test page: „Sledeći“ is the main (blue) button, „Predaj test“ is `dugme glavno opasno` (red, `--danger`), only in the
+  bottom bar. After a leave of >= 1 s (`NAJKRACI_IZLAZAK_MS`) a strip „Izašao si sa testa. Nastavnik vidi svaki izlazak i koliko je trajao.“
+  (`data-izasao`, in the `role="status"` area, „U redu“, 8 s) without taking focus. Result: the total is a separate card with the percent
+  (`procenat`, `zbirSaProcentom`: „20 od 20 · 100 %“, no percent when max is 0), also in the subject's test list; below it `ui/rezultati-dana`
+  shows the other online tests of the same day and subject with an available result (`GET predmeti` by name, `GET predmeti/{id}/testovi`,
+  `GET testovi`) and „Ukupno“ only when all are available. Console: row orange from `PRAG_IZLASKA_S` = 10 s total, „⚠ izašao“ bold, counter
+  „Izlazili: N“ filters like „Čekaju potvrdu“ (one filter at a time); the „Znaci“ cell stays a table cell (flex on the inner div). Native
+  `<option>` colours come from tokens globally (`_base.scss`, form-field tokens in `_theme.scss`); the night token block is one rule for
+  `:root[data-mode="noc"]` and `.rezim-noc` to stay inside the 800 000 B initial budget.
 - **e2e:** `e2e/mock-online-testovi.ts` (`mock.online`, no online tests by default; helpers `napravi(stanje, izmena, podesavanja)` (default
   `KLASICNA_PODESAVANJA` = behaviour before the dorada; `NOVA_PODESAVANJA` = new defaults), `zavrsiTest`, `otvoriUlaz`, `potvrdiIdentitet`,
   `racunarOdNastavnika`, `pokreniTest`,

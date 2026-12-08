@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Route } from '@playwright/test';
+import { toBuffer } from 'qrcode';
 
 import { expect, test } from './javna-mreza';
 import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
@@ -29,6 +30,19 @@ async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
     .map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(' | ')}`);
   expect(ozbiljna).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+
+/** Kontrast teksta i pozadine (WCAG), iz izračunatih `rgb(...)` boja. */
+function kontrast(a: string, b: string): number {
+  const l = (boja: string) => {
+    const [r, g, p] = boja.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * p;
+  };
+  const [x, y] = [l(a), l(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
 }
 
 /** Tela svih odgovora `api/public/nalog/testovi*` (provera tajnih ključeva). */
@@ -111,6 +125,66 @@ test.describe('online test: student', () => {
     expect(putovi).toEqual([0, 4]);
     await expect(page.locator('input[data-polje="a"]')).toHaveValue('13');
     await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/);
+  });
+
+  for (const rezim of ['dan', 'noc'] as const) {
+    test(`dugmad testa (${rezim}): „Sledeći“ je glavno (plavo), „Predaj test“ crveno u donjoj traci; na poslednjem zadatku nema drugog „Predaj“`, async ({ page, mock }) => {
+      await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
+      mock.studentPrijavljen = true;
+      const id = mock.online.napravi('U_TOKU');
+      await page.goto(`nalog/test/${id}`);
+      await page.locator('[data-udji]').click();
+      await expect(page.locator('app-test-zadatak')).toBeVisible();
+      const boje = (sel: string) => page.locator(sel).evaluate(el => {
+        const st = getComputedStyle(el);
+        // tokeni na samom dugmetu (javni deo ima svoj režim, ne nužno onaj sa korena)
+        const tok = st;
+        const rgb = (v: string) => { const d = document.createElement('i'); d.style.color = v; el.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+        return { pozadina: st.backgroundColor, tekst: st.color, primary: rgb(tok.getPropertyValue('--primary')),
+          danger: rgb(tok.getPropertyValue('--danger')) };
+      });
+      const sledeci = await boje('button[data-sledeci]');
+      expect(sledeci.pozadina).toBe(sledeci.primary);
+      expect(kontrast(sledeci.tekst, sledeci.pozadina)).toBeGreaterThanOrEqual(4.5);
+      const predaj = await boje('[data-predaj]');
+      expect(predaj.pozadina).toBe(predaj.danger);
+      expect(kontrast(predaj.tekst, predaj.pozadina)).toBeGreaterThanOrEqual(4.5);
+      await expect(page.locator('footer.dno [data-predaj]')).toHaveText('Predaj test');
+      // poslednji zadatak: nema „Sledeći“, a „Predaj“ je i dalje samo jedan, u donjoj traci
+      await page.locator('button[data-sledeci]').click();
+      await expect(page.locator('button[data-sledeci]')).toHaveCount(0);
+      await expect(page.locator('[data-predaj]')).toHaveCount(1);
+      await expect(page.getByRole('button', { name: /Predaj/ })).toHaveCount(1);
+    });
+  }
+
+  test('izlazak sa testa: kratak bez trake; duži (≥ 1 s) traka „Izašao si sa testa…“ bez krađe fokusa, „U redu“ je zatvara', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    const id = mock.online.napravi('U_TOKU');
+    await page.goto(`nalog/test/${id}`);
+    await page.locator('[data-udji]').click();
+    const polje = page.locator('input[data-polje="a"]');
+    await polje.click();
+    await polje.pressSequentially('1');
+    const izlazak = async (ms: number) => {
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await page.waitForTimeout(ms);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    };
+    // treptaj: događaji se šalju, traka se ne pokazuje
+    await izlazak(100);
+    await expect.poll(() => mock.online.dogadjaji.map(d => d.vrsta)).toEqual(['NAPUSTIO', 'VRATIO']);
+    await expect(page.locator('[data-izasao]')).toHaveCount(0);
+    // pravi izlazak: traka u oblasti role="status", fokus ostaje u polju i kucanje se nastavlja
+    await izlazak(1_200);
+    const traka = page.locator('[role="status"] [data-izasao]');
+    await expect(traka).toHaveText(/Izašao si sa testa\. Nastavnik vidi svaki izlazak i koliko je trajao\./);
+    expect(mock.online.dogadjaji.at(-1)!.trajanjeMs).toBeGreaterThanOrEqual(1_000);
+    expect(await polje.evaluate(el => el === document.activeElement)).toBe(true);
+    await page.keyboard.type('3');
+    await expect(polje).toHaveValue('13');
+    await traka.locator('[data-izasao-u-redu]').click();
+    await expect(page.locator('[data-izasao]')).toHaveCount(0);
   });
 
   test('zastoj servera: slike unapred, obaveštenje, uneto ostaje; posle povratka sve se sačuva i sat dobija pomeren rok', async ({ page, mock }) => {
@@ -199,6 +273,26 @@ test.describe('online test: student', () => {
     await expect(page.locator('[data-greska]')).toContainText('Test se radi na računaru u učionici.');
   });
 
+  test('kartica „samo na računaru“: „Skeniraj QR sa računara“ odbija QR čekiranja, a QR sa /r vodi na potvrdu u aplikaciji', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
+    const id = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
+    await page.goto('nalog/pocetna');
+    const skener = page.locator(`[data-test-kartica][data-test-id="${id}"] [data-test-skener]`);
+    await expect(skener.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+    const osnova = await page.evaluate(() => document.baseURI);
+    const qr = async (putanja: string) => ({
+      name: 'qr.png', mimeType: 'image/png', buffer: await toBuffer(new URL(putanja, osnova).href, { width: 400, margin: 4 }),
+    });
+    // isti put kao snimak kamere („Slikaj ekran“): slika se čita u browseru (BarcodeDetector ili jsqr)
+    await skener.locator('[data-fajl]').setInputFiles(await qr('nalog/cas/17.abc'));
+    await expect(skener.locator('[data-poruka-skenera]')).toHaveText('Ovo nije QR sa računara.');
+    await expect(page).toHaveURL(/\/nalog\/pocetna$/);
+    await skener.locator('[data-fajl]').setInputFiles(await qr(`nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}`));
+    await expect(page).toHaveURL(new RegExp(`/nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}$`));
+    await expect(page.locator('main')).toContainText(`Prijavi računar ${MockOnlineTestovi.BROJ_RACUNARA} kao`);
+  });
+
   test('dorada 4.12.: na računaru „Predato“ čeka potvrdu indeksa, pa privremeni zbir; ✓ / ✗ tek kad se smena zatvori', async ({ page, mock }) => {
     test.slow();
     const tela = telaTestova(page);
@@ -283,6 +377,32 @@ test.describe('online test: student', () => {
     await expect(page.locator('app-test-zadatak')).toBeVisible({ timeout: 12_000 });
     await expect(page.locator('[data-stavka="1"]')).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('[data-stavka="2"]')).not.toHaveAttribute('aria-current', 'step');
+  });
+
+  test('posle predaje drugog testa istog dana: rezultat sa procentom, ispod prvi test i „Ukupno“, sama odjava radi', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const bezPotvrde = { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false };
+    const prvi = mock.online.napravi('U_TOKU', {}, bezPotvrde);
+    mock.online.predaoStudent(prvi, { 1: '13', 2: 2 });
+    const drugi = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, bezPotvrde);
+    await page.goto(`nalog/test/${drugi}`);
+    await page.locator('[data-udji]').click();
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    await page.locator('input[data-polje="a"]').fill('13');
+    await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/, { timeout: 5_000 });
+    await page.locator('[data-predaj]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Predaj' }).click();
+    // trenutni: krupno sa procentom; ispod prvi test u svojoj kartici i ukupno
+    await expect(page.locator('[data-ukupno]')).toHaveText(/Osvojio si 3 od 5 · 60 %/);
+    const dan = page.locator('[data-rezultati-dana]');
+    await expect(dan.locator(`[data-rezultat-dana="${prvi}"]`)).toContainText('Kolokvijum 1');
+    await expect(dan.locator(`[data-rezultat-dana="${prvi}"]`)).toContainText('5 od 5 · 100 %');
+    await expect(dan.locator(`[data-rezultat-dana="${drugi}"]`)).toHaveCount(0);
+    await expect(dan.locator('[data-ukupno-dana]')).toHaveText(/Ukupno\s*8 od 10 · 80 %/);
+    await expect(page.locator('[data-sama-odjava]')).toContainText('Ovaj računar se sam odjavljuje za');
+    expect(mock.zahteviZa(`public/nalog/testovi/${prvi}/rezultat`, 'GET')).toHaveLength(0);
+    await bezOzbiljnihKrsenja(page);
   });
 
   test('N6: na niskom prozoru (1366x768) slika zadatka je ograničena, polje u fokusu nije ispod trake „Predaj test“', async ({ page, mock }) => {
