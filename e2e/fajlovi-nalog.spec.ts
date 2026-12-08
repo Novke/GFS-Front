@@ -13,7 +13,7 @@ import { FAJL_EXCEL, FAJL_HTML, FAJL_WORD, PREDMET, PREZENTACIJA } from './mock-
  * zaglavlja servera (CSP sa `sandbox`) i `X-Frame-Options` hosta, a skripta materijala proverava šta vidi iz peskovnika.
  */
 
-const API_NALOGA = /^(GET|POST) \/api\/public\/nalog\/(ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/(mejl|prikaz)|ankete|ankete\/\d+\/glas)$|^GET \/api\/public\/nalog\/(obavestenja|push)$|^GET \/api\/public\/mediji\/[\w-]+$/;
+const API_NALOGA = /^(GET|POST) \/api\/public\/nalog\/(testovi|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/(mejl|prikaz)|ankete|ankete\/\d+\/glas)$|^GET \/api\/public\/nalog\/(obavestenja|push)$|^GET \/api\/public\/mediji\/[\w-]+$/;
 
 async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
   await expect

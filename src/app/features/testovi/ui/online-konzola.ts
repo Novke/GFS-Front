@@ -1,0 +1,310 @@
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { MatCheckbox } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIcon } from '@angular/material/icon';
+import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { Observable, Subscription, filter } from 'rxjs';
+
+import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
+import { StatusChip } from '../../../shared/ui/status-chip';
+import { OnlineTestoviApi } from '../data-access/online-testovi.api';
+import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
+import {
+  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, formatSata, vremeIzIso,
+} from '../data-access/online.pravila';
+import { RacunarDialog } from './racunar-dialog';
+import { UnosDialog } from './unos-dialog';
+
+/** Ušao, nije poništen, a indeks nije potvrđen (isto što broji server u `cekajuPotvrdu`). */
+export function cekaPotvrdu(s: StudentKonzole): boolean {
+  return s.identitetPotvrdjen === null && s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN';
+}
+
+/**
+ * Tab **Uživo** online testa (spec 12, plan 4.3): konzola na 3 s dok je strana vidljiva. Po studentu stanje, popunjenost, preostalo
+ * vreme, meki znaci (napuštanja, promena uređaja, druga mreža, računar) i radnje: produži (jednom ili svima), vrati predat
+ * primerak, poništi (sa napomenom), prepisivao. Kad se stanje testa promeni (pokrenut, završen), javlja roditelju.
+ *
+ * Potvrda indeksa (spec 24.3): kolona „Indeks“ sa „Potvrdi“ ili „✓ 10:12“ (klik nudi „Povuci“), brojač „Čekaju potvrdu: N“ koji
+ * i filtrira, i „Prijavi računar umesto studenta“. Na telefonu nastavnika (do 600 px) ostaju ime, indeks, stanje i „Potvrdi“, a
+ * ostale radnje su u meniju reda.
+ */
+@Component({
+  selector: 'app-online-konzola',
+  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (k(); as k) {
+      <div class="vrh">
+        <p class="zbir" data-zbir>Ušlo {{ k.usli }} · predalo {{ k.predalo }} od {{ k.ukupno }}</p>
+        @if (k.potvrdaIdentiteta) {
+          <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="samoNepotvrdjeni()"
+                  [attr.aria-pressed]="samoNepotvrdjeni()" (click)="samoNepotvrdjeni.set(!samoNepotvrdjeni())" data-cekaju-potvrdu>
+            Čekaju potvrdu: {{ k.cekajuPotvrdu }}
+          </button>
+        }
+        <span class="razmak"></span>
+        @if (k.stanje !== 'ZAVRSEN') {
+          <button matButton="outlined" type="button" (click)="prijaviRacunar()" data-prijavi-racunar>
+            <mat-icon svgIcon="computer" aria-hidden="true" />Prijavi računar umesto studenta
+          </button>
+        }
+        @if (k.stanje === 'U_TOKU') {
+          <button matButton="outlined" type="button" (click)="produzi(null)" data-produzi-svima>
+            <mat-icon svgIcon="timer" aria-hidden="true" />Produži svima
+          </button>
+        }
+      </div>
+      <div class="tabela-okvir">
+        <table class="tabela">
+          <caption class="sr-only">Konzola testa</caption>
+          <thead>
+            <tr>
+              <th scope="col">Student</th>
+              @if (k.potvrdaIdentiteta) { <th scope="col">Indeks</th> }
+              <th scope="col" class="siroko">Grupa</th><th scope="col">Stanje</th><th scope="col" class="siroko">Popunjeno</th>
+              <th scope="col" class="siroko">Vreme</th><th scope="col" class="siroko">Znaci</th><th scope="col" class="siroko">Prepisivao</th>
+              @if (k.stanje === 'ZAVRSEN') { <th scope="col" class="siroko">Poeni</th> }
+              <th scope="col"><span class="sr-only">Radnje</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of prikazani(); track s.primerakId) {
+              <tr [attr.data-primerak]="s.primerakId">
+                <td class="student">{{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span></td>
+                @if (k.potvrdaIdentiteta) {
+                  <td class="identitet">
+                    @if (s.identitetPotvrdjen; as t) {
+                      <button matButton type="button" class="potvrdjen" (click)="povuci(s)"
+                              [attr.aria-label]="'Indeks potvrđen u ' + vremeIzIso(t) + ': ' + s.ime + ' ' + s.prezime + '. Povuci potvrdu'"
+                              data-potvrdjen>✓ {{ vremeIzIso(t) }}</button>
+                    } @else if (s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN') {
+                      <button matButton="filled" type="button" (click)="potvrdi(s)" [attr.aria-label]="'Potvrdi indeks: ' + s.ime + ' ' + s.prezime"
+                              data-potvrdi-identitet>Potvrdi</button>
+                    } @else {
+                      <span class="tiho">—</span>
+                    }
+                  </td>
+                }
+                <td class="siroko">{{ s.grupaTesta ?? '—' }}</td>
+                <td><app-status-chip [tekst]="stanjePrimerka(s)" [ton]="ton(s)" /></td>
+                <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td>
+                <td class="broj siroko">{{ vreme(s) }}@if (s.produzenjeMin) { <span class="tiho"> (+{{ s.produzenjeMin }})</span> }</td>
+                <td class="znaci siroko">
+                  @if (s.racunar) { <span title="Radi na računaru u laboratoriji">računar</span> }
+                  @if (s.napustanja) { <span class="znak" data-napustanja>izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span> }
+                  @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
+                  @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
+                </td>
+                <td class="siroko"><mat-checkbox [checked]="s.prepisivao" (change)="prepisivao(s, $event.checked)"
+                                  [aria-label]="'Prepisivao: ' + s.ime + ' ' + s.prezime" data-prepisivao /></td>
+                @if (k.stanje === 'ZAVRSEN') { <td class="broj siroko">{{ formatPoena(s.poeni) }}</td> }
+                <td class="radnje siroko">
+                  @if (s.stanje === 'RADI' || s.stanje === 'CEKA') {
+                    <button matButton type="button" (click)="produzi(s)" data-produzi>Produži</button>
+                  }
+                  @if (s.stanje === 'PREDAO' && k.stanje === 'U_TOKU') {
+                    <button matButton type="button" (click)="vrati(s)" data-vrati>Vrati</button>
+                  }
+                  @if (s.stanje !== 'PONISTEN' && s.stanje !== 'NIJE_USAO') {
+                    <button matButton type="button" class="opasno" (click)="ponisti(s)" data-ponisti>Poništi</button>
+                  }
+                </td>
+                <td class="meni-reda">
+                  <button matIconButton type="button" [matMenuTriggerFor]="meni" [matMenuTriggerData]="{ s }"
+                          [attr.aria-label]="'Radnje: ' + s.ime + ' ' + s.prezime" data-meni-reda>
+                    <mat-icon svgIcon="more_vert" aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td class="tiho" colspan="12">{{ samoNepotvrdjeni() ? 'Niko ne čeka potvrdu.' : 'Nema studenata.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <mat-menu #meni="matMenu">
+        <ng-template matMenuContent let-s="s">
+          @if (s.stanje === 'RADI' || s.stanje === 'CEKA') {
+            <button mat-menu-item type="button" (click)="produzi(s)">Produži</button>
+          }
+          @if (s.stanje === 'PREDAO' && k.stanje === 'U_TOKU') {
+            <button mat-menu-item type="button" (click)="vrati(s)">Vrati u rad</button>
+          }
+          <button mat-menu-item type="button" (click)="prepisivao(s, !s.prepisivao)">
+            {{ s.prepisivao ? 'Skini „prepisivao“' : 'Označi „prepisivao“' }}
+          </button>
+          @if (s.stanje !== 'PONISTEN' && s.stanje !== 'NIJE_USAO') {
+            <button mat-menu-item type="button" class="opasno" (click)="ponisti(s)">Poništi</button>
+          }
+        </ng-template>
+      </mat-menu>
+    } @else {
+      <p class="tiho">Učitavanje konzole…</p>
+    }
+  `,
+  styles: `
+    :host { display: block; }
+    .vrh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+    .zbir { margin: 0; font-size: 18px; font-weight: 600; }
+    .tiho { color: var(--ink-2); }
+    .tabela-okvir { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+    .tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .tabela th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: left; white-space: nowrap; }
+    .tabela td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    .broj { font-family: var(--font-mono); white-space: nowrap; }
+    .znaci { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12.5px; }
+    .znak { padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); }
+    .radnje { white-space: nowrap; }
+    .razmak { flex: 1; }
+    .cekaju.ukljuceno { background: var(--warn-soft); }
+    .indeks { color: var(--ink-2); font-family: var(--font-mono); }
+    .identitet { white-space: nowrap; }
+    .potvrdjen { color: var(--ok); font-family: var(--font-mono); }
+    .meni-reda { display: none; }
+    @media (max-width: 600px) {
+      .vrh { gap: 8px; }
+      .razmak { display: none; }
+      .siroko { display: none; }
+      .meni-reda { display: table-cell; width: 40px; padding: 0 4px; }
+      .tabela td, .tabela th { padding: 6px 6px; }
+      .student { overflow-wrap: anywhere; }
+      .indeks { display: block; }
+    }
+    .opasno { color: var(--danger); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  `,
+})
+export class OnlineKonzola {
+  readonly testId = input.required<number>();
+  readonly stanjeTesta = input.required<StanjeOnline>();
+  readonly promenaStanja = output<void>();
+
+  private readonly api = inject(OnlineTestoviApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly dokument = inject(DOCUMENT);
+  protected readonly k = signal<KonzolaTesta | null>(null);
+  private readonly pomak = signal(0);
+  private readonly sada = signal(Date.now());
+  protected readonly formatPoena = formatPoena;
+  private zahtev?: Subscription;
+  protected readonly stanjePrimerka = (s: StudentKonzole) => NAZIV_STANJA_PRIMERKA[s.stanje];
+  protected readonly ton = (s: StudentKonzole) => TON_STANJA_PRIMERKA[s.stanje];
+  private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
+  protected readonly vremeIzIso = vremeIzIso;
+  /** filter „Čekaju potvrdu“ */
+  protected readonly samoNepotvrdjeni = signal(false);
+  protected readonly prikazani = computed(() => {
+    const k = this.k();
+    if (!k) return [];
+    return this.samoNepotvrdjeni() ? k.studenti.filter(s => cekaPotvrdu(s)) : k.studenti;
+  });
+
+  constructor() {
+    const upit = () => {
+      if (this.dokument.visibilityState === 'hidden' || (this.zahtev && !this.zahtev.closed)) return;
+      this.zahtev = this.api.konzola(this.testId(), { tiho: true }).subscribe({ next: k => this.primi(k), error: () => undefined });
+    };
+    const t = setInterval(upit, KONZOLA_MS);
+    const tik = setInterval(() => this.sada.set(Date.now()), 1_000);
+    const slusalac = () => upit();
+    this.dokument.addEventListener('visibilitychange', slusalac);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(t);
+      clearInterval(tik);
+      this.dokument.removeEventListener('visibilitychange', slusalac);
+      this.zahtev?.unsubscribe();
+    });
+    effect(() => {
+      this.testId();
+      queueMicrotask(upit);
+    });
+  }
+
+  private primi(k: KonzolaTesta): void {
+    this.k.set(k);
+    this.pomak.set(k.serverVremeMs - Date.now());
+    if (k.stanje !== this.stanjeTesta()) {
+      this.promenaStanja.emit();
+    }
+  }
+
+  protected vreme(s: StudentKonzole): string {
+    if (s.stanje === 'PREDAO') return s.predato ? `predao ${vremeIzIso(s.predato)}` : 'predao';
+    const rok = s.rokMs ?? this.rok();
+    if (rok === null || (s.stanje !== 'RADI' && s.stanje !== 'CEKA')) return '—';
+    return formatSata(rok - (this.sada() + this.pomak()));
+  }
+
+  private akcija(o: Observable<KonzolaTesta>): void {
+    o.subscribe(k => this.primi(k));
+  }
+
+  protected produzi(s: StudentKonzole | null): void {
+    UnosDialog.otvori(this.dialog, {
+      naslov: s ? `Produži: ${s.ime} ${s.prezime}` : 'Produži svima',
+      tekst: s ? 'Koliko minuta dodaješ ovom studentu?' : 'Koliko minuta dodaješ svima koji još rade?',
+      labela: 'Minuti', potvrdi: 'Produži', pocetno: '5', pomoc: 'Od 1 do 120.',
+      proveri: v => (/^\d{1,3}$/u.test(v) && +v >= 1 && +v <= 120 ? null : 'Unesi ceo broj od 1 do 120.'),
+    }).pipe(filter((v): v is string => typeof v === 'string'))
+      .subscribe(v => this.akcija(this.api.produzi(this.testId(), Number(v), s?.primerakId ?? null)));
+  }
+
+  protected vrati(s: StudentKonzole): void {
+    ConfirmDialog.otvori(this.dialog, {
+      naslov: 'Vratiti predat test?', tekst: `${s.ime} ${s.prezime} ponovo može da menja odgovore do svog roka.`, potvrdi: 'Vrati',
+    }).pipe(filter(Boolean)).subscribe(() => this.akcija(this.api.vrati(this.testId(), s.primerakId)));
+  }
+
+  protected ponisti(s: StudentKonzole): void {
+    UnosDialog.otvori(this.dialog, {
+      naslov: `Poništiti test: ${s.ime} ${s.prezime}?`,
+      tekst: 'Primerak se zatvara i ne boduje se. Napomena ostaje uz primerak.',
+      labela: 'Napomena', potvrdi: 'Poništi', destruktivno: true,
+    }).pipe(filter((v): v is string => typeof v === 'string'))
+      .subscribe(n => this.akcija(this.api.ponisti(this.testId(), s.primerakId, n)));
+  }
+
+  protected prepisivao(s: StudentKonzole, da: boolean): void {
+    this.akcija(this.api.prepisivao(this.testId(), s.primerakId, da));
+  }
+
+  /** Potvrda indeksa; posle zatvaranja smene (student je otišao) traži napomenu. */
+  protected potvrdi(s: StudentKonzole): void {
+    if (this.k()?.smena.zatvorena) {
+      UnosDialog.otvori(this.dialog, {
+        naslov: `Potvrditi indeks: ${s.ime} ${s.prezime}?`,
+        tekst: 'Smena je zatvorena: napiši kako si proverio indeks (do 200 znakova).',
+        labela: 'Napomena', potvrdi: 'Potvrdi',
+        proveri: v => (v.length <= 200 ? null : 'Najviše 200 znakova.'),
+      }).pipe(filter((v): v is string => typeof v === 'string'))
+        .subscribe(n => this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: true, napomena: n })));
+      return;
+    }
+    this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: true, napomena: null }));
+  }
+
+  protected povuci(s: StudentKonzole): void {
+    ConfirmDialog.otvori(this.dialog, {
+      naslov: `Povući potvrdu indeksa: ${s.ime} ${s.prezime}?`,
+      tekst: 'Dok indeks nije potvrđen, test se ne računa i student ne vidi rezultat. Potvrda se povlači i na drugim testovima '
+        + 'istog dana sa istog računara.',
+      potvrdi: 'Povuci',
+    }).pipe(filter(Boolean)).subscribe(() =>
+      this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: false, napomena: null })));
+  }
+
+  protected prijaviRacunar(): void {
+    const k = this.k();
+    if (!k) return;
+    RacunarDialog.otvori(this.dialog, {
+      testId: this.testId(),
+      studenti: k.studenti.filter(s => s.stanje !== 'PONISTEN' && s.stanje !== 'PREDAO'),
+      potvrdaIdentiteta: k.potvrdaIdentiteta,
+    }).subscribe(nova => {
+      if (nova) this.primi(nova);
+    });
+  }
+}
