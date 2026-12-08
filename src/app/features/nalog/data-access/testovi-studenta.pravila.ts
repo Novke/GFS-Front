@@ -15,6 +15,13 @@ export const SAMOSTALNA_ODJAVA_MS = 120_000;
 /** Server prima izmenu do 10 s posle roka (spec 12); posle toga front čita stanje. */
 export const POSLE_ROKA_MS = 11_000;
 /**
+ * Čuvanje i čitanje stanja tokom testa bez odgovora ovoliko je isto što i server koji ne odgovara (hibernacija mašine:
+ * veza ne puca nego stoji): obaveštenje i uobičajeno ponavljanje. Zakasneli original je bezopasan: čitanje ništa ne menja,
+ * a čuvanje nosi `rev` (server zaključava primerak i odbija drugi sa istim `rev` kao „Zastarela izmena.“, posle čega se
+ * stanje čita i šalje poslednje uneto).
+ */
+export const ZAHTEV_ISTICE_MS = 15_000;
+/**
  * Tokom testa (vidljiva kartica) stanje se čita najviše jednom u 30 s, uz rasipanje do 5 s da ceo razred ne pita u istoj
  * sekundi: rok pomeren posle zastoja servera (nadoknada) ili produženjem nastavnika stiže i studentu koji ništa ne kuca.
  */

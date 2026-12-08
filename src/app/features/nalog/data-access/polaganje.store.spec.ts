@@ -275,6 +275,75 @@ describe('PolaganjeStore', () => {
       http.expectNone(`${URL}/zadaci/1`);
     });
 
+    it('čuvanje bez odgovora 15 s (hibernacija: veza stoji): obaveštenje, pa uspešan ponovni pokušaj; ništa se ne gubi', () => {
+      ucitaj();
+      store.unesi(1, 'a', '1');
+      vi.advanceTimersByTime(800);
+      const visi = http.expectOne(`${URL}/zadaci/1`);
+      vi.advanceTimersByTime(14_999);
+      expect(store.nedostupan()).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(visi.cancelled).toBe(true);
+      expect(store.nedostupan()).toBe(true);
+      expect(store.zadaci()[1]).toMatchObject({ status: 'greska', uneto: { a: '1' } });
+      store.unesi(1, 'a', '12'); // kuca dalje
+      vi.advanceTimersByTime(2_000);
+      const r = http.expectOne(`${URL}/zadaci/1`);
+      expect(r.request.body).toEqual({ rev: 0, uneto: { a: '12' } });
+      r.flush({ rev: 1, sacuvano: '2026-12-09T10:50:00' });
+      expect(store.nedostupan()).toBe(false);
+      http.expectOne(URL).flush(polaganje({ zadaci: [zadatak(1, { uneto: { a: '12' }, rev: 1 }), zadatak(2)] }));
+      expect(store.zadaci()[1]).toMatchObject({ status: 'cisto', uneto: { a: '12' } });
+    });
+
+    it('zakasneli original posle isteka: ponovni pokušaj dobija 409 zastarelo, čita stanje i šalje poslednje uneto', () => {
+      ucitaj();
+      store.unesi(1, 'a', '1');
+      vi.advanceTimersByTime(800);
+      http.expectOne(`${URL}/zadaci/1`);
+      vi.advanceTimersByTime(15_000);
+      store.unesi(1, 'a', '15');
+      vi.advanceTimersByTime(2_000);
+      // server je u međuvremenu ipak upisao original (rev 1, „1“)
+      http.expectOne(`${URL}/zadaci/1`).flush({ reason: 'Zastarela izmena.' }, { status: 409, statusText: 'Conflict' });
+      http.expectOne(URL).flush(polaganje({ zadaci: [zadatak(1, { uneto: { a: '1' }, rev: 1 }), zadatak(2)] }));
+      const r = http.expectOne(`${URL}/zadaci/1`);
+      expect(r.request.body).toEqual({ rev: 1, uneto: { a: '15' } });
+      r.flush({ rev: 2, sacuvano: '2026-12-09T10:50:30' });
+      http.match(URL).forEach(x => x.flush(polaganje({ zadaci: [zadatak(1, { uneto: { a: '15' }, rev: 2 }), zadatak(2)] })));
+      expect(store.zadaci()[1]).toMatchObject({ status: 'cisto', uneto: { a: '15' }, rev: 2 });
+    });
+
+    it('čitanje bez odgovora 15 s: obaveštenje i ponovno čitanje (osvezi se ne gomila dok visi)', () => {
+      ucitaj();
+      store.osvezi();
+      const visi = http.expectOne(URL);
+      store.osvezi();
+      http.expectNone(URL);
+      vi.advanceTimersByTime(15_000);
+      expect(visi.cancelled).toBe(true);
+      expect(store.nedostupan()).toBe(true);
+      vi.advanceTimersByTime(2_000);
+      http.expectOne(URL).flush(polaganje());
+      expect(store.nedostupan()).toBe(false);
+    });
+
+    it('predaja koja visi: posle 15 s obaveštenje, bez drugog zahteva (ponovljena predaja nije uspeh); odgovor ga skida', async () => {
+      ucitaj();
+      const p = store.predaj();
+      await vi.advanceTimersByTimeAsync(0);
+      const r = http.expectOne(`${URL}/predaj`);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(store.nedostupan()).toBe(true);
+      expect(r.cancelled).toBe(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      http.expectNone(`${URL}/predaj`);
+      r.flush(polaganje({ faza: 'PREDATO', predato: '2026-12-09T10:43:01' }));
+      expect(await p).toBeNull();
+      expect(store.nedostupan()).toBe(false);
+      expect(store.faza()).toBe('PREDATO');
+    });
+
     it('prvo učitavanje strane bez veze: čita ponovo i posle uspeha nema poruke „Test nije učitan.“', () => {
       store.ucitaj(7);
       http.expectOne(URL).error(new ProgressEvent('error'));
