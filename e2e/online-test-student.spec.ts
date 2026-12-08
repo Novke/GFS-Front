@@ -121,12 +121,15 @@ test.describe('online test: student', () => {
     await page.locator('[data-udji]').click();
     await expect(page.locator('app-test-zadatak')).toBeVisible();
     await expect(page.locator('[data-sat]')).toHaveText(/4[45]:\d\d/);
-    // obe slike preuzete unapred (blob:), i ona drugog zadatka koji student još nije otvorio
+    // obe slike preuzete unapred (blob:), i ona drugog zadatka koji student još nije otvorio; vidljiva slika nikad ne ide kao
+    // poseban mrežni <img> (svaka slika jednim zahtevom)
     await expect(page.locator('img[data-svg="zadatak"]')).toHaveAttribute('src', /^blob:/);
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource')
       .filter(e => e.name.includes('/api/public/mediji/svg-ot-')).map(e => new URL(e.name).pathname))
-      .then(p => [...new Set(p)].sort()))
+      .then(p => [...new Set(p)].sort()), { timeout: 20_000 }) // ostale slike stižu iz reda, prva posle 2-12 s
       .toEqual(['/api/public/mediji/svg-ot-1', '/api/public/mediji/svg-ot-2']);
+    expect(await page.evaluate(() => performance.getEntriesByType('resource')
+      .filter(e => e.name.includes('/api/public/mediji/svg-ot-')).length), 'jedan zahtev po slici').toBe(2);
 
     // server (i mašina) ne rade: svaki API zahtev pada, uključujući slike
     const prekid = (r: Route) => r.abort('connectionrefused');
