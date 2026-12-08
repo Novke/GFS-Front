@@ -14,8 +14,10 @@ import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
 /** Banka namene TEST (fikstura banke ima samo PREDAVANJE): jedna tema sa dva tipa. */
 /** Material select: otvori panel i klikni opciju po `data-vrednost`. */
 async function izaberi(page: Page, izbor: Locator, vrednost: string): Promise<void> {
+  await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
   await izbor.click();
   await page.locator(`mat-option[data-vrednost="${vrednost}"]`).click();
+  await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
 }
 
 function bankaTesta(mock: MockApi): void {
