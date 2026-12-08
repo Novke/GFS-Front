@@ -11,6 +11,7 @@ import { predlogGodine, prikazIndeksa } from '../../../shared/util/indeks';
 import { NalogApi } from '../data-access/nalog.api';
 import { IndeksIGodina, PORUKA_KOD_POSLAT, StudentJa } from '../data-access/nalog.models';
 import { porukaGreske } from '../data-access/nalog.pravila';
+import { NA_TEST_RACUNARA } from '../data-access/racunar.guard';
 import { status } from '../data-access/portal.pravila';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
@@ -32,8 +33,8 @@ type Korak = 'provera' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 'kod' | 'got
 /**
  * Prijava računara u laboratoriji (`/r`, javna; online testovi faza 2, spec 11 i plan 5.1). QR sa adresom
  * `<base>/nalog/racunar/<token>` i veliki broj od 4 cifre; student ga skenira telefonom na kome je već prijavljen i potvrdi, a
- * ova strana pita `GET racunar/zahtev` na 3 s (samo dok je QR na ekranu i strana vidljiva) i na ODOBREN ide na nalog (kolačić
- * sesije RACUNAR postavlja server). Zahtev se sam obnavlja pred istek najviše {@link NAJVISE_OBNOVA} puta, pa strana staje.
+ * ova strana pita `GET racunar/zahtev` na 3 s (samo dok je QR na ekranu i strana vidljiva) i na ODOBREN ide pravo na test
+ * (`nalog/test`, izbor testa; kolačić sesije RACUNAR postavlja server; Početnu računar nikad ne vidi). Zahtev se sam obnavlja pred istek najviše {@link NAJVISE_OBNOVA} puta, pa strana staje.
  * Kad je neko već prijavljen: „Nastavi kao …“ ili „Odjavi i prijavi mene“. „Imam kod“: indeks + kod sa mejla ili od nastavnika,
  * prijava sa `racunar: true`. Zove samo `api/public/nalog/*`.
  */
@@ -189,7 +190,9 @@ export class RacunarPage {
   }
 
   protected nastavi(): void {
-    void this.router.navigateByUrl('nalog/pocetna');
+    // telefonska sesija (KOD) na računaru: izbor testa je pošalje na Početnu i skine oznaku
+    this.sesija.oznaciRacunar(true);
+    void this.router.navigateByUrl(NA_TEST_RACUNARA);
   }
 
   protected odjaviPaPrijavi(): void {
@@ -199,6 +202,7 @@ export class RacunarPage {
       this.salje.set(false);
       this.ja.set(null);
       this.sesija.ja.set(null);
+      this.sesija.oznaciRacunar(false);
       this.noviZahtev(true);
     };
     this.nalog.odjavi().subscribe({ next: dalje, error: dalje });
@@ -308,6 +312,7 @@ export class RacunarPage {
   private prijavljen(): void {
     this.cekanjeSub?.unsubscribe();
     this.korak.set('gotovo');
-    void this.router.navigateByUrl('nalog/pocetna', { replaceUrl: true });
+    this.sesija.oznaciRacunar(true);
+    void this.router.navigateByUrl(NA_TEST_RACUNARA, { replaceUrl: true });
   }
 }

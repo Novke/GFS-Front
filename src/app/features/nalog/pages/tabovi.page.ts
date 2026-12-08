@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, DOCUMENT, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, DOCUMENT, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
@@ -8,10 +8,11 @@ import { postaviManifest } from '../../../core/pwa/manifest';
 import { AnketeStudentaStore } from '../data-access/ankete-studenta.store';
 import { CasApi } from '../data-access/cas.api';
 import { NalogApi } from '../data-access/nalog.api';
+import { NA_TEST_RACUNARA } from '../data-access/racunar.guard';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { CasIzvodjenje, CasUToku } from '../data-access/cas.models';
 import { opisUToku } from '../data-access/cas.pravila';
-import { jeTabCas, putanjaPrijave, sledeciUpitTrakeMs, status } from '../data-access/portal.pravila';
+import { jeTabCas, odbijenoNaRacunaru, putanjaPrijave, sledeciUpitTrakeMs, status } from '../data-access/portal.pravila';
 import { AnketaListComponent } from '../ui/anketa-list.component';
 import { ZvonoNaloga } from '../ui/zvono-naloga.component';
 
@@ -47,11 +48,15 @@ export function tabIzUrla(url: string): TabNaloga {
  * Ljuska pita na 10 s ± 2 s dok je student na času, 30 s dok je predavanje grupe u toku, inače na
  * 60 s, i odmah kad se stranica vrati u prvi plan; skrivena stranica ne pita. Na tabu Čas ljuska ne pita i ne crta traku
  * (Čas pita sam). 401 vodi na prijavu sa povratkom na trenutnu stranu; 429 i greška mreže samo odlažu sledeći upit.
+ *
+ * **Računar u učionici** (sesija RACUNAR, 9.12.2026): samo ime, „Odjavi“ i strana, bez tabova, zvona, traka i anketa i bez
+ * upita; čuvar `samoTestNaRacunaru` (ruta) ga ionako šalje na `nalog/test`, ovo je druga linija.
  */
 @Component({
   selector: 'app-nalog-tabovi',
   imports: [AnketaListComponent, MatButton, RouterLink, RouterOutlet, ZvonoNaloga],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.racunar-ljuska]': 'sesija.racunar()' },
   template: `
     @if (sesija.racunar()) {
       <div class="racunar" role="status" data-racunar-traka>
@@ -59,6 +64,10 @@ export function tabIzUrla(url: string): TabNaloga {
         <button type="button" mat-stroked-button class="traka-dugme" [disabled]="odjavljuje()" (click)="odjaviRacunar()" data-racunar-odjavi>Odjavi</button>
       </div>
     }
+    @if (sesija.racunar()) {
+      <!-- računar u učionici vidi samo test (čuvar samoTestNaRacunaru ga ionako vraća na nalog/test): bez tabova, zvona, traka i anketa -->
+      <router-outlet />
+    } @else {
     @if (traka(); as iz) {
       <div class="traka" role="status" data-traka>
         <span class="traka-tekst"><strong>Prezentacija je počela</strong>@if (iz.naziv) { · {{ iz.naziv }}}</span>
@@ -94,9 +103,11 @@ export function tabIzUrla(url: string): TabNaloga {
         <span class="ikona" aria-hidden="true">●</span>Ja
       </a>
     </nav>
+    }
   `,
   styles: `
     :host { display: block; padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+    :host(.racunar-ljuska) { padding-bottom: 0; }
     .traka {
       position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin: 0 0 12px;
       padding: 10px 12px 10px 16px; border: 1px solid var(--ok); border-radius: var(--radius-sm); background: var(--ok-soft);
@@ -164,6 +175,15 @@ export class NalogTabovi {
   constructor() {
     const destroyRef = inject(DestroyRef);
     postaviManifest(this.dokument, 'student');
+    // druga linija iza čuvara: čim strana sazna da je sesija RACUNAR (Početna, Ja čitaju `ja`), nazad na test
+    effect(() => {
+      if (this.sesija.racunar()) {
+        untracked(() => {
+          this.sesija.oznaciRacunar(true);
+          void this.router.navigateByUrl(`/${NA_TEST_RACUNARA}`, { replaceUrl: true });
+        });
+      }
+    });
     this.router.events.pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed(destroyRef)).subscribe(e => {
       const pre = this.tab();
       this.url.set(e.urlAfterRedirects);
@@ -199,6 +219,7 @@ export class NalogTabovi {
     this.odjavljuje.set(true);
     const kraj = () => {
       this.sesija.ja.set(null);
+      this.sesija.oznaciRacunar(false);
       void this.router.navigateByUrl('r', { replaceUrl: true });
     };
     this.nalog.odjavi().subscribe({ next: kraj, error: kraj });
@@ -206,7 +227,8 @@ export class NalogTabovi {
 
   private upit(): void {
     this.zaustaviTajmer();
-    if (this.gotovo || this.tab() === 'cas' || (this.zahtev && !this.zahtev.closed) || this.dokument.hidden) {
+    // RACUNAR: server ionako odbija sve van testa (403), pa ljuska ne pita za čas i ankete
+    if (this.gotovo || this.sesija.racunar() || this.tab() === 'cas' || (this.zahtev && !this.zahtev.closed) || this.dokument.hidden) {
       return;
     }
     this.zahtev = this.api.stanje().subscribe({
@@ -225,6 +247,13 @@ export class NalogTabovi {
         if (status(e) === 401) {
           this.gotovo = true;
           void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+          return;
+        }
+        if (odbijenoNaRacunaru(e)) {
+          // računar bez oznake (npr. obrisano skladište): server ga je prepoznao, pa nazad na test
+          this.gotovo = true;
+          this.sesija.oznaciRacunar(true);
+          void this.router.navigateByUrl(`/${NA_TEST_RACUNARA}`, { replaceUrl: true });
           return;
         }
         // 429: duže čekanje; mreža ili server: traka ostaje kakva je, sledeći upit redovno

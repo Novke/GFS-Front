@@ -1828,7 +1828,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   bottom bar. After a leave of >= 1 s (`NAJKRACI_IZLAZAK_MS`) a strip „Izašao si sa testa. Nastavnik vidi svaki izlazak i koliko je trajao.“
   (`data-izasao`, in the `role="status"` area, „U redu“, 8 s) without taking focus. Result: the total is a separate card with the percent
   (`procenat`, `zbirSaProcentom`: „20 od 20 · 100 %“, no percent when max is 0), also in the subject's test list; below it `ui/rezultati-dana`
-  shows the other online tests of the same day and subject with an available result (`GET predmeti` by name, `GET predmeti/{id}/testovi`,
+  shows the other online tests of the same day and subject with an available result (`predmetId` of the result, or `GET predmeti` by name from an older backend, `GET predmeti/{id}/testovi`,
   `GET testovi`) and „Ukupno“ only when all are available. Console: row orange from `PRAG_IZLASKA_S` = 10 s total, „⚠ izašao“ bold, counter
   „Izlazili: N“ filters like „Čekaju potvrdu“ (one filter at a time); the „Znaci“ cell stays a table cell (flex on the inner div). Native
   `<option>` colours come from tokens globally (`_base.scss`, form-field tokens in `_theme.scss`); the night token block is one rule for
@@ -1863,6 +1863,25 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   axe day/night) and `e2e/online-test-nastavnik.spec.ts` (template, generate, flow, console, results, publish, projector, axe day/night).
   The student API regexes of the public-network specs include `testovi` (the card asks on Početna and Čas); unit specs of Početna and
   Čas flush `GET api/public/nalog/testovi` in `afterEach`.
+- **Computer = test only (9.12.2026, branch `fix/racunar-samo-test`):** the server answers every `api/public/nalog/**` and `api/public/lti/**`
+  call of a RACUNAR session outside its allow-list with 403 `Na računaru je dostupan samo test.` (GFSSystem `PristupMatrica.racunar()`). Front:
+  - `nalog/test` (`pages/test-na-racunaru.page`, lazy, in `NALOG_RUTE`) is where `/r` lands after QR approval, "Imam kod" and the teacher's
+    "Prijavi računar umesto studenta" (`NA_TEST_RACUNARA`). It reads `GET testovi` and goes to one test: `testNaRacunaru` (`testovi-studenta.pravila`):
+    an entered test (CEKANJE/U_TOKU) first, else the smallest id with an open entry, else the newest submitted (result and self logout). With none:
+    `NEMA_OTVORENOG_TESTA` and a poll every `IZBOR_TESTA_MS` (5 s). Only the name and "Odjavi se" (back to `/r`); a phone session goes to Početna.
+  - Guard `samoTestNaRacunaru` (`data-access/racunar.guard.ts`, `canActivateChild` on the tab shell, `canActivate` on `moodle`, `racunar/:token`
+    and the HTML material): RACUNAR -> `/nalog/test`, **without a request**: `SesijaStudenta.ja` when known, else the browser mark
+    `localStorage` `gfs-racunar` that `/r` sets after a computer login (cleared by every computer logout, and by `nalog/test` when `GET ja` says
+    the session is not RACUNAR or is gone). Phones never carry the mark, so their network is unchanged (the strict network e2e specs count calls).
+    Second line: the tab shell hides tabs, bell, strips and polls on RACUNAR and navigates to `/nalog/test` as soon as `ja` says RACUNAR.
+  - `pages/test.page`: on RACUNAR in ULAZ it enters by itself once per test when the test is in `GET testovi` without an entry code
+    (`udjiSamNaRacunaru`), so the console sees the student. Never two tests at once: only the test of the page, and the next one only via `sledeci`.
+    After "Predaj" with `sledeci.ulazOtvoren` the card shows the link "Sledeći test: <naziv>" (`data-sledeci-test`) and the page moves there at once
+    (and enters it). Self logout: `samaOdjavaKrece` (never while `sledeci` exists, also before its entry opens, while confirmation is pending or the
+    result is loading).
+  - `ui/rezultati-dana` takes `RezultatTestaStudenta.predmetId` (new, optional) instead of `GET predmeti`, which RACUNAR may not call.
+  - e2e: `mock-api.ts` answers the same 403 for a RACUNAR session (`RACUNAR_SME`); `online-test-student.spec.ts` covers approval -> straight into
+    the smaller test, the second test after "Predaj", `nalog/predmeti` back to the test and "Nemaš otvoren test" -> entry when it opens.
 
 ## Releases and stale tabs (`core/izdanje`)
 

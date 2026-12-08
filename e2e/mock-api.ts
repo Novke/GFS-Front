@@ -292,6 +292,20 @@ function pogodi(rute: readonly Ruta[], z: Zahtev): { ruta: Ruta; p: Parametri } 
 
 const greska = (status: number, reason: string): Odgovor => ({ status, telo: { reason, time: new Date().toISOString() } });
 
+/** Isto što server pušta sesiji RACUNAR u `api/public/nalog/**` (`PristupMatrica.RACUNAR`). */
+const RACUNAR_SME: [string, RegExp][] = [
+  ['GET', /^public\/nalog\/(ja|stanje)$/u],
+  ['POST', /^public\/nalog\/(odjava|kod|prijava|pomoc)$/u],
+  ['POST', /^public\/nalog\/racunar\/zahtev$/u],
+  ['GET', /^public\/nalog\/racunar\/zahtev$/u],
+  ['GET', /^public\/nalog\/racunar\/[^/]+$/u],
+  ['POST', /^public\/nalog\/racunar\/[^/]+\/odobri$/u],
+  ['GET', /^public\/nalog\/testovi(\/\d+(\/rezultat)?)?$/u],
+  ['POST', /^public\/nalog\/testovi\/\d+\/(ulaz|predaj|dogadjaj)$/u],
+  ['PUT', /^public\/nalog\/testovi\/\d+\/zadaci\/\d+$/u],
+  ['GET', /^public\/nalog\/predmeti\/\d+\/testovi$/u],
+];
+
 /** Kao `PristupMatrica` na serveru: bez sesije nastavnika prolaze samo `public/*`, `auth/prijava` i `auth/ja`. */
 const trazeSesiju = (putanja: string): boolean =>
   !(putanja === 'public' || putanja.startsWith('public/') || putanja === 'auth/prijava' || putanja === 'auth/ja');
@@ -535,6 +549,8 @@ export class MockApi {
     let odgovor: Odgovor;
     if (!this.prijavljen && trazeSesiju(putanja)) {
       odgovor = greska(401, 'Potrebna je prijava.');
+    } else if (this.racunarBezPristupa(z)) {
+      odgovor = greska(403, 'Na računaru je dostupan samo test.');
     } else if (!izbor) {
       this.nepoznati.push(`${z.metod} api/${putanja}${url.search}`);
       odgovor = greska(404, 'Mok nema ovu rutu.');
@@ -554,6 +570,17 @@ export class MockApi {
     } catch {
       // stranica je zatvorena dok je odgovor čekao (kraj testa): nema kome da se odgovori
     }
+  }
+
+  /**
+   * Sesija RACUNAR (računar u učionici) vidi samo test, kao server (`PristupMatrica.racunarSme`, 9.12.2026): u
+   * `api/public/nalog/**` i `api/public/lti/**` samo ja, odjava, prijava, tok računara, testovi i rezultati predmeta; sve ostalo 403.
+   * Nastavničke rute mok ovde ne dira (testovi ih ne zovu iz sesije studenta).
+   */
+  private racunarBezPristupa(z: Zahtev): boolean {
+    if (!this.studentPrijavljen || this.podaci.nalogStudenta.nacin !== 'RACUNAR') return false;
+    if (!/^public\/(nalog|lti)(\/|$)/u.test(z.putanja)) return false;
+    return !RACUNAR_SME.some(([m, r]) => m === z.metod && r.test(z.putanja));
   }
 
   // -------------------------------------------------------------------------------------------- DTO-i

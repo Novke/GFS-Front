@@ -12,11 +12,13 @@ import { NalogApi } from '../data-access/nalog.api';
 import { PolaganjeStore } from '../data-access/polaganje.store';
 import { SlikeTesta } from '../data-access/slike-testa';
 import { putanjaPrijave } from '../data-access/portal.pravila';
+import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
   CEKAONICA_MS, formatPoena, formatSata, OSVEZAVANJE_TESTA_MS, popunjenost, PORUKA_IZLASKA, POSLE_ROKA_MS, preostaloMs,
-  RASIPANJE_OSVEZAVANJA_MS, SAMOSTALNA_ODJAVA_MS, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
+  RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS, udjiSamNaRacunaru, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS,
+  vremeIzIso,
 } from '../data-access/testovi-studenta.pravila';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { RezultatiDana } from '../ui/rezultati-dana.component';
@@ -184,8 +186,14 @@ const RAZMAK_IZNAD_TRAKE = 12;
             }
             @if (p.sledeci; as s) {
               <section class="kartica" role="status" data-sledeci>
-                <p class="sledi">Sledi: {{ s.naziv }}. Sačekaj da nastavnik otvori ulaz.</p>
-                <p class="tiho">Ova strana sama prelazi na test kad se ulaz otvori.</p>
+                @if (s.ulazOtvoren) {
+                  <a [routerLink]="['/nalog/test', s.testId]" [replaceUrl]="true" class="dugme glavno" data-sledeci-test>
+                    Sledeći test: {{ s.naziv }}
+                  </a>
+                } @else {
+                  <p class="sledi">Sledi: {{ s.naziv }}. Sačekaj da nastavnik otvori ulaz.</p>
+                  <p class="tiho">Ova strana sama prelazi na test kad se ulaz otvori.</p>
+                }
               </section>
             } @else if (p.racunar && krajOdjaveSignal() !== null) {
               <p class="tiho" data-sama-odjava>Ovaj računar se sam odjavljuje za {{ odjavaZa() }}.</p>
@@ -280,6 +288,7 @@ export class TestPage {
   private readonly api = inject(TestoviStudentaApi);
   private readonly nalog = inject(NalogApi);
   private readonly router = inject(Router);
+  private readonly sesija = inject(SesijaStudenta);
   private readonly dialog = inject(MatDialog);
   private readonly dokument = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
@@ -298,6 +307,8 @@ export class TestPage {
   /** Sledeće čitanje stanja tokom testa (`Date.now()`), sa rasipanjem. */
   private sledeceCitanje = 0;
   private krajOdjave: number | null = null;
+  /** Testovi u koje je računar već sam pokušao da uđe (jednom po testu; greška ostaje na ekranu, dalje dugme „Uđi“). */
+  private readonly samUsao = new Set<number>();
   private zahtev?: Subscription;
   private zahtevRezultata?: Subscription;
   /** rezultat posle predaje (kad ga server dozvoli) */
@@ -358,6 +369,11 @@ export class TestPage {
             const t = l.find(x => x.testId === id);
             this.trebaKod.set(t?.trebaKod ?? false);
             this.trajanje.set(t?.trajanjeMin ?? null);
+            // računar u učionici ulazi sam (konzola odmah vidi studenta); test sa ulaznim kodom čeka da ga student ukuca
+            if (udjiSamNaRacunaru(this.store.polaganje(), t, this.samUsao.has(id))) {
+              this.samUsao.add(id);
+              void this.udji();
+            }
           },
           error: () => undefined,
         });
@@ -385,11 +401,9 @@ export class TestPage {
     });
     // samostalna odjava računara: od prikaza rezultata (ili poruke „Predato“ bez rezultata); nikad dok se čeka potvrda ili sledeći test
     effect(() => {
-      const p = this.store.polaganje();
-      const gotovo = !!p && (p.faza === 'PREDATO' || p.faza === 'ZAVRSEN');
-      const ceka = this.cekaPotvrdu() || !!p?.sledeci || (p?.faza === 'PREDATO' && p.rezultatDostupan && this.rezultat() === null);
+      const krece = samaOdjavaKrece(this.store.polaganje(), this.cekaPotvrdu(), this.rezultat() !== null);
       untracked(() => {
-        if (!p?.racunar || !gotovo || ceka) {
+        if (!krece) {
           this.prekiniOdjavu();
         } else if (this.krajOdjave === null) {
           this.krajOdjave = Date.now() + SAMOSTALNA_ODJAVA_MS;
@@ -548,6 +562,8 @@ export class TestPage {
 
   private odjavljen(): void {
     const racunar = this.store.polaganje()?.racunar ?? false;
+    this.sesija.ja.set(null);
+    this.sesija.oznaciRacunar(false);
     void this.router.navigateByUrl(racunar ? 'r' : 'nalog', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } });
   }
 

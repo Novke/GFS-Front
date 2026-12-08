@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   cekaJosRezultata, formatPoena, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, ostaliRezultatiDana, procenat, ukupnoDana, zbirSaProcentom, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
-  preostaloMs, serverNedostupan, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
+  preostaloMs, samaOdjavaKrece, serverNedostupan, testNaRacunaru, testZaUlazNaRacunaru, udjiSamNaRacunaru, upozoriPosleIzlaska,
+  UPOZORENJE_IZLASKA_MS, vremeIzIso,
 } from './testovi-studenta.pravila';
+import type { FazaTesta, PolaganjeStudenta, SledeciTest } from './testovi-studenta.models';
 
 describe('upozorenje posle izlaska sa testa', () => {
   it('samo tokom testa i za izlazak od ~1 s naviše (treptaj ne plaši studenta)', () => {
@@ -113,5 +115,60 @@ describe('procenat i rezultati dana', () => {
     expect(ukupnoDana([{ poeni: 0.1, maxPoena: 1 }, { poeni: 0.2, maxPoena: 1 }])).toEqual({ poeni: 0.3, maxPoena: 2 });
     expect(ukupnoDana([{ poeni: 13, maxPoena: 20 }])).toBeNull();
     expect(ukupnoDana([{ poeni: 13, maxPoena: 20 }, { poeni: null, maxPoena: 50 }])).toBeNull();
+  });
+});
+
+describe('računar u učionici: samo test (9.12.2026)', () => {
+  const t = (testId: number, faza: FazaTesta) => ({ testId, faza });
+
+  it('izbor testa: jedan po jedan, najmanji id sa otvorenim ulazom', () => {
+    expect(testZaUlazNaRacunaru([])).toBeNull();
+    expect(testZaUlazNaRacunaru([t(12, 'ULAZ'), t(11, 'ULAZ')])).toBe(11);
+    // predat se preskače: sledeći nepredat
+    expect(testZaUlazNaRacunaru([t(11, 'PREDATO'), t(12, 'ULAZ')])).toBe(12);
+    expect(testZaUlazNaRacunaru([t(11, 'ZAVRSEN'), t(12, 'ULAZ')])).toBe(12);
+    // započet test ima prednost (ne pali se drugi sat), i kad ima manji id test sa otvorenim ulazom
+    expect(testZaUlazNaRacunaru([t(11, 'ULAZ'), t(12, 'U_TOKU')])).toBe(12);
+    expect(testZaUlazNaRacunaru([t(11, 'ULAZ'), t(13, 'CEKANJE'), t(12, 'U_TOKU')])).toBe(12);
+    expect(testZaUlazNaRacunaru([t(11, 'PREDATO'), t(12, 'PREDATO')])).toBeNull();
+  });
+
+  it('kad su svi predati: poslednji predat (rezultat i sama odjava); bez ijednog: nema testa', () => {
+    expect(testNaRacunaru([t(11, 'PREDATO'), t(12, 'PREDATO')])).toBe(12);
+    expect(testNaRacunaru([t(11, 'PREDATO'), t(12, 'ULAZ')])).toBe(12);
+    expect(testNaRacunaru([t(12, 'ZAVRSEN')])).toBe(12);
+    expect(testNaRacunaru([])).toBeNull();
+  });
+
+  it('sam ulazak: samo računar, faza ULAZ, test na spisku bez ulaznog koda, jednom po testu', () => {
+    const p = { testId: 11, faza: 'ULAZ' as FazaTesta, racunar: true };
+    const naSpisku = { testId: 11, trebaKod: false };
+    expect(udjiSamNaRacunaru(p, naSpisku, false)).toBe(true);
+    expect(udjiSamNaRacunaru(p, naSpisku, true)).toBe(false);
+    expect(udjiSamNaRacunaru({ ...p, racunar: false }, naSpisku, false)).toBe(false);
+    expect(udjiSamNaRacunaru({ ...p, faza: 'CEKANJE' }, naSpisku, false)).toBe(false);
+    expect(udjiSamNaRacunaru(p, { testId: 11, trebaKod: true }, false)).toBe(false);
+    expect(udjiSamNaRacunaru(p, undefined, false)).toBe(false);
+    expect(udjiSamNaRacunaru(p, { testId: 12, trebaKod: false }, false)).toBe(false);
+    expect(udjiSamNaRacunaru(null, naSpisku, false)).toBe(false);
+  });
+
+  it('sama odjava ne prekida sledeći test, potvrdu indeksa ni rezultat koji se učitava', () => {
+    const sledeci = (ulazOtvoren: boolean): SledeciTest => ({ testId: 12, naziv: 'Zadaci', ulazOtvoren });
+    const p = (d: Partial<PolaganjeStudenta> = {}) =>
+      ({ racunar: true, faza: 'PREDATO' as FazaTesta, sledeci: null, rezultatDostupan: false, ...d });
+    expect(samaOdjavaKrece(p(), false, false)).toBe(true);
+    expect(samaOdjavaKrece(p({ faza: 'ZAVRSEN' }), false, false)).toBe(true);
+    // sledeći test istog dana: i kad mu ulaz još nije otvoren
+    expect(samaOdjavaKrece(p({ sledeci: sledeci(false) }), false, false)).toBe(false);
+    expect(samaOdjavaKrece(p({ sledeci: sledeci(true) }), false, true)).toBe(false);
+    expect(samaOdjavaKrece(p(), true, false)).toBe(false);
+    expect(samaOdjavaKrece(p({ rezultatDostupan: true }), false, false)).toBe(false);
+    expect(samaOdjavaKrece(p({ rezultatDostupan: true }), false, true)).toBe(true);
+    expect(samaOdjavaKrece(p({ racunar: false }), false, false)).toBe(false);
+    for (const faza of ['ULAZ', 'CEKANJE', 'U_TOKU'] as const) {
+      expect(samaOdjavaKrece(p({ faza }), false, false)).toBe(false);
+    }
+    expect(samaOdjavaKrece(null, false, false)).toBe(false);
   });
 });

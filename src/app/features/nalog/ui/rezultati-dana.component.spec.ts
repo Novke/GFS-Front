@@ -62,6 +62,22 @@ describe('RezultatiDana', () => {
     expect(el.querySelector('[data-ukupno-dana]')).toBeNull();
   });
 
+  it('predmetId iz rezultata: bez GET predmeti (sesija RACUNAR ga ne vidi)', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(RezultatiDana);
+    f.componentRef.setInput('rezultat', trenutni({ predmetId: 3 }));
+    f.componentRef.setInput('josTestova', false);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectNone(`${K}/predmeti`);
+    http.expectOne(`${K}/testovi`).flush([otvoren(9), otvoren(7)]);
+    http.expectOne(`${K}/predmeti/3/testovi`).flush([kratko(9, 45), kratko(7, 18)]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-rezultat-dana="7"]')).not.toBeNull();
+    expect(el.querySelector('[data-ukupno-dana]')!.textContent).toContain('Ukupno63 od 70 · 90 %');
+  });
+
   it('samo trenutni test: ne crta ništa', () => {
     const el = napravi(trenutni(), [kratko(9, 45)], [otvoren(9)]);
     expect(el.querySelector('[data-rezultati-dana]')).toBeNull();
