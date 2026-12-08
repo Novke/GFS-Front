@@ -100,6 +100,10 @@ html,
     outlined-container-shape: var(--radius-sm),
     outlined-hover-outline-color: var(--ink-2),
     outlined-focus-outline-color: var(--primary),
+    // Spisak native `<select matNativeControl>`: M3 boji opcije u neutral10 (taman tekst), a `color-scheme: dark` noću daje
+    // tamnu pozadinu spiska, pa su imena bila nečitljiva. Boje opcija iz tokena (pozadina u `_base.scss`, `option`).
+    select-option-text-color: var(--ink),
+    select-disabled-option-text-color: var(--muted),
   ));
 
   @include mat.snack-bar-overrides((

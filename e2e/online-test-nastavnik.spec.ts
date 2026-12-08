@@ -231,6 +231,40 @@ test.describe('online test: nastavnik', () => {
     await expect(page.locator('[data-samo-racunar] input')).not.toBeChecked();
   });
 
+  /** Kontrast teksta i pozadine (WCAG), iz izračunatih `rgb(...)` boja. */
+  function kontrast(a: string, b: string): number {
+    const l = (boja: string) => {
+      const [r, g, p] = boja.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * p;
+    };
+    const [x, y] = [l(a), l(b)].sort((m, n) => n - m);
+    return (x + 0.05) / (y + 0.05);
+  }
+
+  for (const rezim of ['dan', 'noc'] as const) {
+    test(`native spisak (${rezim}): opcije studenta u „Prijavi računar umesto studenta“ čitljive (pozadina i tekst iz tokena)`, async ({ page, mock }) => {
+      await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
+      const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+      await page.goto(`testovi/${id}`);
+      await page.locator('[data-tab="uzivo"]').click();
+      await page.locator('[data-prijavi-racunar]').click();
+      const opcije = page.getByRole('dialog').locator('[data-racunar-student] option');
+      await expect(opcije.nth(1)).toBeAttached();
+      const boje = await opcije.evaluateAll(os => os.map(o => {
+        const st = getComputedStyle(o);
+        return { tekst: st.color, pozadina: st.backgroundColor, iskljucena: (o as HTMLOptionElement).disabled };
+      }));
+      for (const b of boje) {
+        // pozadina spiska ne sme biti providna (tada je boji browser, noću skoro crno) i tekst mora da se čita na njoj
+        expect(b.pozadina).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        expect(kontrast(b.tekst, b.pozadina), JSON.stringify(b)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
   for (const rezim of ['dan', 'noc'] as const) {
     test(`axe (${rezim}): šabloni, editor, nov online test, test (priprema, uživo, studenti, po zadacima)`, async ({ page, mock }) => {
       test.slow();

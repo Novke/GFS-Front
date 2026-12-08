@@ -55,6 +55,17 @@ samp {
 
 a { color: var(--primary); }
 
+// Opcije native `<select>` (i `matNativeControl`): pozadina i tekst iz tokena, da spisak bude čitljiv danju i noću bez
+// obzira na to kako browser boji padajući spisak uz `color-scheme: dark` (boju teksta Material opcija daju tokeni u _theme.scss).
+option {
+  background-color: var(--surface);
+  color: var(--ink);
+}
+
+option:disabled {
+  color: var(--muted);
+}
+
 ::selection {
   background: var(--primary-soft);
   color: var(--primary-soft-ink);
