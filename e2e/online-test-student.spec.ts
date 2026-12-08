@@ -379,6 +379,32 @@ test.describe('online test: student', () => {
     await expect(page.locator('[data-stavka="2"]')).not.toHaveAttribute('aria-current', 'step');
   });
 
+  test('posle predaje drugog testa istog dana: rezultat sa procentom, ispod prvi test i „Ukupno“, sama odjava radi', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const bezPotvrde = { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false };
+    const prvi = mock.online.napravi('U_TOKU', {}, bezPotvrde);
+    mock.online.predaoStudent(prvi, { 1: '13', 2: 2 });
+    const drugi = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, bezPotvrde);
+    await page.goto(`nalog/test/${drugi}`);
+    await page.locator('[data-udji]').click();
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    await page.locator('input[data-polje="a"]').fill('13');
+    await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/, { timeout: 5_000 });
+    await page.locator('[data-predaj]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Predaj' }).click();
+    // trenutni: krupno sa procentom; ispod prvi test u svojoj kartici i ukupno
+    await expect(page.locator('[data-ukupno]')).toHaveText(/Osvojio si 3 od 5 · 60 %/);
+    const dan = page.locator('[data-rezultati-dana]');
+    await expect(dan.locator(`[data-rezultat-dana="${prvi}"]`)).toContainText('Kolokvijum 1');
+    await expect(dan.locator(`[data-rezultat-dana="${prvi}"]`)).toContainText('5 od 5 · 100 %');
+    await expect(dan.locator(`[data-rezultat-dana="${drugi}"]`)).toHaveCount(0);
+    await expect(dan.locator('[data-ukupno-dana]')).toHaveText(/Ukupno\s*8 od 10 · 80 %/);
+    await expect(page.locator('[data-sama-odjava]')).toContainText('Ovaj računar se sam odjavljuje za');
+    expect(mock.zahteviZa(`public/nalog/testovi/${prvi}/rezultat`, 'GET')).toHaveLength(0);
+    await bezOzbiljnihKrsenja(page);
+  });
+
   test('N6: na niskom prozoru (1366x768) slika zadatka je ograničena, polje u fokusu nije ispod trake „Predaj test“', async ({ page, mock }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     // visok zadatak (SVG 600 x 1600); drugi zadatak je slika bez dimenzija (mok: jedan piksel, bez granice kvadrat širine kolone)

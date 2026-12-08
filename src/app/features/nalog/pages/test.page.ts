@@ -19,6 +19,7 @@ import {
   RASIPANJE_OSVEZAVANJA_MS, SAMOSTALNA_ODJAVA_MS, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
 } from '../data-access/testovi-studenta.pravila';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
+import { RezultatiDana } from '../ui/rezultati-dana.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
 
 /** Razmak (px) između polja u fokusu i trake „Predaj test“ (N6). */
@@ -40,7 +41,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
  */
 @Component({
   selector: 'app-test-page',
-  imports: [RouterLink, RezultatTesta, TestZadatak],
+  imports: [RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
   providers: [PolaganjeStore, SlikeTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -168,7 +169,9 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 @if (p.predato) { <h2>Predato u {{ vreme(p.predato) }}</h2> } @else { <h2>Test je završen</h2> }
                 @if (p.rezultatDostupan) {
                   @if (rezultat(); as r) {
-                    <app-rezultat-testa [rezultat]="r" [saSlikom]="false" />
+                    <app-rezultat-testa [rezultat]="r" [saSlikom]="false">
+                      <app-rezultati-dana [rezultat]="r" [josTestova]="!!p.sledeci" />
+                    </app-rezultat-testa>
                   } @else {
                     <p class="tiho">Učitavam rezultat…</p>
                   }

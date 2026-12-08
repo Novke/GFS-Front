@@ -1,4 +1,4 @@
-import type { FazaTesta, PoljeTesta, UnetoPolja, ZadatakTesta } from './testovi-studenta.models';
+import type { FazaTesta, PoljeTesta, RezultatTestaKratko, TestNaNalogu, UnetoPolja, ZadatakTesta } from './testovi-studenta.models';
 
 /*
  * Čista pravila online testa na nalogu studenta (bez Angular-a i HTTP-a): popunjenost, sat, ponavljanje čuvanja, kopija
@@ -127,4 +127,43 @@ export function opisFaze(f: FazaTesta): string {
 export function formatPoena(p: number | null | undefined): string {
   if (p === null || p === undefined || !Number.isFinite(p)) return '—';
   return String(Math.round(p * 100) / 100).replace('.', ',');
+}
+
+/** Procenat osvojenih poena, zaokružen na ceo broj; `null` kad poena nema ili je maksimum 0 (nikad NaN). */
+export function procenat(poeni: number | null | undefined, maxPoena: number | null | undefined): number | null {
+  if (poeni === null || poeni === undefined || !Number.isFinite(poeni) || !maxPoena || !Number.isFinite(maxPoena) || maxPoena <= 0) {
+    return null;
+  }
+  return Math.round((poeni / maxPoena) * 100);
+}
+
+/** „20 od 20 · 100 %“ (bez procenta kad ga nema). */
+export function zbirSaProcentom(poeni: number | null | undefined, maxPoena: number): string {
+  const pr = procenat(poeni, maxPoena);
+  return `${formatPoena(poeni)} od ${formatPoena(maxPoena)}` + (pr === null ? '' : ` · ${pr} %`);
+}
+
+/** Isti dan (datum testa je `YYYY-MM-DD`, ponekad sa vremenom). */
+function istiDan(a: string, b: string): boolean {
+  return a.slice(0, 10) === b.slice(0, 10);
+}
+
+/**
+ * Ostali online testovi istog dana iz istog predmeta čiji je rezultat dostupan (iz `GET predmeti/{id}/testovi`, koji vraća samo
+ * dozvoljene rezultate), bez trenutnog, redom kako su rađeni.
+ */
+export function ostaliRezultatiDana(testId: number, datum: string, rezultati: RezultatTestaKratko[]): RezultatTestaKratko[] {
+  return rezultati.filter(r => r.online && r.testId !== testId && istiDan(r.datum, datum)).sort((a, b) => a.testId - b.testId);
+}
+
+/** Ima li tog dana iz tog predmeta test sa otvorenom smenom čiji rezultat (još) nije dostupan: tada nema ukupnog zbira. */
+export function cekaJosRezultata(testId: number, predmet: string, datum: string, testovi: TestNaNalogu[], dostupni: number[]): boolean {
+  return testovi.some(t => t.testId !== testId && t.predmet === predmet && istiDan(t.datum, datum) && !dostupni.includes(t.testId));
+}
+
+/** Ukupno za dan: samo kad je više testova i svi imaju poene (inače `null`). */
+export function ukupnoDana(stavke: { poeni: number | null; maxPoena: number }[]): { poeni: number; maxPoena: number } | null {
+  if (stavke.length < 2 || stavke.some(s => s.poeni === null || !Number.isFinite(s.poeni))) return null;
+  const zbir = (f: (s: { poeni: number | null; maxPoena: number }) => number) => Math.round(stavke.reduce((z, s) => z + f(s), 0) * 100) / 100;
+  return { poeni: zbir(s => s.poeni ?? 0), maxPoena: zbir(s => s.maxPoena) };
 }

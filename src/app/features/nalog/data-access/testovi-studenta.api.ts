@@ -52,6 +52,14 @@ export class TestoviStudentaApi {
     return this.http.post<void>(`${this.test(testId)}/dogadjaj`, cmd, { context: this.lokalneGreske });
   }
 
+  /**
+   * Predmeti studenta (isti `GET api/public/nalog/predmeti` kao tab Predmeti), samo id i naziv: ekran posle predaje iz njih nalazi
+   * predmet testa za rezultate ostalih testova tog dana (bez `PortalApi`, da lenja strana testa ne deli njegov chunk).
+   */
+  predmeti(): Observable<{ id: number; naziv: string }[]> {
+    return this.http.get<{ id: number; naziv: string }[]>(`${this.koren}/predmeti`, { context: this.lokalneGreske });
+  }
+
   /** Objavljena polaganja predmeta (i papir). */
   testoviPredmeta(predmetId: number): Observable<RezultatTestaKratko[]> {
     return this.http.get<RezultatTestaKratko[]>(`${this.koren}/predmeti/${predmetId}/testovi`, { context: this.lokalneGreske });
