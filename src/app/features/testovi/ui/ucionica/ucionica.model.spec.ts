@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { StudentKonzole } from '../../data-access/online.models';
 import {
-  PRAG_NAPOLJU_SEKUNDI, PRIKAZ_KLJUC, nerasporedjeni, napoljuDugo, ogranici, postavi, prazanRaspored, redoviOdozgo,
+  PRAG_NAPOLJU_SEKUNDI, PRIKAZ_KLJUC, ORIJENTACIJE, dimenzijeEkrana, polozaj, rotiraj, nerasporedjeni, napoljuDugo, ogranici, postavi, prazanRaspored,
   sacuvajPrikaz, sacuvajRaspored, sirovoURaspored, ucitajPrikaz, ucitajRaspored, ukloni,
 } from './ucionica.model';
 
@@ -17,9 +17,48 @@ function memorija(): Storage {
 const student = (id: number, napustanjaSekundi = 0) => ({ studentId: id, napustanjaSekundi }) as StudentKonzole;
 
 describe('učionica: model', () => {
-  it('red 1 (prva klupa) je na dnu, uz tablu', () => {
-    expect(redoviOdozgo(5)).toEqual([5, 4, 3, 2, 1]);
-    expect(redoviOdozgo(5).at(-1)).toBe(1);
+  it('preslikavanje (klupa, računar) u mesto na ekranu za sve četiri orijentacije (5 klupa × 3 računara)', () => {
+    // prva klupa uvek uz tablu: levo kolona 0, dole poslednji red, desno poslednja kolona, gore red 0
+    expect(polozaj('levo', 1, 1, 5, 3)).toEqual({ red: 0, kolona: 0 });
+    expect(polozaj('levo', 5, 3, 5, 3)).toEqual({ red: 2, kolona: 4 });
+    expect(polozaj('dole', 1, 1, 5, 3)).toEqual({ red: 4, kolona: 0 });
+    expect(polozaj('dole', 5, 3, 5, 3)).toEqual({ red: 0, kolona: 2 });
+    expect(polozaj('desno', 1, 1, 5, 3)).toEqual({ red: 2, kolona: 4 });
+    expect(polozaj('desno', 5, 3, 5, 3)).toEqual({ red: 0, kolona: 0 });
+    expect(polozaj('gore', 1, 1, 5, 3)).toEqual({ red: 0, kolona: 2 });
+    expect(polozaj('gore', 5, 3, 5, 3)).toEqual({ red: 4, kolona: 0 });
+    expect(dimenzijeEkrana('levo', 5, 3)).toEqual({ redova: 3, kolona: 5 });
+    expect(dimenzijeEkrana('gore', 5, 3)).toEqual({ redova: 5, kolona: 3 });
+  });
+
+  it('svako preslikavanje je bijekcija na mrežu ekrana', () => {
+    for (const o of ORIJENTACIJE) {
+      const d = dimenzijeEkrana(o, 4, 6);
+      const videni = new Set<string>();
+      for (let k = 1; k <= 4; k++) for (let c = 1; c <= 6; c++) {
+        const p = polozaj(o, k, c, 4, 6);
+        expect(p.red).toBeGreaterThanOrEqual(0); expect(p.red).toBeLessThan(d.redova);
+        expect(p.kolona).toBeGreaterThanOrEqual(0); expect(p.kolona).toBeLessThan(d.kolona);
+        videni.add(`${p.red}-${p.kolona}`);
+      }
+      expect(videni.size).toBe(24);
+    }
+  });
+
+  it('rotacija ide levo → dole → desno → gore → levo, a raspored studenata ostaje isti', () => {
+    expect(['levo', 'dole', 'desno', 'gore'].map(o => rotiraj(o as never))).toEqual(['dole', 'desno', 'gore', 'levo']);
+    const r = postavi(prazanRaspored(), '2-3', 5);
+    const posle = { ...r, tabla: rotiraj(r.tabla) };
+    expect(posle.mesta).toEqual(r.mesta);
+    expect(nerasporedjeni([student(5)], posle)).toHaveLength(0);
+  });
+
+  it('podrazumevana tabla je levo i pamti se sa rasporedom', () => {
+    expect(prazanRaspored().tabla).toBe('levo');
+    const s = memorija();
+    sacuvajRaspored(4, { redovi: 5, kolone: 3, tabla: 'gore', mesta: {} }, s);
+    expect(ucitajRaspored(4, s).tabla).toBe('gore');
+    expect(sirovoURaspored({ tabla: 'x' }).tabla).toBe('levo');
   });
 
   it('dimenzije su ograničene na 1–10', () => {
@@ -58,8 +97,8 @@ describe('učionica: model', () => {
 
   it('raspored se čuva i čita po testu', () => {
     const s = memorija();
-    sacuvajRaspored(1, { redovi: 6, kolone: 2, mesta: { '1-2': 9 } }, s);
-    expect(ucitajRaspored(1, s)).toEqual({ redovi: 6, kolone: 2, mesta: { '1-2': 9 } });
+    sacuvajRaspored(1, { redovi: 6, kolone: 2, tabla: 'dole', mesta: { '1-2': 9 } }, s);
+    expect(ucitajRaspored(1, s)).toEqual({ redovi: 6, kolone: 2, tabla: 'dole', mesta: { '1-2': 9 } });
     expect(ucitajRaspored(2, s)).toEqual(prazanRaspored());
   });
 
@@ -68,7 +107,7 @@ describe('učionica: model', () => {
     s.setItem('gfs.ucionica.raspored.v1.3', '{nije json');
     expect(ucitajRaspored(3, s)).toEqual(prazanRaspored());
     expect(sirovoURaspored({ redovi: 99, kolone: 'x', mesta: { '1-1': 4, 'a': 5, '2-1': 4, '3-1': 'z' } }))
-      .toEqual({ redovi: 10, kolone: 3, mesta: { '1-1': 4 } });
+      .toEqual({ redovi: 10, kolone: 3, tabla: 'levo', mesta: { '1-1': 4 } });
   });
 
   it('prekidač prikaza: podrazumevano tabela, izbor se pamti', () => {

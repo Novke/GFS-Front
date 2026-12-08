@@ -18,24 +18,47 @@ export const rasporedKljuc = (testId: number): string => `gfs.ucionica.raspored.
 export interface Raspored {
   redovi: number;
   kolone: number;
+  /** na kojoj strani ekrana je tabla; menja samo prikaz, ne mesta ni raspored */
+  tabla: Orijentacija;
   mesta: Record<string, number>;
 }
 
-export const prazanRaspored = (): Raspored => ({ redovi: POCETNI_REDOVI, kolone: POCETNE_KOLONE, mesta: {} });
+/** Strana ekrana na kojoj je tabla. Ekran je širi nego viši, pa je podrazumevano levo (klupe su vertikalne kolone). */
+export type Orijentacija = 'levo' | 'dole' | 'desno' | 'gore';
+export const ORIJENTACIJE: readonly Orijentacija[] = ['levo', 'dole', 'desno', 'gore'];
+export const POCETNA_ORIJENTACIJA: Orijentacija = 'levo';
+export const NAZIV_ORIJENTACIJE: Record<Orijentacija, string> = { levo: 'levo', dole: 'dole', desno: 'desno', gore: 'gore' };
+
+/** Sledeća strana table pri „Rotiraj“: levo → dole → desno → gore → levo. */
+export const rotiraj = (o: Orijentacija): Orijentacija => ORIJENTACIJE[(ORIJENTACIJE.indexOf(o) + 1) % ORIJENTACIJE.length];
+
+export interface Polozaj { red: number; kolona: number; }
+
+/** Dimenzije mreže na ekranu (redova, kolona): sa tablom levo ili desno klupe su kolone, računari idu odozgo nadole. */
+export function dimenzijeEkrana(o: Orijentacija, redovi: number, kolone: number): { redova: number; kolona: number } {
+  return o === 'levo' || o === 'desno' ? { redova: kolone, kolona: redovi } : { redova: redovi, kolona: kolone };
+}
+
+/**
+ * (klupa, računar) → mesto u mreži na ekranu (od 0). Prva klupa je uvek najbliža tabli. Levo: klupe su kolone sleva nadesno,
+ * računari odozgo nadole; dole: klupe su redovi odozdo nagore, računari sleva nadesno; desno i gore su okrenuti za 180°.
+ */
+export function polozaj(o: Orijentacija, klupa: number, racunar: number, redovi: number, kolone: number): Polozaj {
+  switch (o) {
+    case 'levo': return { red: racunar - 1, kolona: klupa - 1 };
+    case 'desno': return { red: kolone - racunar, kolona: redovi - klupa };
+    case 'dole': return { red: redovi - klupa, kolona: racunar - 1 };
+    case 'gore': return { red: klupa - 1, kolona: kolone - racunar };
+  }
+}
+
+export const prazanRaspored = (): Raspored => ({ redovi: POCETNI_REDOVI, kolone: POCETNE_KOLONE, tabla: POCETNA_ORIJENTACIJA, mesta: {} });
 
 export const kljucMesta = (red: number, kolona: number): string => `${red}-${kolona}`;
 
 export function ogranici(n: number): number {
   if (!Number.isFinite(n)) return MIN_DIMENZIJA;
   return Math.min(MAX_DIMENZIJA, Math.max(MIN_DIMENZIJA, Math.trunc(n)));
-}
-
-/**
- * Redovi odozgo nadole kako se crtaju: nastavnik gleda prema studentima, a tabla je ispod mreže, pa je red 1 (prva klupa,
- * najbliža tabli) na dnu: n, n-1, … 1.
- */
-export function redoviOdozgo(redovi: number): number[] {
-  return Array.from({ length: ogranici(redovi) }, (_, i) => ogranici(redovi) - i);
 }
 
 export const kolonePoRedu = (kolone: number): number[] => Array.from({ length: ogranici(kolone) }, (_, i) => i + 1);
@@ -101,6 +124,7 @@ export function sirovoURaspored(v: unknown): Raspored {
   return {
     redovi: typeof o['redovi'] === 'number' ? ogranici(o['redovi']) : POCETNI_REDOVI,
     kolone: typeof o['kolone'] === 'number' ? ogranici(o['kolone']) : POCETNE_KOLONE,
+    tabla: ORIJENTACIJE.find(x => x === o['tabla']) ?? POCETNA_ORIJENTACIJA,
     mesta,
   };
 }

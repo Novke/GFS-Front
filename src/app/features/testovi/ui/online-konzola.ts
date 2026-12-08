@@ -62,7 +62,7 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
       </div>
       @if (prikaz() === 'ucionica') {
         <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
-                      [vreme]="vremeStudenta" (radnja)="ucionicaRadnja($event)" />
+                      [vreme]="vremeStudenta" [naziv]="naziv()" [zbir]="k" (radnja)="ucionicaRadnja($event)" />
       } @else {
       <div class="tabela-okvir">
         <table class="tabela">
@@ -188,6 +188,8 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
 export class OnlineKonzola {
   readonly testId = input.required<number>();
   readonly stanjeTesta = input.required<StanjeOnline>();
+  /** naziv testa za traku prikaza „Učionica“ preko celog ekrana */
+  readonly naziv = input('');
   readonly promenaStanja = output<void>();
 
   private readonly api = inject(OnlineTestoviApi);

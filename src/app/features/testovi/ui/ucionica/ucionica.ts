@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 
@@ -6,8 +7,8 @@ import { StatusChip } from '../../../../shared/ui/status-chip';
 import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
 import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, vremeIzIso } from '../../data-access/online.pravila';
 import {
-  MAX_DIMENZIJA, MIN_DIMENZIJA, PRAG_NAPOLJU_SEKUNDI, PrikazKonzole, Raspored, indeksCeka, kljucMesta, kolonePoRedu, napoljuDugo,
-  nazivMesta, nerasporedjeni, ogranici, postavi, redoviOdozgo, sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, ukloni,
+  MAX_DIMENZIJA, MIN_DIMENZIJA, PRAG_NAPOLJU_SEKUNDI, PrikazKonzole, Raspored, dimenzijeEkrana, indeksCeka, kljucMesta, napoljuDugo,
+  nazivMesta, nerasporedjeni, ogranici, polozaj, postavi, rotiraj, sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, ukloni,
 } from './ucionica.model';
 
 /** Radnja nad studentom sa kartice; roditelj (`OnlineKonzola`) je izvršava istim metodama kao red tabele. */
@@ -47,94 +48,127 @@ export class UcionicaPrekidac {
   }
 }
 
+/** Brojači u traci režima „Preko celog ekrana“ (isti kao u zaglavlju konzole). */
+export interface UcionicaZbir { usli: number; predalo: number; ukupno: number; cekajuPotvrdu: number; }
+
+/** Esc zatvara režim samo kad nema otvorenog menija ili dijaloga (CDK overlay): njima Esc pripada prvi. */
+export function escZatvaraRezim(e: Pick<KeyboardEvent, 'key' | 'defaultPrevented'>, overlayOtvoren: boolean): boolean {
+  return e.key === 'Escape' && !e.defaultPrevented && !overlayOtvoren;
+}
+
 interface Celija {
+  /** klupa (red) i računar (kolona) kako ih numeriše oznaka mesta */
   red: number;
   kolona: number;
+  /** mesto u mreži na ekranu, od 1 (zavisi od strane table) */
+  ekranRed: number;
+  ekranKolona: number;
   kljuc: string;
   naziv: string;
   student: StudentKonzole | null;
 }
 
 /**
- * Prikaz **Učionica** kartice Uživo: mreža klupa × računara sa karticom studenta na svakom mestu; tabla je ispod mreže, pa je red 1
- * (prva klupa) na dnu. Raspored je samo u pregledaču nastavnika (`localStorage`, po testu), bez API poziva. Radnje ne izvršava
- * sama: javlja ih roditelju (`radnja`), koji zove iste metode kao tabela. Prevlačenje je dodatak; sve radi i tastaturom kroz menije
- * (prazno mesto nudi nerasporedjene, zauzeto nudi radnje i „Ukloni sa mesta“).
+ * Prikaz **Učionica** kartice Uživo: mreža klupa × računara sa karticom studenta na svakom mestu. Tabla je podrazumevano levo
+ * (klupe su kolone, prva uz tablu, računari odozgo nadole), „Rotiraj“ vrti tablu levo → dole → desno → gore; menja se samo prikaz,
+ * mesta zadržavaju oznake i studente. „Proširi“ prekriva ceo prozor aplikacije (bez Fullscreen API) i skalira mrežu da sva mesta
+ * staju bez skrolovanja. Raspored je samo u pregledaču nastavnika (`localStorage`, po testu), bez API poziva. Radnje ne izvršava
+ * sama: javlja ih roditelju (`radnja`), koji zove iste metode kao tabela. Prevlačenje je dodatak; sve radi i tastaturom kroz menije.
  */
 @Component({
   selector: 'app-ucionica',
   imports: [MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="podesavanja">
-      <label>Redova (klupa)
-        <input type="number" [min]="MIN" [max]="MAX" [value]="raspored().redovi" (change)="dimenzija('redovi', $any($event.target))" data-redovi />
-      </label>
-      <label>Računara u redu
-        <input type="number" [min]="MIN" [max]="MAX" [value]="raspored().kolone" (change)="dimenzija('kolone', $any($event.target))" data-kolone />
-      </label>
-    </div>
-
-    <section class="nerasp" aria-labelledby="nerasp-naslov" (dragover)="preko($event)" (drop)="spusti($event, null)" data-nerasporedjeni>
-      <h3 id="nerasp-naslov">Nisu raspoređeni ({{ nerasp().length }})</h3>
-      @if (nerasp().length) {
-        <ul>
-          @for (s of nerasp(); track s.studentId) {
-            <li draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)" [attr.data-nerasp]="s.studentId">
-              {{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span>
-            </li>
-          }
-        </ul>
+    <div class="koren" [class.pun]="pun()" [attr.data-pun]="pun() ? '' : null">
+      @if (pun()) {
+        <header class="traka" data-traka>
+          <strong class="naslov">{{ naziv() }}</strong>
+          <span data-zbir-ucionica>Ušlo {{ zbir().usli }} · predalo {{ zbir().predalo }} od {{ zbir().ukupno }}</span>
+          @if (potvrdaIdentiteta()) { <span>Čekaju potvrdu: {{ zbir().cekajuPotvrdu }}</span> }
+          @if (izlazili() > 0) { <span>Izlazili: {{ izlazili() }}</span> }
+          <span class="razmak"></span>
+          <button type="button" class="dugme" (click)="rotirajTablu()" data-rotiraj>Rotiraj (tabla: {{ raspored().tabla }})</button>
+          <button type="button" class="dugme" (click)="postaviPun(false)" data-zatvori>Zatvori</button>
+        </header>
       } @else {
-        <p class="tiho">Svi studenti sa spiska imaju mesto.</p>
-      }
-    </section>
+        <div class="podesavanja">
+          <label>Redova (klupa)
+            <input type="number" [min]="MIN" [max]="MAX" [value]="raspored().redovi" (change)="dimenzija('redovi', $any($event.target))" data-redovi />
+          </label>
+          <label>Računara u redu
+            <input type="number" [min]="MIN" [max]="MAX" [value]="raspored().kolone" (change)="dimenzija('kolone', $any($event.target))" data-kolone />
+          </label>
+          <button type="button" class="dugme" (click)="rotirajTablu()" data-rotiraj>Rotiraj (tabla: {{ raspored().tabla }})</button>
+          <button type="button" class="dugme" (click)="postaviPun(true)" data-prosiri>Proširi</button>
+        </div>
 
-    <div class="mreza-okvir">
-      <div class="mreza" role="group" aria-label="Učionica" [style.--kolone]="raspored().kolone">
-        @for (c of celije(); track c.kljuc) {
-          @if (c.student; as s) {
-            <button type="button" class="mesto kartica" [class.napolju]="napolju(s)" [class.predao]="s.stanje === 'PREDAO'"
-                    [class.nije]="s.stanje === 'NIJE_USAO' || s.stanje === 'PONISTEN'"
-                    [attr.aria-label]="opis(c, s)" [matMenuTriggerFor]="mAkcije" [matMenuTriggerData]="{ c, s }"
-                    draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)"
-                    (dragover)="preko($event)" (drop)="spusti($event, c.kljuc)"
-                    [attr.data-mesto]="c.kljuc" [attr.data-student]="s.studentId" [attr.data-napolju]="napolju(s) ? '' : null">
-              <span class="kl">{{ c.naziv }}</span>
-              <strong class="ime">{{ s.prezime }} {{ s.ime }}</strong>
-              <span class="indeks">{{ s.indeks }} · grupa {{ s.grupaTesta ?? '—' }}</span>
-              <span class="red"><app-status-chip [tekst]="stanje(s)" [ton]="ton(s)" />
-                <span class="broj">{{ vreme()(s) }}</span></span>
-              @if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') {
-                <span class="popuna"><progress [max]="s.ukupnoPolja || 1" [value]="s.popunjeno" aria-hidden="true"></progress>
-                  <span class="broj">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</span></span>
+        <section class="nerasp" aria-labelledby="nerasp-naslov" (dragover)="preko($event)" (drop)="spusti($event, null)" data-nerasporedjeni>
+          <h3 id="nerasp-naslov">Nisu raspoređeni ({{ nerasp().length }})</h3>
+          @if (nerasp().length) {
+            <ul>
+              @for (s of nerasp(); track s.studentId) {
+                <li draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)" [attr.data-nerasp]="s.studentId">
+                  {{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span>
+                </li>
               }
-              @if (s.napustanja || s.promenaUredjaja || s.drugaMreza) {
-                <span class="znaci">
-                  @if (s.napustanja) { <span class="znak" [class.jak]="napolju(s)">izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span> }
-                  @if (s.promenaUredjaja) { <span class="znak">uređaj {{ s.promenaUredjaja }}×</span> }
-                  @if (s.drugaMreza) { <span class="znak">druga mreža</span> }
-                </span>
-              }
-              @if (potvrdaIdentiteta()) {
-                <span class="identitet">@if (s.identitetPotvrdjen; as t) { <span class="potvrdjen">indeks ✓ {{ vremeIzIso(t) }}</span> }
-                  @else if (s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN') { <span class="znak">indeks nije potvrđen</span> }</span>
-              }
-              @if (stanjeTesta() === 'ZAVRSEN' && s.poeni !== null) { <span class="broj">{{ formatPoena(s.poeni) }} poena</span> }
-              @if (s.prepisivao) { <span class="znak jak">prepisivao</span> }
-            </button>
+            </ul>
           } @else {
-            <button type="button" class="mesto prazno" [attr.aria-label]="c.naziv + ': slobodno mesto. Izaberi studenta'"
-                    [matMenuTriggerFor]="mSlobodno" [matMenuTriggerData]="{ c }" (dragover)="preko($event)" (drop)="spusti($event, c.kljuc)"
-                    [attr.data-mesto]="c.kljuc">
-              <span class="kl">{{ c.naziv }}</span>
-              <span class="tiho">slobodno</span>
-            </button>
+            <p class="tiho">Svi studenti sa spiska imaju mesto.</p>
           }
-        }
+        </section>
+      }
+
+      <div class="okvir" [class]="'okvir o-' + raspored().tabla">
+        <div class="mreza-okvir">
+          <div class="mreza" role="group" aria-label="Učionica" [style.--kolone]="ekran().kolona" [style.--redova]="ekran().redova">
+            @for (c of celije(); track c.kljuc) {
+              @if (c.student; as s) {
+                <button type="button" class="mesto kartica" [class.napolju]="napolju(s)" [class.predao]="s.stanje === 'PREDAO'"
+                        [class.nije]="s.stanje === 'NIJE_USAO' || s.stanje === 'PONISTEN'"
+                        [style.grid-row]="c.ekranRed" [style.grid-column]="c.ekranKolona"
+                        [attr.aria-label]="opis(c, s)" [matMenuTriggerFor]="mAkcije" [matMenuTriggerData]="{ c, s }"
+                        draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)"
+                        (dragover)="preko($event)" (drop)="spusti($event, c.kljuc)"
+                        [attr.data-mesto]="c.kljuc" [attr.data-student]="s.studentId" [attr.data-napolju]="napolju(s) ? '' : null">
+                  <span class="kl">{{ c.naziv }}</span>
+                  <strong class="ime">{{ s.prezime }} {{ s.ime }}</strong>
+                  <span class="indeks">{{ s.indeks }} · grupa {{ s.grupaTesta ?? '—' }}</span>
+                  <span class="red"><app-status-chip class="chip" [tekst]="stanje(s)" [ton]="ton(s)" />
+                    <span class="broj">{{ vreme()(s) }}</span></span>
+                  @if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') {
+                    <span class="popuna"><progress [max]="s.ukupnoPolja || 1" [value]="s.popunjeno" aria-hidden="true"></progress>
+                      <span class="broj">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</span></span>
+                  }
+                  @if (s.napustanja || s.promenaUredjaja || s.drugaMreza) {
+                    <span class="znaci">
+                      @if (s.napustanja) { <span class="znak" [class.jak]="napolju(s)">izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span> }
+                      @if (s.promenaUredjaja) { <span class="znak sporedan">uređaj {{ s.promenaUredjaja }}×</span> }
+                      @if (s.drugaMreza) { <span class="znak sporedan">druga mreža</span> }
+                    </span>
+                  }
+                  @if (potvrdaIdentiteta()) {
+                    <span class="identitet sporedan">@if (s.identitetPotvrdjen; as t) { <span class="potvrdjen">indeks ✓ {{ vremeIzIso(t) }}</span> }
+                      @else if (s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN') { <span class="znak">indeks nije potvrđen</span> }</span>
+                  }
+                  @if (stanjeTesta() === 'ZAVRSEN' && s.poeni !== null) { <span class="broj">{{ formatPoena(s.poeni) }} poena</span> }
+                  @if (s.prepisivao) { <span class="znak jak sporedan">prepisivao</span> }
+                </button>
+              } @else {
+                <button type="button" class="mesto prazno" [attr.aria-label]="c.naziv + ': slobodno mesto. Izaberi studenta'"
+                        [style.grid-row]="c.ekranRed" [style.grid-column]="c.ekranKolona"
+                        [matMenuTriggerFor]="mSlobodno" [matMenuTriggerData]="{ c }" (dragover)="preko($event)" (drop)="spusti($event, c.kljuc)"
+                        [attr.data-mesto]="c.kljuc">
+                  <span class="kl">{{ c.naziv }}</span>
+                  <span class="tiho">slobodno</span>
+                </button>
+              }
+            }
+          </div>
+        </div>
+        <div class="tabla" data-tabla>Tabla</div>
       </div>
     </div>
-    <div class="tabla" data-tabla>Tabla</div>
 
     <mat-menu #mSlobodno="matMenu">
       <ng-template matMenuContent let-c="c">
@@ -185,8 +219,28 @@ interface Celija {
     .nerasp ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
     .nerasp li { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; cursor: grab; }
     .indeks { color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; }
-    .mreza-okvir { overflow-x: auto; padding-bottom: 4px; }
+    .dugme { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+    .okvir { display: flex; gap: 10px; }
+    .okvir.o-dole { flex-direction: column; }
+    .okvir.o-gore { flex-direction: column; }
+    .okvir.o-levo .tabla, .okvir.o-gore .tabla { order: -1; }
+    .okvir.o-levo .tabla, .okvir.o-desno .tabla { writing-mode: vertical-rl; padding: 8px 10px; }
+    .mreza-okvir { flex: 1; min-width: 0; min-height: 0; overflow-x: auto; padding-bottom: 4px; }
     .mreza { display: grid; grid-template-columns: repeat(var(--kolone, 3), minmax(160px, 1fr)); gap: 8px; }
+    /* preko celog ekrana (fixed, iznad shell-a; CDK overlay je na 1000): sva mesta staju bez skrolovanja */
+    .koren.pun { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg); color: var(--ink); }
+    .traka { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; }
+    .traka .naslov { font-size: 15px; }
+    .razmak { flex: 1; }
+    .pun .okvir { flex: 1; min-height: 0; }
+    .pun .mreza-okvir { overflow: hidden; padding: 0; }
+    .pun .mreza { height: 100%; gap: 4px; grid-template-columns: repeat(var(--kolone, 3), minmax(0, 1fr)); grid-template-rows: repeat(var(--redova, 5), minmax(0, 1fr)); }
+    .pun .mesto { container-type: size; min-height: 0; min-width: 0; overflow: hidden; gap: 1px; padding: 4px 6px; font-size: clamp(9px, 1.6vmin, 15px); }
+    .pun .ime { font-size: clamp(10px, 2vmin, 18px); }
+    .pun .tabla { padding-block: 4px; }
+    .pun .okvir.o-levo .tabla, .pun .okvir.o-desno .tabla { padding: 8px 4px; }
+    @container (max-height: 120px) { .indeks, .chip { display: none; } }
+    @container (max-height: 80px) { .kl, .sporedan { display: none; } }
     .mesto { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 76px; padding: 8px 10px; border: 1px solid var(--line);
       border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
     .mesto.prazno { align-items: center; justify-content: center; border-style: dashed; background: transparent; }
@@ -204,10 +258,10 @@ interface Celija {
     .kartica.napolju { border: 2px solid var(--warn); border-left-width: 8px; background: var(--warn-soft); box-shadow: 0 0 0 2px var(--warn-soft); }
     .kartica.napolju .znak { background: var(--surface); border: 1px solid var(--warn); }
     .znak.jak { font-weight: 700; border: 1px solid var(--warn); }
-    .tabla { margin-top: 10px; padding: 8px; border-radius: var(--radius-sm); background: var(--ink); color: var(--surface); text-align: center;
+    .tabla { padding: 8px; border-radius: var(--radius-sm); background: var(--ink); color: var(--surface); text-align: center;
       font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
     .opasno { color: var(--danger); }
-    @media (max-width: 600px) { .mreza { grid-template-columns: repeat(var(--kolone, 3), minmax(140px, 1fr)); } }
+    @media (max-width: 600px) { .koren:not(.pun) .mreza { grid-template-columns: repeat(var(--kolone, 3), minmax(140px, 1fr)); } }
   `,
 })
 export class Ucionica {
@@ -217,6 +271,9 @@ export class Ucionica {
   readonly potvrdaIdentiteta = input(false);
   /** preostalo vreme studenta, isti sat kao tabela (funkcija roditelja) */
   readonly vreme = input.required<(s: StudentKonzole) => string>();
+  /** naziv testa za traku režima „Preko celog ekrana“ */
+  readonly naziv = input('');
+  readonly zbir = input<UcionicaZbir>({ usli: 0, predalo: 0, ukupno: 0, cekajuPotvrdu: 0 });
   readonly radnja = output<UcionicaRadnja>();
 
   protected readonly MIN = MIN_DIMENZIJA;
@@ -230,14 +287,74 @@ export class Ucionica {
   /** čita se po testu (i kad se test promeni); piše se samo kroz `postavljen` */
   protected readonly raspored = linkedSignal<Raspored>(() => ucitajRaspored(this.testId()));
   protected readonly nerasp = computed(() => nerasporedjeni(this.studenti(), this.raspored()));
+  protected readonly ekran = computed(() => dimenzijeEkrana(this.raspored().tabla, this.raspored().redovi, this.raspored().kolone));
+  /** mesta po redosledu čitanja na ekranu (isti redosled je i redosled tastature) */
   protected readonly celije = computed<Celija[]>(() => {
     const r = this.raspored();
     const poId = new Map(this.studenti().map(s => [s.studentId, s]));
-    return redoviOdozgo(r.redovi).flatMap(red => kolonePoRedu(r.kolone).map(kolona => {
-      const kljuc = kljucMesta(red, kolona);
-      return { red, kolona, kljuc, naziv: nazivMesta(red, kolona), student: poId.get(r.mesta[kljuc]) ?? null };
-    }));
+    const sva: Celija[] = [];
+    for (let red = 1; red <= r.redovi; red++) {
+      for (let kolona = 1; kolona <= r.kolone; kolona++) {
+        const kljuc = kljucMesta(red, kolona);
+        const p = polozaj(r.tabla, red, kolona, r.redovi, r.kolone);
+        sva.push({ red, kolona, kljuc, naziv: nazivMesta(red, kolona), student: poId.get(r.mesta[kljuc]) ?? null,
+          ekranRed: p.red + 1, ekranKolona: p.kolona + 1 });
+      }
+    }
+    return sva.sort((a, b) => a.ekranRed - b.ekranRed || a.ekranKolona - b.ekranKolona);
   });
+  protected readonly izlazili = computed(() => this.studenti().filter(s => s.napustanja > 0).length);
+  protected readonly pun = signal(false);
+  private readonly dokument = inject(DOCUMENT);
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    // capture: meni i dijalog (CDK overlay) još postoje kad stigne Esc, pa im on pripada prvi
+    const esc = (e: KeyboardEvent) => {
+      if (this.pun() && escZatvaraRezim(e, !!this.dokument.querySelector('.cdk-overlay-container .cdk-overlay-pane'))) this.postaviPun(false);
+    };
+    this.dokument.addEventListener('keydown', esc, true);
+    inject(DestroyRef).onDestroy(() => {
+      this.dokument.removeEventListener('keydown', esc, true);
+      this.vratiNaMesto();
+    });
+  }
+
+  /** mesto u strani na koje se vraća host posle režima preko celog ekrana */
+  private oznaka: Comment | null = null;
+
+  /**
+   * Shell (`mat-sidenav-content`) pravi svoj stacking context, pa `position: fixed` iznutra ne može iznad bočne navigacije i gornje
+   * trake. Zato se u režimu preko celog ekrana host seli pod `<body>` (Angular i dalje upravlja njegovim sadržajem), a oznaka
+   * (komentar) čuva mesto za povratak. CDK overlay (z-index 1000) ostaje iznad sloja (500).
+   */
+  private odvoji(): void {
+    const host = this.el.nativeElement;
+    if (this.oznaka || !host.parentNode) return;
+    this.oznaka = this.dokument.createComment('ucionica');
+    host.parentNode.insertBefore(this.oznaka, host);
+    this.dokument.body.appendChild(host);
+  }
+
+  private vratiNaMesto(): void {
+    const host = this.el.nativeElement;
+    const o = this.oznaka;
+    this.oznaka = null;
+    if (!o) return;
+    if (o.parentNode) o.parentNode.insertBefore(host, o);
+    else host.remove();
+    o.remove();
+  }
+
+  protected postaviPun(da: boolean): void {
+    if (da) this.odvoji(); else this.vratiNaMesto();
+    this.pun.set(da);
+    setTimeout(() => this.el.nativeElement.querySelector<HTMLElement>(da ? '[data-zatvori]' : '[data-prosiri]')?.focus());
+  }
+
+  protected rotirajTablu(): void {
+    this.postavljen({ ...this.raspored(), tabla: rotiraj(this.raspored().tabla) });
+  }
 
   protected stanje(s: StudentKonzole): string { return NAZIV_STANJA_PRIMERKA[s.stanje]; }
   protected ton(s: StudentKonzole) { return TON_STANJA_PRIMERKA[s.stanje]; }

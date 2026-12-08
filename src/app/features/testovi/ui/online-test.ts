@@ -120,7 +120,7 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
       @switch (tab()) {
         @case ('priprema') { <app-online-priprema [test]="t" (promena)="test.set($event)" /> }
         @case ('uzivo') {
-          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" (promenaStanja)="ucitaj()" />
+          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" [naziv]="t.tipTesta + ' · ' + t.predmet + ' · ' + t.grupa" (promenaStanja)="ucitaj()" />
           @if (usko()) {
             <!-- telefon nastavnika (N5): spisak sa „Potvrdi“ prvi, podešavanja ispod i skupljena -->
             <details class="podesavanja-usko" data-podesavanja-sklopljena>
