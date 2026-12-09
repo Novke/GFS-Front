@@ -22,6 +22,11 @@ const FONT = '"IBM Plex Sans"';
 const TEZINE = [400, 600, 700] as const;
 /** Širina znaka bez canvasa (jsdom): blizu proseka „IBM Plex Sans“, cifre su tačno 0,6 em. */
 const ZAMENA_EM = 0.6;
+/**
+ * Tekst za `document.fonts.load`: lica imaju `unicode-range` (`src/styles/_fonts.scss`, podskupovi latin i latin-ext), a
+ * bez drugog argumenta `load` uzima " ", pa bi učitao samo latin. Uzorak ima znakove oba podskupa.
+ */
+const UZORAK_PODSKUPOVA = 'AaČčĆćĐđŠšŽž';
 
 const font = (tezina: number) => `${tezina} 100px ${FONT}`;
 
@@ -53,9 +58,10 @@ export class MeraTeksta {
   constructor() {
     const fontovi = (inject(DOCUMENT) as Partial<Pick<Document, 'fonts'>>).fonts;
     if (!fontovi) return;
-    // canvas sam ne traži font koji stranica još nije upotrebila: zatraži sve tri težine, pa sačekaj da se učitavanje smiri
+    // canvas sam ne traži font koji stranica još nije upotrebila: zatraži sve tri težine (oba podskupa), pa sačekaj da se
+    // učitavanje smiri
     const ucitaj = typeof fontovi.load === 'function'
-      ? Promise.all(TEZINE.map(t => fontovi.load(font(t)))).catch(() => undefined)
+      ? Promise.all(TEZINE.map(t => fontovi.load(font(t), UZORAK_PODSKUPOVA))).catch(() => undefined)
       : Promise.resolve();
     ucitaj.then(() => fontovi.ready).then(() => {
       this.kes.clear();

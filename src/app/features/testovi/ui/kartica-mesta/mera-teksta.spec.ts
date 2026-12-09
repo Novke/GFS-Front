@@ -23,7 +23,7 @@ function mera(kontekst: () => CanvasRenderingContext2D | null): MeraTeksta {
 }
 
 /** Lažni `document.fonts` sa `ready` koji test razrešava sam. */
-function lazniFontovi(load?: (font: string) => Promise<unknown>) {
+function lazniFontovi(load?: (font: string, tekst?: string) => Promise<unknown>) {
   let razresi!: () => void;
   const ready = new Promise<void>(r => (razresi = r));
   Object.defineProperty(document, 'fonts', { configurable: true, value: { ready, ...(load ? { load } : {}) } });
@@ -109,6 +109,21 @@ describe('Kartica mesta: merenje teksta', () => {
     razresi();
     await makrozadatak();
     expect(m.verzija()).toBe(1);
+  });
+
+  it('učitavanje traži i latin i latin-ext podskup (unicode-range): uzorak ima i ASCII slova i č, ć, đ, š, ž', () => {
+    // bez drugog argumenta load() uzima " ", pa bi se učitalo samo latin lice, a „nije potvrđen“ bi se merio rezervnim fontom
+    const tekstovi: (string | undefined)[] = [];
+    lazniFontovi((_f, tekst) => {
+      tekstovi.push(tekst);
+      return Promise.resolve([]);
+    });
+    mera(() => null);
+    expect(tekstovi.length).toBe(3);
+    for (const t of tekstovi) {
+      expect(t).toMatch(/[A-Za-z]/);
+      for (const z of ['č', 'ć', 'đ', 'š', 'ž']) expect(t).toContain(z);
+    }
   });
 
   it('bez document.fonts verzija ostaje 0', async () => {
