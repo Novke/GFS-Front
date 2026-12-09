@@ -1789,6 +1789,21 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   every 3 s only while the QR is visible, "Imam kod" = `prijava` with `racunar: true`, "Odjavi i prijavi mene"), `pages/racunar-odobri.page`.
   `SesijaStudenta` (root) holds `ja` so the RACUNAR session hides the install card and push settings and shows the strip
   "Prijavljen: Ime · Nisi ti? Odjavi" (`data-racunar-traka`) in the tab shell.
+- **Server outage during a test (spot box hibernates 1-3 min or cold-starts ~20 min; backend gives the time back, `NadoknadaZastoja` V33):**
+  - Task images: `data-access/slike-testa.ts` (`SlikeTesta`, provided by `pages/test.page`) keeps every SVG as a `blob:` URL. The current
+    task's image is fetched at once (`trazi`, also on navigation, skipping the queue). The rest are fetched one at a time (`ucitaj`): the first
+    after a random 2-12 s, each next one 8-12 s after the previous one finished. The whole class is behind ONE NAT IP, and prod nginx counts
+    `/api/public/mediji/` in `gfs_uzivo` and `gfs_api`: 60 clients make ~60 requests in the first 5 s, then ~6 r/s, and have all 13 images
+    within ~2.5 min (arithmetic in the file). Failures (429, network, 5xx) back off 2/4/8/15 s with 0.5-1.5x jitter (the queue's gap grows,
+    the current image retries); 401/403/404 fall back to the network URL. One request per image, never a separate `<img>` request:
+    `ui/test-zadatak` shows "Slika zadatka se učitava…" (`data-slika-ceka`) until the blob is there. `SlikaZadatka.izvor` is the blob
+    (other users of `SlikaZadatka` do not pass it).
+  - `PolaganjeStore.nedostupan` (network error, 5xx, or a save/read with no answer within `ZAHTEV_ISTICE_MS` = 15 s: rxjs `timeout`,
+    treated as status 0) shows the notice `PORUKA_BEZ_VEZE` (`data-bez-veze`, `aria-live="polite"`); a 429 does not. A late duplicate of
+    a timed-out save is harmless: the server locks the primerak and rejects the second one with the same `rev` as `Zastarela izmena.`.
+    "Predaj" has no timeout (a repeated submit is 409 `Test je predat.`, not success); while it hangs for 15 s the notice is shown.
+  - The first successful answer after an outage sends every waiting save at once and re-reads state (moved deadline). During the test the
+    page reads state every 30 s + 0-5 s jitter while visible; at 0:00 it keeps reading until the server answers.
 - **Allow-list:** nothing new. The new public files import only `core/api/api-error`, `core/api/api-url`, `shared/ui/confirm-dialog`,
   `shared/util/{datum.pipe,indeks}`, `features/uzivo/ui/{polja-zadatka,tekst-formule,tekst-formule.component}`, all already allowed.
 - **Budgets:** the student Uživo page is unchanged (121 447 B, `e2e/lenji-formule.spec.ts`). The initial total grew by about 200 B

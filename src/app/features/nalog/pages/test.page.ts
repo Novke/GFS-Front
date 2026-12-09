@@ -448,12 +448,16 @@ export class TestPage {
         }
       });
     });
-    // slike svih zadataka unapred, čim je test u toku (i kad se spisak zadataka promeni): zastoj servera ne sme da ostavi
-    // neotvoren zadatak bez slike
+    // slike unapred, čim je test u toku: slika zadatka koji student gleda odmah (i kad pređe na drugi), ostale u redu, jedna po
+    // jedna (SlikeTesta: raspored za celu učionicu iza jedne adrese); zastoj servera ne sme da ostavi zadatak bez slike
     effect(() => {
       if (this.store.faza() === 'U_TOKU') {
+        const tren = this.trenutni()?.svgId;
         const ids = this.store.zadaciTesta().map(z => z.svgId);
-        untracked(() => this.slike.ucitaj(ids));
+        untracked(() => {
+          this.slike.trazi(tren);
+          this.slike.ucitaj(ids);
+        });
       }
     });
     const tik = setInterval(() => this.otkucaj(), 1_000);
