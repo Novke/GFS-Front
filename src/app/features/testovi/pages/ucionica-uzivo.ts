@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { EMPTY, Observable, of, switchMap } from 'rxjs';
@@ -44,13 +44,19 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
       </app-empty-state>
     } @else {
       <section class="testovi" aria-label="Testovi" data-testovi>
-        @for (t of stanje.kandidati(); track t.testId) {
+        @for (t of vidljivi(); track t.testId) {
           <app-traka-testa [test]="t" [kratak]="stanje.nazivi().get(t.testId) ?? t.naziv" [prati]="prati(t)" [danas]="danas"
                            [konzola]="stanje.konzole().get(t.testId) ?? null" [radi]="radi() === t.testId"
                            (pracenje)="stanje.postaviPracenje(t.testId, $event)" (otvoriUlaz)="otvoriUlaz(t, $event)"
                            (pokreni)="pokreni(t)" (produziSvima)="produziSvima(t)" (zavrsi)="zavrsi(t)" />
         }
       </section>
+      @if (skriveniZavrseni() > 0 || prikaziZavrsene()) {
+        <button type="button" matButton class="zavrseni" (click)="prikaziZavrsene.set(!prikaziZavrsene())" data-prikazi-zavrsene
+                [attr.aria-expanded]="prikaziZavrsene()">
+          {{ prikaziZavrsene() ? 'Sakrij završene' : 'Prikaži završene (' + skriveniZavrseni() + ')' }}
+        </button>
+      }
       @if (stanje.praceni().length === 0) {
         <p class="tiho" data-nista-ne-prati>Nijedan test se ne prati: uključi „Prati“ na testu koji hoćeš u mreži.</p>
       }
@@ -63,6 +69,7 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
     :host { display: block; }
     .testovi { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
     .tiho { color: var(--ink-2); }
+    .zavrseni { margin: -6px 0 10px; }
     .greska { padding: 8px 12px; border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--danger-soft);
       color: var(--danger-ink); }
   `,
@@ -74,6 +81,14 @@ export class UcionicaUzivoStrana {
   private readonly obavestenja = inject(NotificationStore);
 
   protected readonly danas = danasIso();
+  /** Završeni testovi se ne nude dok ih nastavnik ne otvori ovim dugmetom (praćen završen test ostaje: njegovi studenti su u mreži). */
+  protected readonly prikaziZavrsene = signal(false);
+  protected readonly vidljivi = computed(() => {
+    const praceni = new Set(this.stanje.praceni().map(t => t.testId));
+    const svi = this.prikaziZavrsene();
+    return this.stanje.kandidati().filter(t => svi || t.stanje !== 'ZAVRSEN' || praceni.has(t.testId));
+  });
+  protected readonly skriveniZavrseni = computed(() => this.stanje.kandidati().length - this.vidljivi().length);
   /** test čija radnja toka je u toku (dugmad trake su tada isključena) */
   protected readonly radi = signal<number | null>(null);
 

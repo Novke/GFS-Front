@@ -249,10 +249,10 @@ export class NoviTest implements OnInit, NemaNesacuvanih {
   /** Predizbor iz linka (`?predmet=&grupa=`); neispravna ili nepostojeća vrednost se ignoriše. */
   readonly predmet = input<string>();
   readonly grupa = input<string>();
-  /** `?nacin=online` otvara online formu (podrazumevano papir). */
+  /** `?nacin=papir` otvara formu testa na papiru (podrazumevano online). */
   readonly nacin = input<string>();
 
-  protected readonly online = signal(false);
+  protected readonly online = signal(true);
   protected readonly idPredmeta = computed(() => idIzParametra(this.predmet()));
   protected readonly idGrupe = computed(() => idIzParametra(this.grupa()));
   private readonly onlineForma = viewChild(NoviOnlineTest);
@@ -304,7 +304,7 @@ export class NoviTest implements OnInit, NemaNesacuvanih {
   constructor() {
     effect(() => {
       const n = this.nacin();
-      untracked(() => this.online.set(n === 'online'));
+      untracked(() => this.online.set(n !== 'papir'));
     });
     this.forma.controls.novTip.disable();
     effect(() => {
@@ -353,7 +353,7 @@ export class NoviTest implements OnInit, NemaNesacuvanih {
 
   protected promeniNacin(v: 'PAPIR' | 'ONLINE'): void {
     this.online.set(v === 'ONLINE');
-    void this.router.navigate([], { queryParams: { nacin: v === 'ONLINE' ? 'online' : null }, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { queryParams: { nacin: v === 'PAPIR' ? 'papir' : null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   private predizbor(kontrola: FormControl<number | null>, id: number | null, postojeci: number[]): void {

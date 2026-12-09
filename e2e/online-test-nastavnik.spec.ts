@@ -80,7 +80,6 @@ test.describe('online test: nastavnik', () => {
     mock.online.sabloni.push({ ...mock.online.sabloni[0], id: 2, tipTestaId: 2, naziv: 'Kolokvijum 2 – online', izmenjeno: '2026-11-25T10:00:00' });
     mock.podaci.tipoviTesta.push({ id: 4, naziv: 'Popravni', predmetId: 1, aktivan: true });
     await page.goto('testovi/novo?predmet=1&grupa=1');
-    await page.locator('[data-nacin-online]').click();
     const sablon = page.locator('[data-o-sablon]');
     const tip = page.locator('[data-o-tip]');
     // otvara se na najnovijem šablonu, sa njegovim tipom
@@ -109,8 +108,12 @@ test.describe('online test: nastavnik', () => {
   test('Nov test -> Online -> Generiši; priprema, ulaz sa kodom, Pokreni, konzola, Završi smenu, rezultati, objava', async ({ page, mock }) => {
     test.slow();
     await page.goto('testovi/novo?predmet=1&grupa=1');
+    // online je podrazumevan: „Na papiru“ upisuje ?nacin=papir, povratak na Online ga briše
+    await expect(page.locator('[data-online-forma]')).toBeVisible();
+    await page.locator('[data-nacin-papir]').click();
+    await expect(page).toHaveURL(/nacin=papir/);
     await page.locator('[data-nacin-online]').click();
-    await expect(page).toHaveURL(/nacin=online/);
+    await expect(page).not.toHaveURL(/nacin=/);
     await expect(page.locator('[data-o-sablon]')).toHaveAttribute('data-vrednost', '1');
     await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
     await page.locator('[data-generisi]').click();
