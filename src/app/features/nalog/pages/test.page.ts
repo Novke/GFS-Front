@@ -138,13 +138,13 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 @for (z of store.zadaciTesta(); track z.zadatakId; let i = $index) {
                   @let st = stanjeZadatka(z.zadatakId);
                   <button type="button" class="stavka" [class.aktivna]="i === izabran()" [attr.aria-current]="i === izabran() ? 'step' : null"
-                          [attr.data-stavka]="z.rb" (click)="izabran.set(i)">
+                          [attr.data-stavka]="z.rb" (click)="idiNa(i)">
                     <span class="rb">{{ z.rb }}</span>
                     <span class="sz" [attr.data-popunjenost]="st">{{ oznakaPopunjenosti(st) }}</span>
                   </button>
                 }
               </nav>
-              <main class="zadatak" (focusin)="iznadTrake($event)">
+              <main class="zadatak" #zadatakEl (focusin)="iznadTrake($event)">
                 @if (trenutni(); as z) {
                   @let s = store.zadaci()[z.zadatakId];
                   <app-test-zadatak [zadatak]="z" [uneto]="s?.uneto ?? {}" [status]="s?.status ?? 'cisto'" [poruka]="s?.poruka ?? null"
@@ -157,9 +157,9 @@ const RAZMAK_IZNAD_TRAKE = 12;
             <footer class="dno" #dno>
               <span class="tiho">{{ store.cuvaSe() ? 'Čuvam…' : store.imaGresku() ? 'Nije sve sačuvano.' : 'Sve je sačuvano.' }}</span>
               <div class="kretanje">
-                <button type="button" class="dugme" [disabled]="izabran() === 0" (click)="izabran.set(izabran() - 1)" data-prethodni>Prethodni</button>
+                <button type="button" class="dugme" [disabled]="izabran() === 0" (click)="idiNa(izabran() - 1)" data-prethodni>Prethodni</button>
                 <button type="button" class="dugme glavno" [disabled]="izabran() >= store.zadaciTesta().length - 1"
-                        (click)="izabran.set(izabran() + 1)" data-sledeci>Sledeći</button>
+                        (click)="idiNa(izabran() + 1)" data-sledeci>Sledeći</button>
               </div>
               <div class="zavrsi">
                 <button type="button" class="dugme glavno opasno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
@@ -309,6 +309,7 @@ export class TestPage {
 
   protected readonly izabran = signal(0);
   private readonly dno = viewChild<ElementRef<HTMLElement>>('dno');
+  private readonly zadatakEl = viewChild<ElementRef<HTMLElement>>('zadatakEl');
   protected readonly kod = signal('');
   protected readonly salje = signal(false);
   protected readonly trebaKod = signal(false);
@@ -545,6 +546,18 @@ export class TestPage {
     if (this.krajOdjave !== null && Date.now() >= this.krajOdjave && !this.salje()) {
       this.krajOdjave = Number.POSITIVE_INFINITY;
       this.odjavi();
+    }
+  }
+
+  /**
+   * Prelaz na drugi zadatak (spisak, „Prethodni“, „Sledeći“): kad je strana skrolovana ispod početka zadatka, vrati je na njegov
+   * početak, da se tekst novog zadatka vidi (inače posle „Sledeći“ na niskom ekranu ostaje vidljiv samo donji deo).
+   */
+  protected idiNa(i: number): void {
+    this.izabran.set(i);
+    const el = this.zadatakEl()?.nativeElement;
+    if (el && typeof el.scrollIntoView === 'function' && el.getBoundingClientRect().top < 0) {
+      el.scrollIntoView({ block: 'start' });
     }
   }
 
