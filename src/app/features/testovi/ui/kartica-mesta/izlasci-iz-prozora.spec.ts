@@ -42,6 +42,8 @@ describe('Raširena kartica: niz izlazaka iz prozora (spec 8.5)', () => {
       { dogadjaji: [d('31:07', 'NAPUSTIO')], radi: true, napoljuOdMs: ms('31:07') }, [['sada', 42_000]]],
     ['otvoren posle predaje: kraj nije zabeležen',
       { dogadjaji: [d('31:07', 'NAPUSTIO')], radi: false, napoljuOdMs: null }, [['nije-zabelezen', null]]],
+    ['otvoren, ne radi (npr. istekao, neobrađen), a server kaže da je napolju: kraj nije zabeležen',
+      { dogadjaji: [d('31:07', 'NAPUSTIO')], radi: false, napoljuOdMs: ms('31:07') }, [['nije-zabelezen', null]]],
     ['otvoren dok radi, ali server ne kaže da je napolju: kraj nije zabeležen',
       { dogadjaji: [d('31:07', 'NAPUSTIO')], radi: true, napoljuOdMs: null }, [['nije-zabelezen', null]]],
     ['ostali događaji ne ulaze u niz i ne završavaju izlazak', {
