@@ -49,11 +49,16 @@ interface Stanje {
    * uspešan odgovor ga gasi, odmah šalje sve što čeka vezu i čita stanje (rok pomeren nadoknadom zastoja).
    */
   nedostupan: boolean;
+  /**
+   * Sesija je RACUNAR po poslednjem stanju sa servera (preživljava prelaz na drugi test; tekst „Nastavi na ovom računaru“ i kad
+   * sledeći test odmah vrati 409, pa stanja nema). `null` dok nijedno stanje nije stiglo.
+   */
+  racunar: boolean | null;
 }
 
 const POCETNO: Stanje = {
   testId: null, polaganje: null, zadaci: {}, pomak: 0, ucitava: false, greska: null, zakljucano: false, odjavljen: false, predaje: false,
-  nedostupan: false,
+  nedostupan: false, racunar: null,
 };
 
 interface Interno {
@@ -107,7 +112,9 @@ const statusGreske = (e: unknown) => (e instanceof HttpErrorResponse ? e.status 
  * posle {@link ZADRZAVANJE_CUVANJA_MS} jednim `PUT` po zadatku (najviše jedan zahtev u letu po zadatku; šalje se poslednje
  * uneto, ne ono iz trenutka kucanja). Mreža, 429 i 5xx: poruka i ponovni pokušaj (2, 4, 8, 15 s), vrednosti ostaju. 409
  * `Zastarela izmena.`: pročitaj stanje (`GET`), uzmi `rev` servera i pošalji svoje vrednosti ponovo. 409 drugi uređaj:
- * zaključano („Nastavi ovde“). 409 isteklo/predat: ponovo učitaj stanje. Posle ponovnog učitavanja strane kopija iz
+ * zaključano („Nastavi na ovom računaru“), i kad stigne već na prvo čitanje stanja (test u toku na drugom uređaju, npr. posle nove
+ * prijave računara, koja je uvek nov uređaj): tada `polaganje` ostaje `null`, a strana ipak nudi preuzimanje. 409
+ * isteklo/predat: ponovo učitaj stanje. Posle ponovnog učitavanja strane kopija iz
  * `sessionStorage` koja se razlikuje od servera ima prednost (to je ono što je student poslednje kucao) i odmah se šalje.
  */
 export const PolaganjeStore = signalStore(
@@ -162,6 +169,8 @@ export const PolaganjeStore = signalStore(
     /** Novo stanje sa servera: zadaci koji nisu u letu ni neposlati preuzimaju vrednosti servera. */
     const primi = (p: PolaganjeStudenta) => {
       const testId = p.testId;
+      // odgovor za test sa koga je strana upravo prešla (prelaz na sledeći test): ne sme da vrati stari test na ekran
+      if (store.testId() !== null && store.testId() !== testId) return;
       const zadaci: Record<number, StanjeZadatka> = {};
       const zaSlanje: number[] = [];
       for (const z of p.zadaci ?? []) {
@@ -190,7 +199,9 @@ export const PolaganjeStore = signalStore(
       }
       // prvo stanje posle neuspelog učitavanja strane (zastoj): poruka „Test nije učitan.“ više ne važi
       const prvo = store.polaganje() === null ? { greska: null } : {};
-      patchState(store, { testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, ...prvo });
+      patchState(store, {
+        testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, racunar: p.racunar, ...prvo,
+      });
       zaSlanje.forEach(id => zakazi(id, 0));
       vezaVracena(false);
       javiPraznjenje();
@@ -235,6 +246,8 @@ export const PolaganjeStore = signalStore(
           i.citanjaULetu -= 1;
           const s = statusGreske(e);
           if (s === 401) patchState(store, { odjavljen: true });
+          // primerak je preuzeo drugi uređaj (ili nova prijava ovog računara): strana nudi „Nastavi na ovom računaru“
+          if (s === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) patchState(store, { zakljucano: true });
           if (serverNedostupan(s)) {
             vezaPrekinuta();
             citajPonovo();
@@ -270,6 +283,10 @@ export const PolaganjeStore = signalStore(
       i.pretplate.push(store._api.sacuvaj(testId, id, { rev: z.rev, uneto: poslato }).subscribe({
         next: o => {
           i.uLetu.delete(id);
+          if (store.testId() !== testId) {
+            javiPraznjenje();
+            return; // strana je u međuvremenu prešla na drugi test
+          }
           i.pokusaji.delete(id);
           i.zastarelih.delete(id);
           i.cekajuVezu.delete(id);
@@ -286,6 +303,10 @@ export const PolaganjeStore = signalStore(
         },
         error: (e: unknown) => {
           i.uLetu.delete(id);
+          if (store.testId() !== testId) {
+            javiPraznjenje();
+            return;
+          }
           greskaCuvanja(id, e);
         },
       }));
@@ -347,6 +368,15 @@ export const PolaganjeStore = signalStore(
       primi,
 
       ucitaj(testId: number): void {
+        if (store.testId() !== null && store.testId() !== testId) {
+          // drugi test na istoj strani (prelaz posle predaje): ništa od prethodnog testa ne ostaje na ekranu ni u redu za slanje
+          i.tajmeri.forEach(t => clearTimeout(t));
+          i.tajmeri.clear();
+          i.pokusaji.clear();
+          i.zastarelih.clear();
+          i.cekajuVezu.clear();
+          patchState(store, { polaganje: null, zadaci: {}, zakljucano: false, nedostupan: false, predaje: false });
+        }
         patchState(store, { testId, ucitava: true, greska: null });
         i.pretplate.push(store._api.polaganje(testId).subscribe({
           next: p => {
@@ -354,6 +384,11 @@ export const PolaganjeStore = signalStore(
             patchState(store, { ucitava: false });
           },
           error: (e: unknown) => {
+            if (statusGreske(e) === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) {
+              // test je u toku na drugom uređaju (druga prijava, drugi računar): bez greške, strana nudi „Nastavi na ovom računaru“
+              patchState(store, { ucitava: false, greska: null, zakljucano: true });
+              return;
+            }
             patchState(store, { ucitava: false, greska: razlogServera(e) ?? 'Test nije učitan.', odjavljen: statusGreske(e) === 401 });
             // server ne odgovara (npr. strana osvežena za vreme zastoja): čitaj ponovo dok ne odgovori
             if (serverNedostupan(statusGreske(e))) {

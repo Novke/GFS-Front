@@ -4,7 +4,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FazaTesta, PolaganjeStudenta, TestNaNalogu } from '../data-access/testovi-studenta.models';
 import { TestPage } from './test.page';
@@ -98,6 +98,8 @@ describe('TestPage na računaru', () => {
     }));
     expect(document.querySelector('[data-sledeci-test]')?.textContent).toContain('Sledeći test: Zadaci');
     expect(document.querySelector('[data-sama-odjava]')).toBeNull();
+    // i spisak otvorenih testova (ne oslanja se samo na `sledeci` servera)
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO'), naSpisku(12)]);
     await harness.fixture.whenStable();
     expect(router.url).toBe('/nalog/test/12');
     http.expectOne(`${K}/testovi/12`).flush(polaganje({ testId: 12, naziv: 'Zadaci' }));
@@ -113,10 +115,74 @@ describe('TestPage na računaru', () => {
     expect(document.querySelector('[data-sledeci]')?.textContent).toContain('Sledi: Zadaci');
     expect(document.querySelector('[data-sledeci-test]')).toBeNull();
     expect(document.querySelector('[data-sama-odjava]')).toBeNull();
+    // spisak ne nudi drugi test (ulaz zadataka još nije otvoren): strana ostaje
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO')]);
+    await harness.fixture.whenStable();
     expect(router.url).toBe('/nalog/test/11');
     await harness.navigateByUrl('/nalog/test/13');
     http.expectOne(`${K}/testovi/13`).flush(polaganje({ testId: 13, faza: 'PREDATO', predato: '2026-12-09T11:00:00' }));
     harness.detectChanges();
+    http.expectOne(`${K}/testovi`).flush([naSpisku(13, 'PREDATO')]);
     expect(document.querySelector('[data-sama-odjava]')?.textContent).toContain('sam odjavljuje');
+  });
+
+  const drugiUredjaj = { reason: 'Test je otvoren na drugom uređaju.' };
+
+  it('409 već na prvo čitanje (nova prijava računara = nov uređaj): „Nastavi na ovom računaru“ preuzima, strana nije prazna', async () => {
+    localStorage.setItem('gfs-racunar', '1');
+    await harness.navigateByUrl('/nalog/test/17');
+    http.expectOne(`${K}/testovi/17`).flush(drugiUredjaj, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    const baner = document.querySelector('[data-drugi-uredjaj]');
+    expect(baner?.textContent).toContain('Test je otvoren na drugom uređaju.');
+    expect(document.querySelector('[data-greska]')).toBeNull();
+    const dugme = document.querySelector<HTMLButtonElement>('[data-nastavi-ovde]')!;
+    expect(dugme.textContent?.trim()).toBe('Nastavi na ovom računaru');
+    dugme.click();
+    const ulaz = http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/17/ulaz`);
+    expect(ulaz.request.body).toEqual({ kod: null, preuzmi: true });
+    ulaz.flush(polaganje({ testId: 17, faza: 'CEKANJE' }));
+    harness.detectChanges();
+    expect(document.querySelector('[data-drugi-uredjaj]')).toBeNull();
+    expect(document.querySelector('[data-cekaonica]')).not.toBeNull();
+    localStorage.removeItem('gfs-racunar');
+  });
+
+  it('posle predaje: server nudi test bez ulaza (stari redosled), spisak ima teoriju u toku na drugom uređaju: prelaz i „Nastavi…“', async () => {
+    await otvori(15, polaganje({
+      testId: 15, faza: 'PREDATO', predato: '2026-12-09T10:20:00', sledeci: { testId: 16, naziv: 'Teorija', ulazOtvoren: false },
+    }));
+    expect(document.querySelector('[data-sledeci]')?.textContent).toContain('Sledi: Teorija');
+    http.expectOne(`${K}/testovi`).flush([naSpisku(15, 'PREDATO'), naSpisku(17, 'U_TOKU')]);
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/nalog/test/17');
+    http.expectOne(`${K}/testovi/17`).flush(drugiUredjaj, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    // ništa od predatog testa 15 ne ostaje na ekranu; nudi se preuzimanje (polaganje 15 je imalo `racunar`)
+    expect(document.querySelector('[data-sledeci]')).toBeNull();
+    expect(document.querySelector('[data-nastavi-ovde]')?.textContent?.trim()).toBe('Nastavi na ovom računaru');
+  });
+
+  it('odjava dok sledi još jedan test: potvrda „Imaš još test: …“; Odustani ostavlja stranu, „Ipak se odjavi“ odjavljuje', async () => {
+    await otvori(11, polaganje({
+      faza: 'PREDATO', predato: '2026-12-09T10:20:00', sledeci: { testId: 12, naziv: 'Teorija', ulazOtvoren: false },
+    }));
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO')]);
+    const potvrde = () => document.querySelectorAll<HTMLButtonElement>('[data-potvrdi]');
+    document.querySelector<HTMLButtonElement>('[data-odjavi]')!.click();
+    await vi.waitFor(() => expect(potvrde()).toHaveLength(1));
+    TestBed.tick();
+    expect(document.body.textContent).toContain('Imaš još test: Teorija');
+    expect(document.body.textContent).toContain('Ne odjavljuj se.');
+    document.querySelector<HTMLButtonElement>('[data-odustani]')!.click();
+    await vi.waitFor(() => expect(potvrde()).toHaveLength(0));
+    http.expectNone(`${K}/odjava`);
+    expect(router.url).toBe('/nalog/test/11');
+    document.querySelector<HTMLButtonElement>('[data-odjavi]')!.click();
+    await vi.waitFor(() => expect(potvrde()).toHaveLength(1));
+    TestBed.tick();
+    potvrde()[0].click();
+    (await vi.waitFor(() => http.expectOne(r => r.method === 'POST' && r.url === `${K}/odjava`))).flush(null);
+    await vi.waitFor(() => expect(router.url).toBe('/r'));
   });
 });
