@@ -62,7 +62,12 @@ const KORACI_PRE_S6: readonly Korak[] = [0, 1, 2, 3, 4, 5];
 /** razmak između čipova u redu (CSS `gap: 1px 3px`) */
 const RAZMAK_CIPOVA = 3;
 
-/** Tekst prvog čipa (S5-S6): „+N“ i identitet („!“ čeka, „✓“ potvrđen), npr. „+2 !“; `null` kad nema ni jednog. */
+/**
+ * Tekst prvog čipa (S5-S6): „+N“ i identitet („!“ čeka, „✓“ potvrđen), npr. „+2 !“; `null` kad nema ni jednog.
+ * Odstupa od bukvalne formule plana (Dodatak B, `(jos ? '+N ' : '') + (ceka ? '!' : '✓')`): kad je identitet „ništa“ (spec 8.4:
+ * nijedan test ne traži potvrdu ili student nije ušao) „✓“ se ne crta, pa je tekst samo „+2“. Isti tekst se meri (`visina`, S6)
+ * i crta (FE5), pa širina čipa uvek odgovara nacrtanom.
+ */
 export function tekstCipaIdentiteta(k: Pick<KarticaPodaci, 'jos' | 'identitet'>): string | null {
   const znak = k.identitet === 'ceka' ? '!' : k.identitet === 'potvrdjen' ? '✓' : '';
   const tekst = [k.jos ? `+${k.jos}` : '', znak].filter(Boolean).join(' ');

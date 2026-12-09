@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { StudentKonzole } from '../../data-access/online.models';
 import { RedTesta, spojiPoStudentu } from '../ucionica-uzivo/ucionica-uzivo.model';
 import { konzolaTesta, stKonzole } from '../ucionica-uzivo/ucionica-uzivo.testing';
-import { IzgledKartice, MERA_IKONICE, Mera, izgledKartice } from './izgled-kartice';
+import { IzgledKartice, MERA_IKONICE, Mera, izgledKartice, tekstCipaIdentiteta } from './izgled-kartice';
 import { MERE_PLEX } from './izgled-kartice.mere.testing';
 import { KarticaPodaci, Nivo, RedKartice, redKartice } from './tekstovi-kartice';
 
@@ -194,8 +194,26 @@ describe('Kartica mesta: korak po visini S0-S6', () => {
     expect(obican(40, 110, dva)).toMatchObject({ korak: 6, vidljivih: 0 });
   });
 
+  it('S6: kad ni bez testova čip identiteta i „+k“ ne staju u dozvoljene linije, vidljivih je 0, nikad negativno', () => {
+    // unutra 60 − 16 − 2 = 42 px; „!“ 16,4 + 3 + „+2“ 23,6 = 43 px su dve linije, a dozvoljena je jedna
+    expect(obican(40, 60, dva)).toMatchObject({ korak: 6, vidljivih: 0 });
+  });
+
   it('S6 bez identiteta i bez „+N“: nema čipa identiteta, pa staje jedan test više', () => {
     expect(obican(40, 110, kartica(dva.redovi))).toMatchObject({ korak: 6, vidljivih: 1 });
+  });
+});
+
+describe('Kartica mesta: tekst čipa identiteta (S5-S6)', () => {
+  it.each<[number, KarticaPodaci['identitet'], string | null]>([
+    [2, 'ceka', '+2 !'],
+    [0, 'ceka', '!'],
+    [0, 'potvrdjen', '✓'],
+    [2, 'potvrdjen', '+2 ✓'],
+    [2, 'nista', '+2'],
+    [0, 'nista', null],
+  ])('jos %i, identitet %s → %s (identitet „ništa“ ne crta „✓“, spec 8.4)', (jos, identitet, tekst) => {
+    expect(tekstCipaIdentiteta({ jos, identitet })).toBe(tekst);
   });
 });
 
