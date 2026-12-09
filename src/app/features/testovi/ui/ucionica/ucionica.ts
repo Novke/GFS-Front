@@ -101,9 +101,11 @@ type Celija = CelijaMreze<StudentKonzole>;
             <ul>
               @for (s of nerasp(); track s.studentId) {
                 <li draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)" [attr.data-nerasp]="s.studentId"
-                    [class.novo]="jeNov(s.studentId)" [attr.data-novo]="jeNov(s.studentId) ? '' : null">
+                    [class.novo]="jeNov(s.studentId) && !van(s)" [attr.data-novo]="jeNov(s.studentId) ? '' : null"
+                    [class.van]="van(s)" [attr.data-van-testa]="van(s) ? '' : null">
                   @if (jeNov(s.studentId)) { <span class="oznaka-novo">novo</span> }
                   {{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span>
+                  @if (van(s)) { <span class="van-sada" data-van-sada><span aria-hidden="true">● </span>{{ vanTekst()(s) }}</span> }
                 </li>
               }
             </ul>

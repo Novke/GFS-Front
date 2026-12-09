@@ -13,6 +13,7 @@ export const STIL_UCIONICE = `
     .nerasp p { margin: 0; font-size: 13px; }
     .nerasp ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
     .nerasp li { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; cursor: grab; }
+    .nerasp li.van { border: 2px solid var(--danger); background: var(--danger-soft); font-weight: 600; }
     .indeks { color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; }
     .dugme { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
     .okvir { display: flex; gap: 10px; }

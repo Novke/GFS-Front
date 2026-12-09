@@ -137,6 +137,16 @@ describe('Ucionica', () => {
     expect(q('[data-mesto="1-2"]')!.hasAttribute('data-van-testa')).toBe(false);
   });
 
+  it('student SADA van testa bez mesta: crven i u traci „Nisu raspoređeni“, sa tekstom', () => {
+    const { f, q, host } = napravi();
+    host.studenti.set([st(1), st(2, { napoljuOdMs: Date.now() - 42_000 }), st(3)]);
+    f.detectChanges();
+    const li = q('[data-nerasp="2"]')!;
+    expect(li.classList.contains('van')).toBe(true);
+    expect(li.querySelector('[data-van-sada]')!.textContent).toMatch(/Van testa 0:4\d/);
+    expect(q('[data-nerasp="3"]')!.classList.contains('van')).toBe(false);
+  });
+
   it('prekidač javlja izbor i pamti ga u pregledaču', () => {
     const { f, q, host } = napravi();
     q('[data-prikaz-ucionica]')!.click();
