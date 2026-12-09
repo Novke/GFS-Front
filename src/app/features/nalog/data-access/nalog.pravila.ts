@@ -36,6 +36,12 @@ export function razlogServera(e: unknown): string | null {
 /** `javnoNazad` živi u `shared/util/nazad` (koristi ga i veza za studente na `/prijava`); ovde ostaje izvoz zbog postojećih uvoza. */
 export { javnoNazad } from '../../../shared/util/nazad';
 
+/**
+ * Tab Početna: podrazumevana strana prijavljenog studenta (pozdrav, WhatsApp grupa, naredni časovi). Živi ovde, a ne u
+ * `nalog.page`, da je strana `/test` uveze bez cele strane prijave u svom lenjom paketu (`nalog.page` je i dalje izvozi).
+ */
+export const NALOG_POCETNA = 'nalog/pocetna';
+
 /** Putanja cilja bez query-ja i završne `/` (`nalog/?x=1` -> `nalog`): da li `nazad` vodi na istu stranicu. */
 export function putanjaCilja(cilj: string): string {
   return cilj.split('?', 1)[0].replace(/\/+$/u, '');

@@ -24,7 +24,7 @@ import { godinaIzUpita, predlogGodine, prikazIndeksa } from '../../../shared/uti
 import { VRSTA_UREDJAJA } from '../../../shared/util/vrsta-uredjaja';
 import { NalogApi } from '../data-access/nalog.api';
 import { IndeksIGodina, PORUKA_KOD_POSLAT, PORUKA_POMOC, StudentJa } from '../data-access/nalog.models';
-import { javnoNazad, porukaGreske, putanjaCilja } from '../data-access/nalog.pravila';
+import { javnoNazad, NALOG_POCETNA, porukaGreske, putanjaCilja } from '../data-access/nalog.pravila';
 import { IndeksKorak } from '../ui/indeks-korak.component';
 import { KodKorak } from '../ui/kod-korak.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
@@ -39,8 +39,8 @@ const NASLOV: Record<KorakNaloga, string> = {
   prijavljen: 'Prijavljen si',
 };
 
-/** Tab Početna: podrazumevana strana prijavljenog studenta (pozdrav, WhatsApp grupa, naredni časovi). */
-export const NALOG_POCETNA = 'nalog/pocetna';
+/** Tab Početna (`nalog/pocetna`); konstanta je u `nalog.pravila`, ovde ostaje izvoz zbog postojećih uvoza. */
+export { NALOG_POCETNA };
 
 /**
  * Prijava studenta (`/nalog`, u `PublicLayout`-u: student na telefonu, bez sesije nastavnika; spec prijave 5.1):
