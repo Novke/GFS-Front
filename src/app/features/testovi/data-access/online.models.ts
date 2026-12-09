@@ -256,6 +256,8 @@ export interface StudentKonzole {
   poeni: number | null;
   /** potvrda indeksa (sopstvena ili sa drugog testa istog dana sa istog računara, spec 24.14); `null` = nije potvrđen */
   identitetPotvrdjen: string | null;
+  /** epoch ms poslednjeg „napustio“ bez „vratio“ posle njega dok primerak radi (student je SADA van testa); stariji server ga ne šalje */
+  napoljuOdMs?: number | null;
 }
 
 export interface KonzolaTesta {

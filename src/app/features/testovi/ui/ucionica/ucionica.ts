@@ -4,7 +4,7 @@ import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/m
 
 import { StatusChip } from '../../../../shared/ui/status-chip';
 import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
-import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, vremeIzIso } from '../../data-access/online.pravila';
+import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, jeVanTestaSada, vanTestaTekst, vremeIzIso } from '../../data-access/online.pravila';
 import {
   CelijaMreze, MAX_DIMENZIJA, MIN_DIMENZIJA, PrikazKonzole, Raspored, celijeMreze, dimenzijeEkrana, indeksCeka, napoljuDugo,
   sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, usliBezMesta,
@@ -119,16 +119,17 @@ type Celija = CelijaMreze<StudentKonzole>;
           <div class="mreza" role="group" aria-label="Učionica" [style.--kolone]="ekran().kolona" [style.--redova]="ekran().redova">
             @for (c of celije(); track c.kljuc) {
               @if (c.student; as s) {
-                <button type="button" class="mesto kartica" [class.napolju]="napolju(s)" [class.predao]="s.stanje === 'PREDAO'"
+                <button type="button" class="mesto kartica" [class.napolju]="napolju(s) && !van(s)" [class.van]="van(s)" [class.predao]="s.stanje === 'PREDAO'"
                         [class.nije]="s.stanje === 'NIJE_USAO' || s.stanje === 'PONISTEN'"
                         [style.grid-row]="c.ekranRed" [style.grid-column]="c.ekranKolona"
                         [attr.aria-label]="opis(c, s)" [matMenuTriggerFor]="mAkcije" [matMenuTriggerData]="{ c, s }"
                         draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)"
                         (dragover)="preko($event)" (drop)="spusti($event, c.kljuc)"
-                        [attr.data-mesto]="c.kljuc" [attr.data-student]="s.studentId" [attr.data-napolju]="napolju(s) ? '' : null">
+                        [attr.data-mesto]="c.kljuc" [attr.data-student]="s.studentId" [attr.data-napolju]="napolju(s) ? '' : null" [attr.data-van-testa]="van(s) ? '' : null">
                   <span class="kl">{{ c.naziv }}</span>
                   <strong class="ime">{{ s.prezime }} {{ s.ime }}</strong>
                   <span class="indeks">{{ s.indeks }} · grupa {{ s.grupaTesta ?? '—' }}</span>
+                  @if (van(s)) { <span class="van-sada" data-van-sada><span aria-hidden="true">● </span>{{ vanTekst()(s) }}</span> }
                   <span class="red"><app-status-chip class="chip" [tekst]="stanje(s)" [ton]="ton(s)" />
                     <span class="broj">{{ vreme()(s) }}</span></span>
                   @if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') {
@@ -219,6 +220,8 @@ export class Ucionica {
   readonly potvrdaIdentiteta = input(false);
   /** preostalo vreme studenta, isti sat kao tabela (funkcija roditelja) */
   readonly vreme = input.required<(s: StudentKonzole) => string>();
+  /** „Van testa 0:42“ po satu servera (funkcija roditelja); bez nje lokalni sat */
+  readonly vanTekst = input<(s: StudentKonzole) => string>(s => vanTestaTekst(s.napoljuOdMs ?? Date.now(), Date.now()));
   /** naziv testa za traku režima „Preko celog ekrana“ */
   readonly naziv = input('');
   readonly zbir = input<UcionicaZbir>({ usli: 0, predalo: 0, ukupno: 0, cekajuPotvrdu: 0 });
@@ -269,11 +272,13 @@ export class Ucionica {
   protected stanje(s: StudentKonzole): string { return NAZIV_STANJA_PRIMERKA[s.stanje]; }
   protected ton(s: StudentKonzole) { return TON_STANJA_PRIMERKA[s.stanje]; }
   protected napolju(s: StudentKonzole): boolean { return napoljuDugo(s); }
+  protected van(s: StudentKonzole): boolean { return jeVanTestaSada(s); }
 
   protected opis(c: Celija, s: StudentKonzole): string {
     const delovi = [`${c.naziv}: ${s.ime} ${s.prezime}`, s.indeks, `grupa ${s.grupaTesta ?? 'nema'}`, this.stanje(s)];
     if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') delovi.push(`popunjeno ${s.popunjeno} od ${s.ukupnoPolja}`, this.vreme()(s));
     if (s.napustanja) delovi.push(`izašao ${s.napustanja} puta, ukupno ${s.napustanjaSekundi} sekundi`);
+    if (this.van(s)) delovi.push(`SADA van testa, ${this.vanTekst()(s).replace('Van testa ', '')}`);
     if (this.napolju(s)) delovi.push('dugo napolju');
     if (s.promenaUredjaja) delovi.push('promenio uređaj');
     if (s.drugaMreza) delovi.push('druga mreža');

@@ -4,7 +4,7 @@ import type { TestListItem } from '../../../../core/api/testovi.models';
 import { postavi, rasporedKljuc, sacuvajRasporedPoKljucu, ucitajRaspored, ucitajRasporedPoKljucu } from '../ucionica/ucionica.model';
 import {
   IZBOR_KLJUC, RASPORED_KLJUC, TestUcionice, ciljeviPotvrde, deloviReda, grupeStudenta, kandidatiIzSpiska, kratakNaziv, kratkiNazivi,
-  napoljuUkupno, porukaPotvrde, prati, sacuvajIzbor, spojiPoStudentu, stanjeIndeksa, ucitajIzbor,
+  napoljuUkupno, vanSada, porukaPotvrde, prati, sacuvajIzbor, spojiPoStudentu, stanjeIndeksa, ucitajIzbor,
 } from './ucionica-uzivo.model';
 import { konzolaTesta, stKonzole } from './ucionica-uzivo.testing';
 
@@ -90,6 +90,16 @@ describe('Učionica uživo: spajanje po studentu', () => {
     expect(ana.redovi[0].rokMs).toBe(500);
     // test bez konzole se preskače
     expect(spojiPoStudentu([{ testId: 9, kratak: 'X' }], konzole)).toEqual([]);
+  });
+
+  it('crveno: student je SADA van bar jednog od svojih testova', () => {
+    const k = (a: number | null, b: number | null) => spojiPoStudentu(testovi, new Map([
+      [1, konzolaTesta(1, [stKonzole(1, { napoljuOdMs: a })])],
+      [2, konzolaTesta(2, [stKonzole(1, { napoljuOdMs: b })])],
+    ]))[0];
+    expect(vanSada(k(null, null))).toBe(false);
+    expect(vanSada(k(null, 5_000))).toBe(true);
+    expect(vanSada(k(5_000, null))).toBe(true);
   });
 
   it('narandžasto preko oba testa: 6 s + 6 s je preko praga, 4 s + 5 s nije', () => {

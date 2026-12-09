@@ -8,7 +8,7 @@ import { EmptyState, SkeletonRows } from '../../../shared/ui/list-states';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, OnlineTest } from '../data-access/online.models';
-import { formatSata } from '../data-access/online.pravila';
+import { formatSata, vanTestaTekst } from '../data-access/online.pravila';
 import { RadnjeTesta } from '../ui/radnje-testa';
 import { MrezaUzivo, RadnjaUzivo } from '../ui/ucionica-uzivo/mreza-uzivo';
 import { potvrdiNaSvim } from '../ui/ucionica-uzivo/potvrda-svuda';
@@ -56,7 +56,7 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
       }
     }
 
-    <app-mreza-uzivo [studenti]="stanje.studenti()" [zbirovi]="stanje.zbirovi()" [vreme]="vreme" [spremno]="stanje.spremno()"
+    <app-mreza-uzivo [studenti]="stanje.studenti()" [zbirovi]="stanje.zbirovi()" [vreme]="vreme" [vanTekst]="vanTekst" [spremno]="stanje.spremno()"
                      [osnova]="stanje.osnova()" (radnja)="radnja($event)" />
   `,
   styles: `
@@ -82,6 +82,9 @@ export class UcionicaUzivoStrana {
     if (r.rokMs === null || (r.s.stanje !== 'RADI' && r.s.stanje !== 'CEKA')) return '—';
     return formatSata(this.stanje.ostatakMs(r.testId, r.rokMs));
   };
+
+  /** „Van testa 0:42“ po satu servera tog testa */
+  protected readonly vanTekst = (r: RedTesta): string => vanTestaTekst(r.s.napoljuOdMs ?? 0, this.stanje.serverSada(r.testId));
 
   protected prati(t: TestUcionice): boolean {
     return this.stanje.praceni().some(x => x.testId === t.testId);

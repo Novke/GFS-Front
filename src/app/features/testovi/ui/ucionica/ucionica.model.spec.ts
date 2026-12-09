@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { StudentKonzole } from '../../data-access/online.models';
-import { PRAG_IZLASKA_S } from '../../data-access/online.pravila';
+import { PRAG_IZLASKA_S, jeVanTestaSada, vanTestaTekst } from '../../data-access/online.pravila';
 import {
   PRIKAZ_KLJUC, ORIJENTACIJE, dimenzijeEkrana, polozaj, rotiraj, nerasporedjeni, napoljuDugo, ogranici, postavi, prazanRaspored,
   sacuvajPrikaz, sacuvajRaspored, sirovoURaspored, ucitajPrikaz, ucitajRaspored, ukloni,
@@ -118,5 +118,14 @@ describe('učionica: model', () => {
     expect(ucitajPrikaz(s)).toBe('ucionica');
     s.setItem(PRIKAZ_KLJUC, 'nesto');
     expect(ucitajPrikaz(s)).toBe('tabela');
+  });
+
+  it('van testa SADA: samo kad je napoljuOdMs postavljen; tekst po satu servera', () => {
+    expect(jeVanTestaSada({})).toBe(false);
+    expect(jeVanTestaSada({ napoljuOdMs: null })).toBe(false);
+    expect(jeVanTestaSada({ napoljuOdMs: 1000 })).toBe(true);
+    expect(vanTestaTekst(1_000, 43_000)).toBe('Van testa 0:42');
+    expect(vanTestaTekst(1_000, 61_000)).toBe('Van testa 1:00');
+    expect(vanTestaTekst(5_000, 4_000)).toBe('Van testa 0:00'); // sat servera malo iza
   });
 });
