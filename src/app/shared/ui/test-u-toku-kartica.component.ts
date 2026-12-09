@@ -59,13 +59,16 @@ export const TEST_U_TOKU_MS = 30_000;
     .tuk { margin: 0 0 16px; padding: 10px 16px; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--warn-soft);
       color: var(--ink); }
     .tuk-naslov { margin: 0 0 8px; font-size: 16px; line-height: 1.3; font-weight: 700; }
+    /* Jedan red adrese i dugmeta u sadržaju javnog rasporeda (608 px, unutra 572): adresa 22 px („gfs.dev.trif.rs/test”
+       286 px, „localhost:4302/test” 273 px) + razmak 12 + osnova dugmeta 248 (labela 195 + 2 x 24) = 546. Sa 26 px i osnovom
+       240 se red prelamao i kartica je imala 180 px umesto najviše ~150 (spec 5.2); osnova ispod 243 px lomi labelu u dva reda. */
     .tuk-red { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 12px; }
-    .tuk-adresa { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; min-height: 48px; margin: 0; padding: 0 14px;
+    .tuk-adresa { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; min-height: 48px; margin: 0; padding: 0 12px;
       border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink);
-      font-family: var(--font-mono); font-size: 26px; line-height: 1.1; overflow-wrap: anywhere; }
+      font-family: var(--font-mono); font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; }
     .tuk-adresa strong { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px;
       text-underline-offset: 5px; }
-    .tuk-dugme { flex: 1 1 240px; min-height: 48px; font-size: 16px; }
+    .tuk-dugme { flex: 1 1 248px; min-height: 48px; font-size: 16px; }
     .tuk-sitno { margin: 6px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
   `,
 })
