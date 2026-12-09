@@ -172,7 +172,10 @@ export class OnlineTestoviApi {
     return this.http.put<PostavljenoMesto>(`${this.test(id)}/primerci/${primerakId}/mesto`, cmd, this.k(o));
   }
 
-  /** Uklanja mesto sa svih otvorenih smena istog dana; primerak bez mesta: 200 bez promene. */
+  /**
+   * Uklanja mesto ciljnog primerka (spec 5.1) i isto mesto studenta na ostalim otvorenim smenama istog dana; mesto na drugoj klupi
+   * ostaje, računar se ne zaboravlja. Primerak bez mesta: 200 bez promene. Odgovor je konzola ciljnog testa.
+   */
   ukloniMesto(id: number, primerakId: number, o: OpcijeZahteva = {}): Observable<KonzolaTesta> {
     return this.http.delete<KonzolaTesta>(`${this.test(id)}/primerci/${primerakId}/mesto`, this.k(o));
   }
