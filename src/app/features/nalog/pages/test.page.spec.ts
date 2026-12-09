@@ -163,6 +163,28 @@ describe('TestPage na računaru', () => {
     expect(document.querySelector('[data-nastavi-ovde]')?.textContent?.trim()).toBe('Nastavi na ovom računaru');
   });
 
+  it('„Sledeći“ na skrolovanoj strani vraća je na početak novog zadatka; kad je početak zadatka vidljiv, ne skroluje', async () => {
+    const polje = { kljuc: 'a', oznaka: 'a', tip: 'BROJ', odstupanje: null, odstupanjeTip: null, jedinica: null, zanemariVelicinu: null,
+      zanemariRazmake: null, opcije: null, poeniPolja: 2 };
+    const z = (id: number) => ({ zadatakId: id, rb: id, naziv: `Zadatak ${id}`, maxPoena: 2, svgId: null, rucno: false, polja: [polje],
+      uneto: null, rev: 0, sacuvano: null });
+    await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: Date.now() + 600_000, zadaci: [z(1), z(2), z(3)] } as never));
+    for (const r of http.match(() => true)) r.flush(r.request.url.endsWith('/testovi') ? [naSpisku(11, 'U_TOKU')] : {});
+    harness.detectChanges();
+    const main = document.querySelector<HTMLElement>('main.zadatak')!;
+    const skrol = vi.fn();
+    main.scrollIntoView = skrol;
+    main.getBoundingClientRect = () => ({ top: -300 } as DOMRect);
+    document.querySelector<HTMLButtonElement>('button[data-sledeci]')!.click();
+    harness.detectChanges();
+    expect(skrol).toHaveBeenCalledWith({ block: 'start' });
+    main.getBoundingClientRect = () => ({ top: 40 } as DOMRect);
+    document.querySelector<HTMLButtonElement>('button[data-prethodni]')!.click();
+    harness.detectChanges();
+    expect(skrol).toHaveBeenCalledTimes(1);
+    for (const r of http.match(() => true)) r.flush({});
+  });
+
   it('odjava dok sledi još jedan test: potvrda „Imaš još test: …“; Odustani ostavlja stranu, „Ipak se odjavi“ odjavljuje', async () => {
     await otvori(11, polaganje({
       faza: 'PREDATO', predato: '2026-12-09T10:20:00', sledeci: { testId: 12, naziv: 'Teorija', ulazOtvoren: false },
