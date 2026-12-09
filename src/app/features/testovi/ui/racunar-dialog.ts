@@ -23,7 +23,7 @@ export interface RacunarDialogCfg {
 
 /**
  * „Prijavi računar umesto studenta“ (spec 24.3): student bez telefona; nastavnik izabere studenta i upiše broj od četiri cifre sa
- * strane `/r` tog računara. Kućica „Indeks proveren“ (uključena) odmah potvrđuje identitet. Greške servera (nema računara sa tim
+ * strane `/test` tog računara. Kućica „Indeks proveren“ (uključena) odmah potvrđuje identitet. Greške servera (nema računara sa tim
  * brojem, dva računara sa istim brojem) ostaju u dijalogu; uspeh vraća novu konzolu.
  */
 @Component({
@@ -34,7 +34,7 @@ export interface RacunarDialogCfg {
     <h2 mat-dialog-title>Prijavi računar umesto studenta</h2>
     <form (submit)="$event.preventDefault(); potvrdi()">
       <mat-dialog-content class="sadrzaj">
-        <p>Za studenta bez telefona: na računaru otvori <strong>/r</strong> i upiši broj od četiri cifre sa tog ekrana.</p>
+        <p>Za studenta bez telefona: na računaru otvori <strong>/test</strong> i upiši broj od četiri cifre sa tog ekrana.</p>
         <mat-form-field appearance="outline" class="polje">
           <mat-label>Student</mat-label>
           <select matNativeControl [value]="studentId() ?? ''" (change)="izaberi($any($event.target).value)" data-racunar-student>
@@ -49,7 +49,7 @@ export interface RacunarDialogCfg {
           <mat-label>Broj računara</mat-label>
           <input matInput inputmode="numeric" autocomplete="off" maxlength="4" [value]="broj()"
                  (input)="broj.set($any($event.target).value); greska.set(null)" data-racunar-broj />
-          <mat-hint>Četiri cifre sa strane /r.</mat-hint>
+          <mat-hint>Četiri cifre sa strane /test.</mat-hint>
         </mat-form-field>
         @if (cfg.potvrdaIdentiteta) {
           <mat-checkbox [checked]="identitet()" (change)="identitet.set($event.checked)" data-racunar-identitet>Indeks proveren</mat-checkbox>

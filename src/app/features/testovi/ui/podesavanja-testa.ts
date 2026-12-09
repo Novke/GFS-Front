@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, inject, input, output } from '@angular/core';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 
@@ -36,7 +36,7 @@ export const PODRAZUMEVANA_PODESAVANJA: PodesavanjaTesta = {
         <legend>Ko sme da radi test</legend>
         @if (saSamoRacunar()) {
           <mat-checkbox [checked]="v.samoRacunar" [disabled]="zakljucano()" (change)="promena.emit({ samoRacunar: $event.checked })"
-                        data-samo-racunar>Samo na računaru (prijava na {{ adresaR }})</mat-checkbox>
+                        data-samo-racunar>Samo na računaru (prijava na {{ adresaTesta }})</mat-checkbox>
         }
         <mat-checkbox [checked]="v.potvrdaIdentiteta" [disabled]="zakljucano()" (change)="promena.emit({ potvrdaIdentiteta: $event.checked })"
                       data-potvrda-identiteta>Potvrda identiteta: proveravam indeks</mat-checkbox>
@@ -60,6 +60,7 @@ export class PodesavanjaTestaComponent {
   readonly zakljucano = input(false);
   readonly promena = output<Partial<PodesavanjaTesta>>();
 
-  protected readonly adresaR = 'gfs.trif.rs/r';
+  /** Adresa prijave računara bez šeme (T21: `/test`, `/r` je stari alias), iz `<base href>`: stejdžing piše `gfs.dev.trif.rs/test`. */
+  protected readonly adresaTesta = new URL('test', inject(DOCUMENT).baseURI).href.replace(/^https?:\/\//u, '');
 }
 

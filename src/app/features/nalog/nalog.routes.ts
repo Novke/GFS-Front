@@ -38,7 +38,7 @@ export const NALOG_RUTE: Route[] = [
     loadComponent: () => import('./pages/moodle.page').then(x => x.MoodlePage),
   },
   {
-    // telefon odobrava prijavu računara (QR sa `/r`); neprijavljen ide na `nalog?nazad=nalog/racunar/<token>`
+    // telefon odobrava prijavu računara (QR sa `/test`); neprijavljen ide na `nalog?nazad=nalog/racunar/<token>`
     path: 'racunar/:token',
     title: 'Prijava računara',
     canActivate: [samoTestNaRacunaru],

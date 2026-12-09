@@ -10,7 +10,7 @@ import { PORUKA_ZAHTEV_ISTEKAO, RacunarZaOdobrenje } from '../data-access/testov
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
 /**
- * Odobrenje prijave računara sa telefona (`nalog/racunar/:token`, link iz QR-a na `/r`; plan 5.1): „Prijavi računar 4827 kao
+ * Odobrenje prijave računara sa telefona (`nalog/racunar/:token`, link iz QR-a na `/test`; plan 5.1): „Prijavi računar 4827 kao
  * Ana Kovač (GD5/2026)?“ → Potvrdi. Neprijavljen telefon (401) ide na `nalog?nazad=nalog/racunar/<token>` i vraća se ovde.
  * 410: zahtev je istekao ili iskorišćen; 403: ova sesija nije telefon sa kodom (npr. drugi računar).
  */

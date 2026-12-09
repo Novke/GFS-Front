@@ -37,7 +37,7 @@ describe('tokenIzQr', () => {
   });
 });
 
-describe('racunarTokenIzQr (QR prijave računara sa /r)', () => {
+describe('racunarTokenIzQr (QR prijave računara sa /test)', () => {
   it.each([
     ['https://gfs.trif.rs/nalog/racunar/RacunarToken0123456789abcdefghij', 'RacunarToken0123456789abcdefghij'],
     ['  https://gfs.trif.rs/nalog/racunar/ab_-x.y~z?utm=1#x  ', 'ab_-x.y~z'],
@@ -55,6 +55,9 @@ describe('racunarTokenIzQr (QR prijave računara sa /r)', () => {
     'https://gfs.trif.rs/nalog/racunar/abc/odobri',
     'https://gfs.trif.rs/nalog/racunarX/abc',
     'https://gfs.trif.rs/r',
+    // adresa strane prijave računara (T21: `/test`, stari alias `/r`) nije QR sa računara
+    'https://gfs.trif.rs/test',
+    'https://gfs.trif.rs/test?x=1',
     'https://gfs.trif.rs/nalog/racunar/a%2Fb',
     'https://gfs.trif.rs/nalog/racunar/a%20b',
     'https://gfs.trif.rs/nalog/racunar/%E0%A4%A',

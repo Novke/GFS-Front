@@ -91,6 +91,22 @@ describe('StudentNalogComponent', () => {
     expect(dugme('raskini-moodle').disabled).toBe(false);
   });
 
+  it('način uređaja: računar u učionici je "Računar", kratka KOD sesija pokazuje do kada važi (T21)', async () => {
+    await otvori({
+      ...NALOG,
+      uredjaji: [
+        { id: 21, opis: 'Windows · Edge', nacin: 'RACUNAR', prviUlaz: '2026-12-09T10:40:00', poslednjiUlaz: '2026-12-09T10:41:00',
+          kratka: false, istice: '2026-12-09T14:40:00' },
+        { id: 22, opis: 'Windows · Chrome', nacin: 'KOD', prviUlaz: '2026-12-09T10:40:00', poslednjiUlaz: '2026-12-09T10:42:00',
+          kratka: true, istice: '2026-12-09T22:40:00' },
+        { id: 23, opis: 'Android · Chrome', nacin: 'KOD', prviUlaz: '2026-10-01T08:00:00', poslednjiUlaz: '2026-10-18T19:45:00',
+          kratka: false, istice: '2027-10-18T19:45:00' },
+      ],
+    });
+    const nacini = [...el().querySelectorAll('[data-uredjaj] .nacin')].map(n => n.textContent?.trim());
+    expect(nacini).toEqual(['Računar', 'Kod · kratka, do 22:40', 'Kod']);
+  });
+
   it('student bez mejla: objašnjenje, "Pošalji kod" onemogućeno; bez uređaja i Moodle-a ostala dugmad su onemogućena', async () => {
     await otvori(BEZ_NALOGA, null);
     expect(el().querySelector('[data-bez-mejla]')!.textContent).toContain(NEMA_MEJL);

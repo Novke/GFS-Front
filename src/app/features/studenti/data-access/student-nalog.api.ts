@@ -6,15 +6,33 @@ import { LOCAL_ERRORS } from '../../../core/api/api-error';
 import { API_URL } from '../../../core/api/api-url';
 import type { OpcijeZahteva } from '../../../core/api/opcije-zahteva';
 
-/** Uređaj studenta (`UredjajInfo` backenda): `KOD` = prijava kodom sa mejla, `LTI` = ulaz iz Moodle-a. */
+/**
+ * Uređaj studenta (`UredjajInfo` backenda): `KOD` = prijava kodom sa mejla, `LTI` = ulaz iz Moodle-a, `RACUNAR` = računar u
+ * učionici prijavljen za test preko `/test` (QR i telefon).
+ */
 export interface StudentUredjajInfo {
   id: number;
   opis: string;
-  nacin: 'KOD' | 'LTI';
+  nacin: 'KOD' | 'LTI' | 'RACUNAR';
   prviUlaz: string;
   poslednjiUlaz: string;
   /** Na kartici studenta nema "ovog uređaja"; polje stiže od servera i ovde se ne koristi. */
   trenutni?: boolean;
+  /** KOD bez „Zapamti me“ (T21): važi do zatvaranja pregledača, najkasnije do `istice`; ne produžava se. Starija verzija servera ga ne šalje. */
+  kratka?: boolean;
+  /** Kraj važenja uređaja, lokalno vreme servera bez zone (`2026-12-09T22:40:00`). */
+  istice?: string;
+}
+
+/**
+ * Oznaka načina uređaja na kartonu nastavnika (spec T21 5.8): „Moodle“, „Računar“, „Kod · kratka, do HH:mm“ ili „Kod“. `HH:mm` je
+ * `istice.slice(11, 16)`: server šalje lokalno vreme bez zone, pa se ništa ne pretvara.
+ */
+export function oznakaUredjajaNastavnika(u: StudentUredjajInfo): string {
+  if (u.nacin === 'LTI') return 'Moodle';
+  if (u.nacin === 'RACUNAR') return 'Računar';
+  if (u.kratka) return u.istice ? `Kod · kratka, do ${u.istice.slice(11, 16)}` : 'Kod · kratka';
+  return 'Kod';
 }
 
 /** `GET api/studenti/{id}/nalog` (spec prijave, 5.3). */

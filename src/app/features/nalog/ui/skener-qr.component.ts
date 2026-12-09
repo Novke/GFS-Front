@@ -23,7 +23,7 @@ const RAZMAK_MS = 300;
  * (`capture="environment"`, sistemska kamera bez dozvole sajtu), pa tekst „Otvori kameru telefona…“ kao danas.
  * Čitač (`BarcodeDetector` ili lenji `jsqr`) se učitava tek na dodir. Kamera se gasi pri zatvaranju, pogotku i odlasku.
  *
- * Režim `racunar` (kartica testa „samo na računaru“): isti skener, ali prihvata samo QR prijave računara sa `/r`
+ * Režim `racunar` (kartica testa „samo na računaru“): isti skener, ali prihvata samo QR prijave računara sa `/test`
  * (`nalog/racunar/<token>`, `racunarTokenIzQr`) i vodi na postojeću stranu odobrenja; tuđ QR: „Ovo nije QR sa računara.“.
  * Podrazumevani režim je `cas`, sa istim tekstovima i ponašanjem kao pre režima.
  */

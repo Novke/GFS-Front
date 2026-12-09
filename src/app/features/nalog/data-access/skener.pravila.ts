@@ -1,7 +1,7 @@
 /**
  * Skener QR-a unutar aplikacije (spec „Aplikacija i obaveštenja“ 4.5) u dva režima:
  * - `cas` (tab Čas): prihvata **samo** našu adresu čekiranja, isti origin i putanju `nalog/cas/<token>` ispod `<base href>`;
- * - `racunar` (kartica testa „samo na računaru“): prihvata **samo** QR prijave računara sa `/r`, putanju `nalog/racunar/<token>`.
+ * - `racunar` (kartica testa „samo na računaru“): prihvata **samo** QR prijave računara sa `/test`, putanju `nalog/racunar/<token>`.
  * Upit i heš se odbacuju; sve ostalo je „Ovo nije QR za čekiranje.“, odnosno „Ovo nije QR sa računara.“.
  */
 
@@ -47,7 +47,7 @@ export function tokenIzQr(tekst: string, baseUri: string): string | null {
   return tokenIzPutanje(tekst, baseUri, PUTANJA.cas);
 }
 
-/** QR prijave računara sa `/r`: token iz `nalog/racunar/<token>` ili `null`. */
+/** QR prijave računara sa `/test`: token iz `nalog/racunar/<token>` ili `null`. */
 export function racunarTokenIzQr(tekst: string, baseUri: string): string | null {
   return tokenIzPutanje(tekst, baseUri, PUTANJA.racunar);
 }

@@ -12,7 +12,7 @@ import { NotificationStore } from '../../../core/state/notification.store';
 import { ObavestenjaStore } from '../../../core/state/obavestenja.store';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { DatumPipe } from '../../../shared/util/datum.pipe';
-import { StudentNalogApi, StudentNalogInfo } from '../data-access/student-nalog.api';
+import { oznakaUredjajaNastavnika, StudentNalogApi, StudentNalogInfo } from '../data-access/student-nalog.api';
 
 type Status = 'loading' | 'loaded' | 'error';
 
@@ -20,8 +20,8 @@ let brojac = 0;
 
 /**
  * Sekcija "Nalog" na kartici studenta (spec prijave, 5.3): da li student ima mejl, zapamćeni uređaji (opis, način `Kod` /
- * `Moodle`, poslednji ulaz), Moodle veza i akcije "Pošalji kod", "Opozovi uređaje" i "Raskini Moodle vezu" (poslednje dve uz
- * `ConfirmDialog`) i "Kod za diktiranje" (plan C: kod se prikaže jednom, bez mejla, pa radi i za studenta bez mejla). Učitavanje je tiho (greška je u sekciji), akcije nisu tihe: razlog servera (409 `Student nema mejl.`,
+ * `Kod · kratka, do HH:mm` / `Moodle` / `Računar` iz {@link oznakaUredjajaNastavnika}, poslednji ulaz), Moodle veza i akcije
+ * "Pošalji kod", "Opozovi uređaje" i "Raskini Moodle vezu" (poslednje dve uz `ConfirmDialog`) i "Kod za diktiranje" (plan C: kod se prikaže jednom, bez mejla, pa radi i za studenta bez mejla). Učitavanje je tiho (greška je u sekciji), akcije nisu tihe: razlog servera (409 `Student nema mejl.`,
  * 429) prikazuje snackbar. `email` je samo ključ osvežavanja: kad se mejl studenta izmeni na istoj stranici, nalog se
  * učitava ponovo, pa `imaMejl` ostaje tačan. Posle "Pošalji kod" server rešava otvorena obaveštenja "Ne stiže mi kod" tog
  * studenta, pa se značka u gornjoj traci osvežava.
@@ -65,7 +65,7 @@ let brojac = 0;
                     @for (u of n.uredjaji; track u.id) {
                       <li [attr.data-uredjaj]="u.id">
                         <span class="opis">{{ u.opis || 'Nepoznat uređaj' }}</span>
-                        <span class="nacin">{{ u.nacin === 'LTI' ? 'Moodle' : 'Kod' }}</span>
+                        <span class="nacin">{{ oznakaUredjaja(u) }}</span>
                         <span class="vreme">poslednji ulaz {{ u.poslednjiUlaz | datum: 'sa-vremenom' }}</span>
                       </li>
                     }
@@ -139,6 +139,7 @@ export class StudentNalogComponent {
   protected readonly mejlId = `nalog-bez-mejla-${brojac}`;
   protected readonly uredjajiId = `nalog-bez-uredjaja-${brojac}`;
   protected readonly moodleId = `nalog-moodle-${brojac}`;
+  protected readonly oznakaUredjaja = oznakaUredjajaNastavnika;
   /** Osvežavanje nije uspelo, a stariji podaci istog studenta su još tu: red iznad podataka umesto praznog stanja greške. */
   protected readonly greskaOsvezavanja = signal<string | null>(null);
 

@@ -13,7 +13,7 @@ export const OSVEZAVANJE_PROJEKTORA_MS = 3_000;
 
 /**
  * Projektor online testa (`/testovi/:id/projektor`, `ProjectorLayout`, plan 6): vreme za rad, adresa za prijavu računara
- * (`<base>/r`), ulazni kod kad ga test traži i „Predalo 9 od 14“. **Bez imena** studenata. Vreme je individualno (od ulaska), pa
+ * (`<base>/test`), ulazni kod kad ga test traži i „Predalo 9 od 14“. **Bez imena** studenata. Vreme je individualno (od ulaska), pa
  * projektor ne odbrojava zajednički rok: u toku pokazuje trajanje, „preostalo je na tvom ekranu“ i kad poslednji završava
  * ({@link vremeProjektora}).
  */
@@ -74,7 +74,7 @@ export class TestProjektor {
   protected readonly k = signal<KonzolaTesta | null>(null);
   protected readonly greska = signal<string | null>(null);
   /** Adresa za prijavu računara bez protokola (čita se sa platna). */
-  protected readonly adresa = new URL('r', this.dokument.baseURI).href.replace(/^https?:\/\//u, '');
+  protected readonly adresa = new URL('test', this.dokument.baseURI).href.replace(/^https?:\/\//u, '');
 
   protected readonly vreme = computed(() => {
     const k = this.k();
