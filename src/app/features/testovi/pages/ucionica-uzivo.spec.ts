@@ -115,4 +115,33 @@ describe('Učionica uživo (strana)', () => {
     expect([...ana.querySelectorAll('[data-red-testa]')].map(r => r.getAttribute('data-red-testa'))).toEqual(['1']);
     expect(JSON.parse(localStorage.getItem('gfs.ucionica-uzivo.testovi.v1')!)).toEqual({ 2: false });
   });
+
+  it('„Gde sedi?“: ko je već ušao ne iskače; ko uđe između osvežavanja je „novo“, jedan klik na mesto ga postavlja', async () => {
+    const { f, el, http } = await napravi(dveKonzole());
+    expect(el.querySelector('[data-novo]')).toBeNull();
+    expect(el.querySelector('[data-cilj]')).toBeNull();
+
+    // sledeće osvežavanje: Ceca (3) je ušla u test 1
+    document.dispatchEvent(new Event('visibilitychange'));
+    const [k1, k2] = dveKonzole();
+    k1.studenti.push(stKonzole(3, { ime: 'Ceca', prezime: 'Cvetić', indeks: 'GD3', stanje: 'CEKA' }));
+    http.expectOne(r => r.url.endsWith('test/1/online/konzola')).flush(k1);
+    http.expectOne(r => r.url.endsWith('test/2/online/konzola')).flush(k2);
+    http.expectOne(r => r.url.endsWith('test/pretraga')).flush(strana([stavka(1, '1. kolokvijum – zadaci'), stavka(2, '1. kolokvijum – teorija')]));
+    f.detectChanges();
+    // nov spisak odmah osvežava konzole praćenih testova (isti podaci)
+    await new Promise(r => setTimeout(r));
+    http.match(r => r.url.endsWith('/online/konzola')).forEach(r => r.flush(r.request.url.endsWith('test/1/online/konzola') ? k1 : k2));
+    f.detectChanges();
+    expect(el.querySelector('[data-novo]')!.getAttribute('data-nerasp')).toBe('3');
+    expect(el.querySelector('[data-ponuda] [role="status"]')!.textContent).toContain('Ušao: Cvetić Ceca (GD3). Gde sedi?');
+    const ciljevi = el.querySelectorAll<HTMLButtonElement>('[data-cilj]');
+    expect(ciljevi.length).toBe(14);
+    el.querySelector<HTMLButtonElement>('[data-cilj][data-mesto="2-1"]')!.click();
+    f.detectChanges();
+    expect(el.querySelector('[data-mesto="2-1"]')!.getAttribute('data-student')).toBe('3');
+    expect(el.querySelector('[data-novo]')).toBeNull();
+    expect(el.querySelector('[data-cilj]')).toBeNull();
+    expect(JSON.parse(localStorage.getItem(RASPORED_KLJUC)!).mesta).toEqual({ '1-1': 1, '2-1': 3 });
+  });
 });

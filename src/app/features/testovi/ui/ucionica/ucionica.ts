@@ -7,11 +7,14 @@ import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
 import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, vremeIzIso } from '../../data-access/online.pravila';
 import {
   CelijaMreze, MAX_DIMENZIJA, MIN_DIMENZIJA, PrikazKonzole, Raspored, celijeMreze, dimenzijeEkrana, indeksCeka, napoljuDugo,
-  nerasporedjeni, sacuvajPrikaz, sacuvajRaspored, ucitajRaspored,
+  sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, usliBezMesta,
 } from './ucionica.model';
+import { FlipRotacija } from './flip-rotacija';
+import { UcionicaPonuda } from './ponuda-mesta';
 import { PunEkran } from './pun-ekran';
+import { PracenjeUlazaka } from './ulasci';
 import { UredjivanjeRasporeda } from './uredjivanje-rasporeda';
-import { STIL_UCIONICE } from './ucionica.stil';
+import { STIL_PONUDE, STIL_UCIONICE } from './ucionica.stil';
 
 /** Radnja nad studentom sa kartice; roditelj (`OnlineKonzola`) je izvršava istim metodama kao red tabele. */
 export interface UcionicaRadnja {
@@ -66,7 +69,7 @@ type Celija = CelijaMreze<StudentKonzole>;
  */
 @Component({
   selector: 'app-ucionica',
-  imports: [MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip],
+  imports: [MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, UcionicaPonuda],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="koren" [class.pun]="pun()" [attr.data-pun]="pun() ? '' : null">
@@ -97,16 +100,19 @@ type Celija = CelijaMreze<StudentKonzole>;
           @if (nerasp().length) {
             <ul>
               @for (s of nerasp(); track s.studentId) {
-                <li draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)" [attr.data-nerasp]="s.studentId">
+                <li draggable="true" (dragstart)="povuci($event, s)" (dragend)="vuceni.set(null)" [attr.data-nerasp]="s.studentId"
+                    [class.novo]="jeNov(s.studentId)" [attr.data-novo]="jeNov(s.studentId) ? '' : null">
+                  @if (jeNov(s.studentId)) { <span class="oznaka-novo">novo</span> }
                   {{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span>
                 </li>
               }
             </ul>
           } @else {
-            <p class="tiho">Svi studenti sa spiska imaju mesto.</p>
+            <p class="tiho">Svi koji su ušli imaju mesto.</p>
           }
         </section>
       }
+      <app-ucionica-ponuda [student]="aktivni()" [jos]="jos()" (kasnije)="kasnije($event)" />
 
       <div class="okvir" [class]="'okvir o-' + raspored().tabla">
         <div class="mreza-okvir">
@@ -142,6 +148,14 @@ type Celija = CelijaMreze<StudentKonzole>;
                   }
                   @if (stanjeTesta() === 'ZAVRSEN' && s.poeni !== null) { <span class="broj">{{ formatPoena(s.poeni) }} poena</span> }
                   @if (s.prepisivao) { <span class="znak jak sporedan">prepisivao</span> }
+                </button>
+              } @else if (aktivni(); as a) {
+                <!-- ponuda „Gde sedi?“: jedan klik postavlja novog studenta -->
+                <button type="button" class="mesto prazno cilj" [attr.aria-label]="c.naziv + ': slobodno mesto. Postavi ' + a.ime + ' ' + a.prezime"
+                        [style.grid-row]="c.ekranRed" [style.grid-column]="c.ekranKolona" (click)="smesti(c.kljuc, a)"
+                        (dragover)="preko($event)" (drop)="spusti($event, c.kljuc)" [attr.data-mesto]="c.kljuc" data-cilj>
+                  <span class="kl">{{ c.naziv }}</span>
+                  <span class="tiho">ovde</span>
                 </button>
               } @else {
                 <button type="button" class="mesto prazno" [attr.aria-label]="c.naziv + ': slobodno mesto. Izaberi studenta'"
@@ -196,7 +210,7 @@ type Celija = CelijaMreze<StudentKonzole>;
       </ng-template>
     </mat-menu>
   `,
-  styles: [STIL_UCIONICE],
+  styles: [STIL_UCIONICE, STIL_PONUDE],
 })
 export class Ucionica {
   readonly testId = input.required<number>();
@@ -209,6 +223,8 @@ export class Ucionica {
   readonly naziv = input('');
   readonly zbir = input<UcionicaZbir>({ usli: 0, predalo: 0, ukupno: 0, cekajuPotvrdu: 0 });
   readonly radnja = output<UcionicaRadnja>();
+  /** ponuda „Gde sedi?“ (konzola je pravi i hrani, da red preživi promenu prikaza); bez nje nema ponude */
+  readonly pracenje = input<PracenjeUlazaka | null>(null);
 
   protected readonly MIN = MIN_DIMENZIJA;
   protected readonly MAX = MAX_DIMENZIJA;
@@ -218,7 +234,22 @@ export class Ucionica {
 
   /** čita se po testu (i kad se test promeni); piše se samo kroz `postavljen` */
   protected readonly raspored = linkedSignal<Raspored>(() => ucitajRaspored(this.testId()));
-  protected readonly nerasp = computed(() => nerasporedjeni(this.studenti(), this.raspored()));
+  /** ušli bez mesta; novi (red ponude „Gde sedi?“) prvi */
+  protected readonly nerasp = computed(() => {
+    const bez = usliBezMesta(this.studenti(), this.raspored());
+    const red = this.pracenje()?.aktivni(bez.map(s => s.studentId)) ?? [];
+    const poId = new Map(bez.map(s => [s.studentId, s]));
+    return [...red.map(id => poId.get(id)!), ...bez.filter(s => !red.includes(s.studentId))];
+  });
+  /** red ponude među ušlima bez mesta */
+  private readonly noviRed = computed(() => this.pracenje()?.aktivni(this.nerasp().map(s => s.studentId)) ?? []);
+  /** student kome se sada nudi mesto (prazna mesta su tada „ovde“, jedan klik); nema ponude bez slobodnog mesta */
+  protected readonly aktivni = computed(() => {
+    const id = this.noviRed()[0];
+    if (id === undefined || !this.celije().some(c => c.student === null)) return null;
+    return this.nerasp().find(s => s.studentId === id) ?? null;
+  });
+  protected readonly jos = computed(() => (this.aktivni() ? this.noviRed().length - 1 : 0));
   protected readonly ekran = computed(() => dimenzijeEkrana(this.raspored().tabla, this.raspored().redovi, this.raspored().kolone));
   /** mesta po redosledu čitanja na ekranu (isti redosled je i redosled tastature) */
   protected readonly celije = computed<Celija[]>(() => celijeMreze(this.raspored(), this.studenti()));
@@ -252,7 +283,8 @@ export class Ucionica {
   }
 
   /** dimenzije, rotacija, smeštanje i prevlačenje (deljeno sa Učionicom uživo); raspored se pamti po testu */
-  private readonly izmene = new UredjivanjeRasporeda(this.raspored, r => sacuvajRaspored(this.testId(), r));
+  private readonly flip = new FlipRotacija();
+  private readonly izmene = new UredjivanjeRasporeda(this.raspored, r => sacuvajRaspored(this.testId(), r), p => this.flip.izvedi(p));
   protected readonly vuceni = this.izmene.vuceni;
 
   protected dimenzija(polje: 'redovi' | 'kolone', el: HTMLInputElement): void {
@@ -261,6 +293,16 @@ export class Ucionica {
 
   protected smesti(kljuc: string, s: StudentKonzole): void {
     this.izmene.smesti(kljuc, s.studentId);
+    this.pracenje()?.skloni(s.studentId);
+  }
+
+  protected jeNov(studentId: number): boolean {
+    return this.noviRed().includes(studentId);
+  }
+
+  /** „Kasnije“: student ostaje u traci, bez novog iskakanja */
+  protected kasnije(studentId: number): void {
+    this.pracenje()?.skloni(studentId);
   }
 
   protected ukloniSaMesta(kljuc: string): void {

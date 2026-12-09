@@ -1,7 +1,7 @@
 import type { StanjeOnlineTesta, TestListItem } from '../../../../core/api/testovi.models';
 import type { KonzolaTesta, StanjeOnline, StudentKonzole } from '../../data-access/online.models';
 import { PRAG_IZLASKA_S, formatPoena } from '../../data-access/online.pravila';
-import { indeksCeka, skladiste } from '../ucionica/ucionica.model';
+import { indeksCeka, jeUsao, skladiste } from '../ucionica/ucionica.model';
 
 /*
  * Čista pravila strane „Učionica uživo“ (`/testovi/ucionica`): koji online testovi se prate, spajanje konzola više testova po
@@ -149,7 +149,7 @@ export interface StudentUcionice {
   indeks: string;
   /** redom praćenih testova */
   redovi: RedTesta[];
-  /** ušao u bar jedan test */
+  /** ušao u bar jedan test (čeka, radi ili je predao; poništen se ne računa) */
   usao: boolean;
   /** zbir preko testova */
   napustanja: number;
@@ -177,7 +177,7 @@ export function spojiPoStudentu(
         testId: t.testId, kratak: t.kratak, s, stanjeTesta: k.stanje, potvrdaIdentiteta: k.potvrdaIdentiteta,
         smenaZatvorena: !!k.smena.zatvorena, maxPoena: k.maxPoena, rokMs: s.rokMs ?? k.smena.rokMs,
       });
-      st.usao ||= usaoU(s);
+      st.usao ||= jeUsao(s);
       st.napustanja += s.napustanja;
       st.napustanjaSekundi += s.napustanjaSekundi;
     }
