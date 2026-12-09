@@ -44,7 +44,7 @@ describe('NoviTest', () => {
   const el = () => harness.fixture.nativeElement as HTMLElement;
   const forma = () => (harness.routeDebugElement!.componentInstance as unknown as { forma: Forma }).forma;
 
-  async function otvori(url = '/testovi/novo?predmet=1&grupa=4') {
+  async function otvori(url = '/testovi/novo?predmet=1&grupa=4&nacin=papir') {
     harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     http.expectOne('api/predmeti').flush([{ id: 1, naziv: 'UPR' }]);
@@ -146,9 +146,9 @@ describe('NoviTest', () => {
     expect(http.expectOne('api/test').request.body).toMatchObject({ maxPoena: 30, pragProlaza: 25 });
   });
 
-  it('online: šablon tipa se bira sam, grupa čekirana, stariji nisu; Generiši šalje izabrane i vodi na test', async () => {
+  it('online (podrazumevano, bez ?nacin): šablon tipa se bira sam, grupa čekirana, stariji nisu; Generiši šalje izabrane i vodi na test', async () => {
     harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/testovi/novo?predmet=1&grupa=4&nacin=online');
+    await harness.navigateByUrl('/testovi/novo?predmet=1&grupa=4');
     http.expectOne('api/predmeti').flush([{ id: 1, naziv: 'UPR' }]);
     http.expectOne('api/grupe').flush([{ id: 4, naziv: 'GD-2025', godinaUpisa: 2025, brojStudenata: 30 }]);
     harness.detectChanges();
@@ -168,6 +168,7 @@ describe('NoviTest', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(el().querySelector('[data-online-forma]')).not.toBeNull();
+    expect(el().querySelector('[data-nacin-online]')?.classList.contains('mat-button-toggle-checked')).toBe(true);
     expect(el().querySelector('[data-sacuvaj]')).toBeNull();
     expect(el().querySelector('[data-o-sablon]')!.getAttribute('data-vrednost')).toBe('9');
     expect(el().querySelector<HTMLInputElement>('[data-o-trajanje]')!.value).toBe('60');

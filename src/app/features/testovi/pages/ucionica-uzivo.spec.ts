@@ -42,7 +42,7 @@ describe('Učionica uživo (strana)', () => {
     expect(spisak.request.params.get('size')).toBe('100');
     spisak.flush(strana([
       stavka(1, '1. kolokvijum – zadaci'), stavka(2, '1. kolokvijum – teorija'), stavka(3, 'Domaći test', { nacin: 'PAPIR', stanjeOnline: null }),
-      stavka(4, '2. kolokvijum – zadaci', { stanjeOnline: 'PRIPREMA' }),
+      stavka(4, '2. kolokvijum – zadaci', { stanjeOnline: 'PRIPREMA' }), stavka(5, 'Probni kolokvijum', { stanjeOnline: 'ZAVRSEN' }),
     ]));
     f.detectChanges();
     await new Promise(r => setTimeout(r));
@@ -58,10 +58,20 @@ describe('Učionica uživo (strana)', () => {
   ];
 
   it('prati testove u toku, nudi današnji u pripremi; jedna kartica po studentu sa redom po testu, narandžasta preko oba testa', async () => {
-    const { el } = await napravi(dveKonzole());
+    const { el, f } = await napravi(dveKonzole());
     const trake = [...el.querySelectorAll('[data-traka-testa]')].map(t => t.getAttribute('data-traka-testa'));
     expect(trake).toEqual(['1', '2', '4']);
     expect(el.querySelector('[data-traka-testa="4"] [data-otvori-ulaz]')).toBeTruthy();
+    // završen test se ne nudi dok ga nastavnik ne otvori dugmetom
+    const dugme = el.querySelector<HTMLButtonElement>('[data-prikazi-zavrsene]')!;
+    expect(dugme.textContent).toContain('Prikaži završene (1)');
+    dugme.click();
+    f.detectChanges();
+    expect([...el.querySelectorAll('[data-traka-testa]')].map(t => t.getAttribute('data-traka-testa'))).toEqual(['1', '2', '4', '5']);
+    expect(dugme.textContent).toContain('Sakrij završene');
+    dugme.click();
+    f.detectChanges();
+    expect(el.querySelector('[data-traka-testa="5"]')).toBeNull();
     expect(el.querySelector('[data-traka-testa="1"] [data-brojaci]')!.textContent).toContain('Čekaju potvrdu: 2');
 
     const ana = el.querySelector('[data-mesto="1-1"]')!;
