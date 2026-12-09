@@ -20,6 +20,16 @@ export function formatSata(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+/** Student je SADA van testa (ne ukupno): server šalje `napoljuOdMs` samo dok primerak radi i nema „vratio“ posle poslednjeg izlaska. */
+export function jeVanTestaSada(s: { napoljuOdMs?: number | null }): boolean {
+  return s.napoljuOdMs != null;
+}
+
+/** „Van testa 0:42“ po satu servera; vreme se ne vraća ispod 0:00 (kašnjenje sata). */
+export function vanTestaTekst(napoljuOdMs: number, serverSadaMs: number): string {
+  return `Van testa ${formatSata(serverSadaMs - napoljuOdMs)}`;
+}
+
 /** Sat testa: U_TOKU preostalo do roka po satu servera; pre početka trajanje; posle kraja `0:00`. */
 export function satTesta(stanje: StanjeOnline, rokMs: number | null, pomak: number, sada: number, trajanjeMin: number | null): string {
   if (stanje === 'U_TOKU' && rokMs !== null) return formatSata(rokMs - (sada + pomak));

@@ -16,8 +16,7 @@ export const STIL_UCIONICE = `
     .indeks { color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; }
     .dugme { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
     .okvir { display: flex; gap: 10px; }
-    .okvir.o-dole { flex-direction: column; }
-    .okvir.o-gore { flex-direction: column; }
+    .okvir.o-dole, .okvir.o-gore { flex-direction: column; }
     .okvir.o-levo .tabla, .okvir.o-gore .tabla { order: -1; }
     .okvir.o-levo .tabla, .okvir.o-desno .tabla { writing-mode: vertical-rl; padding: 8px 10px; }
     .mreza-okvir { flex: 1; min-width: 0; min-height: 0; overflow-x: auto; padding-bottom: 4px; }
@@ -49,17 +48,19 @@ export const STIL_UCIONICE = `
     .popuna progress { width: 70px; height: 8px; accent-color: var(--ok); }
     .broj { font-family: var(--font-mono); font-size: 12.5px; }
     .znaci { display: flex; flex-wrap: wrap; gap: 4px; }
-    .znak { padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); font-size: 12px; }
+    .znak, .van-sada { padding: 1px 6px; border-radius: 999px; font-size: 12px; }
+    .znak { background: var(--warn-soft); }
     .potvrdjen { color: var(--ok); font-family: var(--font-mono); font-size: 12px; }
     .kartica.predao { border-color: var(--ok); }
     .kartica.nije { opacity: .75; }
     /* ukupno napolju >= PRAG_IZLASKA_S: narandžasta, debeo okvir i traka sa leve strane (ne samo boja) */
     .kartica.napolju { border: 2px solid var(--warn); border-left-width: 8px; background: var(--warn-soft); box-shadow: 0 0 0 2px var(--warn-soft); }
     .kartica.napolju .znak { background: var(--surface); border: 1px solid var(--warn); }
+    .kartica.van { border: 3px solid var(--danger); border-left-width: 10px; background: var(--danger-soft); }
+    .van-sada { background: var(--danger); color: var(--danger-ink); font-weight: 700; }
     .znak.jak { font-weight: 700; border: 1px solid var(--warn); }
     .tabla { padding: 8px; border-radius: var(--radius-sm); background: var(--ink); color: var(--surface); text-align: center;
       font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
-    .opasno { color: var(--danger); }
     @media (max-width: 600px) { .koren:not(.pun) .mreza { grid-template-columns: repeat(var(--kolone, 3), minmax(140px, 1fr)); } }
 `;
 

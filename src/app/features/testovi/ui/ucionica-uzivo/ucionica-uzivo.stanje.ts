@@ -155,6 +155,11 @@ export class UcionicaUzivoStanje {
     sacuvajIzbor(izbor, this.kandidati().map(t => t.testId));
   }
 
+  /** Trenutni sat servera tog testa (lokalni sat plus pomak). */
+  serverSada(testId: number): number {
+    return this.sada() + (this.pomak().get(testId) ?? 0);
+  }
+
   /** Preostalo vreme po satu servera tog testa. */
   ostatakMs(testId: number, rokMs: number): number {
     return rokMs - (this.sada() + (this.pomak().get(testId) ?? 0));

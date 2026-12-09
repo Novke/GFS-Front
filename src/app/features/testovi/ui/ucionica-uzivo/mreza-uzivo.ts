@@ -13,10 +13,11 @@ import {
   ucitajRasporedPoKljucu,
 } from '../ucionica/ucionica.model';
 import { PracenjeUlazaka } from '../ucionica/ulasci';
+import { jeVanTestaSada, vanTestaTekst } from '../../data-access/online.pravila';
 import { STIL_PONUDE, STIL_UCIONICE } from '../ucionica/ucionica.stil';
 import { UredjivanjeRasporeda } from '../ucionica/uredjivanje-rasporeda';
 import {
-  RASPORED_KLJUC, RedTesta, StudentUcionice, ZbirTesta, ciljeviPotvrde, deloviReda, grupeStudenta, imaRadnji, napoljuUkupno,
+  RASPORED_KLJUC, RedTesta, StudentUcionice, ZbirTesta, ciljeviPotvrde, deloviReda, grupeStudenta, imaRadnji, napoljuUkupno, vanSada,
   stanjeIndeksa,
 } from './ucionica-uzivo.model';
 
@@ -93,12 +94,12 @@ type Celija = CelijaMreze<StudentUcionice>;
                [style.--visina-mesta]="visinaMesta()">
             @for (c of celije(); track c.kljuc) {
               @if (c.student; as s) {
-                <button type="button" class="mesto kartica" [class.napolju]="napolju(s)" [class.predao]="sviPredali(s)" [class.nije]="!s.usao"
+                <button type="button" class="mesto kartica" [class.napolju]="napolju(s) && !van(s)" [class.van]="van(s)" [class.predao]="sviPredali(s)" [class.nije]="!s.usao"
                         [style.grid-row]="c.ekranRed" [style.grid-column]="c.ekranKolona"
                         [attr.aria-label]="opis(c, s)" [matMenuTriggerFor]="mAkcije" [matMenuTriggerData]="{ c, s }"
                         draggable="true" (dragstart)="izmene.povuci($event, s.studentId)" (dragend)="izmene.vuceni.set(null)"
                         (dragover)="izmene.preko($event)" (drop)="izmene.spusti($event, c.kljuc)"
-                        [attr.data-mesto]="c.kljuc" [attr.data-student]="s.studentId" [attr.data-napolju]="napolju(s) ? '' : null">
+                        [attr.data-mesto]="c.kljuc" [attr.data-student]="s.studentId" [attr.data-napolju]="napolju(s) ? '' : null" [attr.data-van-testa]="van(s) ? '' : null">
                   <span class="kl">{{ c.naziv }}</span>
                   <strong class="ime">{{ s.prezime }} {{ s.ime }}</strong>
                   <span class="indeks">{{ indeksIGrupa(s) }}</span>
@@ -107,6 +108,7 @@ type Celija = CelijaMreze<StudentUcionice>;
                           [attr.data-red-testa]="r.testId">
                       <span class="kratak">{{ r.kratak }}</span>
                       @for (d of delovi(r); track $index) { <span class="deo">· {{ d }}</span> }
+                      @if (jeVanTestaSada(r.s)) { <span class="van-sada" data-van-sada><span aria-hidden="true">● </span>{{ vanTekst()(r) }}</span> }
                       @if (r.s.napustanja) { <span class="znak sporedan" [class.jak]="napolju(s)">izašao {{ r.s.napustanja }}× ({{ r.s.napustanjaSekundi }} s)</span> }
                       @if (r.s.prepisivao) { <span class="znak jak sporedan">prepisivao</span> }
                     </span>
@@ -205,6 +207,8 @@ export class MrezaUzivo {
   readonly zbirovi = input<readonly ZbirTesta[]>([]);
   /** preostalo vreme reda (sat servera tog testa); funkcija strane */
   readonly vreme = input.required<(r: RedTesta) => string>();
+  /** „Van testa 0:42“ za red (sat servera tog testa); funkcija strane, bez nje lokalni sat */
+  readonly vanTekst = input<(r: RedTesta) => string>(r => vanTestaTekst(r.s.napoljuOdMs ?? Date.now(), Date.now()));
   readonly radnja = output<RadnjaUzivo>();
   /** svi praćeni testovi su učitani (strana): tek tada se porede ušli između dva osvežavanja */
   readonly spremno = input(false);
@@ -251,6 +255,8 @@ export class MrezaUzivo {
   protected readonly ciljevi = ciljeviPotvrde;
   protected readonly indeks = stanjeIndeksa;
   protected readonly napolju = napoljuUkupno;
+  protected readonly jeVanTestaSada = jeVanTestaSada;
+  protected readonly van = vanSada;
 
   constructor() {
     effect(() => {
@@ -327,6 +333,7 @@ export class MrezaUzivo {
     for (const r of s.redovi) {
       const red = [r.kratak, ...this.delovi(r)];
       if (r.s.stanje === 'RADI') red.push('radi sada');
+      if (jeVanTestaSada(r.s)) red.push(`SADA van testa, ${this.vanTekst()(r).replace('Van testa ', '')}`);
       if (r.s.napustanja) red.push(`izašao ${r.s.napustanja} puta, ${r.s.napustanjaSekundi} sekundi`);
       if (r.s.prepisivao) red.push('označen kao prepisivao');
       delovi.push(red.join(' '));

@@ -123,6 +123,20 @@ describe('Ucionica', () => {
     expect(q('[data-mesto="1-1"]')!.textContent).toContain('izašao 2× (12 s)');
   });
 
+  it('student SADA van testa: crvena kartica sa tekstom, ima prednost nad narandžastom, ostali ne', () => {
+    localStorage.setItem(rasporedKljuc(7), JSON.stringify({ redovi: 5, kolone: 3, tabla: 'dole', mesta: { '1-1': 2, '1-2': 3 } }));
+    const { f, q, host } = napravi();
+    host.studenti.set([st(1), st(2, { napustanja: 2, napustanjaSekundi: 12, napoljuOdMs: Date.now() - 42_000 }), st(3)]);
+    f.detectChanges();
+    const k = q('[data-mesto="1-1"]')!;
+    expect(k.hasAttribute('data-van-testa')).toBe(true);
+    expect(k.classList.contains('van')).toBe(true);
+    expect(k.classList.contains('napolju')).toBe(false); // crveno pre narandžastog
+    expect(k.querySelector('[data-van-sada]')!.textContent).toMatch(/Van testa 0:4\d/);
+    expect(k.getAttribute('aria-label')).toContain('SADA van testa');
+    expect(q('[data-mesto="1-2"]')!.hasAttribute('data-van-testa')).toBe(false);
+  });
+
   it('prekidač javlja izbor i pamti ga u pregledaču', () => {
     const { f, q, host } = napravi();
     q('[data-prikaz-ucionica]')!.click();

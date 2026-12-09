@@ -11,7 +11,7 @@ import { StatusChip } from '../../../shared/ui/status-chip';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
-  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, vremeIzIso,
+  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, jeVanTestaSada, vanTestaTekst, vremeIzIso,
 } from '../data-access/online.pravila';
 import { RacunarDialog } from './racunar-dialog';
 import { RadnjeTesta } from './radnje-testa';
@@ -28,6 +28,11 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
 }
 
 /** Bio je van testa ukupno bar `PRAG_IZLASKA_S` sekundi: red je narandžast, oznaka „izašao“ istaknuta. */
+/** Student je SADA van testa (server: `napoljuOdMs`). */
+export function vanSada(s: StudentKonzole): boolean {
+  return jeVanTestaSada(s);
+}
+
 export function dugoIzlazio(s: StudentKonzole): boolean {
   return s.napustanjaSekundi >= PRAG_IZLASKA_S;
 }
@@ -80,7 +85,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
       </div>
       @if (prikaz() === 'ucionica') {
         <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
-                      [vreme]="vremeStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
+                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
       } @else {
       <div class="tabela-okvir">
         <table class="tabela">
@@ -97,8 +102,8 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
           </thead>
           <tbody>
             @for (s of prikazani(); track s.primerakId) {
-              <tr [attr.data-primerak]="s.primerakId" [class.izlazio]="dugoIzlazio(s)" [attr.data-dugo-izlazio]="dugoIzlazio(s) || null">
-                <td class="student">{{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span></td>
+              <tr [attr.data-primerak]="s.primerakId" [class.izlazio]="dugoIzlazio(s) && !vanSada(s)" [class.van]="vanSada(s)" [attr.data-dugo-izlazio]="dugoIzlazio(s) || null" [attr.data-van-testa]="vanSada(s) || null">
+                <td class="student">{{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span>@if (vanSada(s)) { <span class="van-sada" data-van-sada><span aria-hidden="true">● </span>{{ vanTekst(s) }}</span> }</td>
                 @if (k.potvrdaIdentiteta) {
                   <td class="identitet">
                     @if (s.identitetPotvrdjen; as t) {
@@ -196,6 +201,10 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
     .cekaju.ukljuceno { background: var(--warn-soft); }
     .izlazio td { background: var(--warn-soft); }
     .izlazio td:first-child { box-shadow: inset 4px 0 var(--warn); }
+    /* SADA van testa: crveno ispred narandžastog, široka leva traka i tekst (ne samo boja) */
+    .van td { background: var(--danger-soft); }
+    .van td:first-child { box-shadow: inset 8px 0 var(--danger); }
+    .van-sada { margin-left: 6px; padding: 1px 6px; border-radius: var(--radius-sm); background: var(--danger); color: var(--danger-ink); font-size: 12px; font-weight: 700; white-space: nowrap; }
     .znak.jako { border: 1px solid var(--warn); font-weight: 700; }
     .indeks { color: var(--ink-2); font-family: var(--font-mono); }
     .identitet { white-space: nowrap; }
@@ -252,7 +261,9 @@ export class OnlineKonzola {
   });
   protected readonly josPonude = computed(() => (this.ponudjen() ? this.redPonude().length - 1 : 0));
   protected readonly vremeStudenta = (s: StudentKonzole): string => this.vreme(s);
+  protected readonly vanTekstStudenta = (s: StudentKonzole): string => this.vanTekst(s);
   protected readonly dugoIzlazio = dugoIzlazio;
+  protected readonly vanSada = vanSada;
   /** filter „Čekaju potvrdu“ ili „Izlazili“ (jedan u isto vreme; drugi klik na isti ga skida) */
   protected readonly filter = signal<FilterKonzole>(null);
   protected readonly izlazili = computed(() => this.k()?.studenti.filter(s => s.napustanja > 0).length ?? 0);
@@ -321,6 +332,11 @@ export class OnlineKonzola {
     const rok = s.rokMs ?? this.rok();
     if (rok === null || (s.stanje !== 'RADI' && s.stanje !== 'CEKA')) return '—';
     return formatSata(rok - (this.sada() + this.pomak()));
+  }
+
+  /** „Van testa 0:42“ po satu servera (isti sat kao kolona „Vreme“) */
+  protected vanTekst(s: StudentKonzole): string {
+    return vanTestaTekst(s.napoljuOdMs ?? 0, this.sada() + this.pomak());
   }
 
   private akcija(o: Observable<KonzolaTesta>): void {

@@ -1,6 +1,6 @@
 import type { StanjeOnlineTesta, TestListItem } from '../../../../core/api/testovi.models';
 import type { KonzolaTesta, StanjeOnline, StudentKonzole } from '../../data-access/online.models';
-import { PRAG_IZLASKA_S, formatPoena } from '../../data-access/online.pravila';
+import { PRAG_IZLASKA_S, formatPoena, jeVanTestaSada } from '../../data-access/online.pravila';
 import { indeksCeka, jeUsao, skladiste } from '../ucionica/ucionica.model';
 
 /*
@@ -189,6 +189,11 @@ export function spojiPoStudentu(
 /** Narandžasta kartica: student je ukupno (zbir preko praćenih testova) bio van testa bar `PRAG_IZLASKA_S` sekundi. */
 export function napoljuUkupno(st: Pick<StudentUcionice, 'napustanjaSekundi'>): boolean {
   return st.napustanjaSekundi >= PRAG_IZLASKA_S;
+}
+
+/** Crvena kartica: student je SADA van bar jednog svog testa (`napoljuOdMs` postavljen na nekom redu). */
+export function vanSada(st: Pick<StudentUcionice, 'redovi'>): boolean {
+  return st.redovi.some(r => jeVanTestaSada(r.s));
 }
 
 /** „grupa A“ ili „grupe A/B“ (grupe testa redom testova, bez ponavljanja); prazno kad nijedan test nema grupu. */
