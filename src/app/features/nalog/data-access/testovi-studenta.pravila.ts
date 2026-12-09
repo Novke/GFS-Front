@@ -1,0 +1,239 @@
+import type {
+  FazaTesta, PolaganjeStudenta, PoljeTesta, RezultatTestaKratko, TestNaNalogu, UnetoPolja, ZadatakTesta,
+} from './testovi-studenta.models';
+
+/*
+ * Čista pravila online testa na nalogu studenta (bez Angular-a i HTTP-a): popunjenost, sat, ponavljanje čuvanja, kopija
+ * nesačuvanog u `sessionStorage`. Front ne ocenjuje: nema povratne informacije tačno/netačno (plan, odstupanja).
+ */
+
+/** Zadržavanje pre automatskog čuvanja zadatka (plan 6: ~800 ms). */
+export const ZADRZAVANJE_CUVANJA_MS = 800;
+/** Čekaonica pita na 5 s (spec 17), kartica testa na Početnoj i Času na 20 s. */
+export const CEKAONICA_MS = 5_000;
+export const KARTICA_TESTA_MS = 20_000;
+/** Na RACUNAR sesiji se ekran „Predato“ sam odjavljuje posle 2 min (spec 11). */
+export const SAMOSTALNA_ODJAVA_MS = 120_000;
+/** Server prima izmenu do 10 s posle roka (spec 12); posle toga front čita stanje. */
+export const POSLE_ROKA_MS = 11_000;
+/**
+ * Tokom testa (vidljiva kartica) stanje se čita najviše jednom u 30 s, uz rasipanje do 5 s da ceo razred ne pita u istoj
+ * sekundi: rok pomeren posle zastoja servera (nadoknada) ili produženjem nastavnika stiže i studentu koji ništa ne kuca.
+ */
+export const OSVEZAVANJE_TESTA_MS = 30_000;
+export const RASIPANJE_OSVEZAVANJA_MS = 5_000;
+
+/**
+ * Upozorenje posle izlaska sa testa (prozor u pozadini ili druga aplikacija): „Izašao si sa testa…“ ostaje dok ga student ne
+ * zatvori („U redu“) ili najduže `UPOZORENJE_IZLASKA_MS`; za izlazak kraći od `NAJKRACI_IZLAZAK_MS` (treptaj) ga nema.
+ * Događaj NAPUSTIO/VRATIO se šalje i za kratke izlaske.
+ */
+export const NAJKRACI_IZLAZAK_MS = 1_000;
+export const UPOZORENJE_IZLASKA_MS = 8_000;
+export const PORUKA_IZLASKA = 'Izašao si sa testa. Nastavnik vidi svaki izlazak i koliko je trajao.';
+
+export function upozoriPosleIzlaska(faza: FazaTesta | null, trajanjeMs: number): boolean {
+  return faza === 'U_TOKU' && trajanjeMs >= NAJKRACI_IZLAZAK_MS;
+}
+
+/** Ponavljanje posle greške mreže ili 429: 2, 4, 8, pa najviše 15 s. */
+export function odlaganjePonovo(pokusaj: number): number {
+  return Math.min(15_000, 2_000 * 2 ** Math.max(0, pokusaj - 1));
+}
+
+/** Server se ne vidi (prekid mreže, 502/503/504 dok backend ili mašina ne rade, ostale 5xx); 429 znači da server radi. */
+export function serverNedostupan(status: number): boolean {
+  return status === 0 || status >= 500;
+}
+
+/** Polje je popunjeno kad tekst nije prazan, odnosno kad je izabrana bar jedna opcija. */
+export function popunjenoPolje(p: Pick<PoljeTesta, 'tip'>, v: UnetoPolja | undefined | null): boolean {
+  if (p.tip === 'BROJ' || p.tip === 'TEKST') return typeof v === 'string' && v.trim().length > 0;
+  if (p.tip === 'JEDAN_TACAN') return typeof v === 'number' || (Array.isArray(v) && v.length > 0);
+  return Array.isArray(v) && v.length > 0;
+}
+
+export type Popunjenost = 'prazno' | 'zapoceto' | 'popunjeno';
+
+/** Oznaka zadatka u spisku: prazno, započeto, popunjeno (zadatak bez polja je uvek „prazno“: radi se na papiru). */
+export function popunjenost(z: Pick<ZadatakTesta, 'polja'>, uneto: Record<string, UnetoPolja> | null | undefined): Popunjenost {
+  const n = z.polja.filter(p => popunjenoPolje(p, uneto?.[p.kljuc])).length;
+  return n === 0 ? 'prazno' : n === z.polja.length ? 'popunjeno' : 'zapoceto';
+}
+
+/** Broj praznih polja na celom testu (za „Predaj“). */
+export function praznihPolja(zadaci: readonly Pick<ZadatakTesta, 'polja' | 'zadatakId'>[], uneto: (zadatakId: number) => Record<string, UnetoPolja> | null): number {
+  return zadaci.reduce((z, t) => z + t.polja.filter(p => !popunjenoPolje(p, uneto(t.zadatakId)?.[p.kljuc])).length, 0);
+}
+
+/** Jednakost dva unosa (redosled ključeva nebitan; liste po redu). */
+export function istiUnos(a: Record<string, UnetoPolja> | null | undefined, b: Record<string, UnetoPolja> | null | undefined): boolean {
+  const ka = Object.keys(a ?? {}).filter(k => !prazno(a![k]));
+  const kb = Object.keys(b ?? {}).filter(k => !prazno(b![k]));
+  if (ka.length !== kb.length) return false;
+  return ka.every(k => JSON.stringify(a![k]) === JSON.stringify(b?.[k]));
+}
+
+function prazno(v: UnetoPolja | undefined): boolean {
+  return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+}
+
+/** Pomak serverskog sata: `serverVremeMs - sada` u trenutku prijema (pozitivan kad server žuri). */
+export function pomakSata(serverVremeMs: number, sada: number): number {
+  return serverVremeMs - sada;
+}
+
+/** Preostalo vreme do roka po serverskom satu; `null` bez roka, nikad negativno. */
+export function preostaloMs(rokMs: number | null, pomak: number, sada: number): number | null {
+  return rokMs === null ? null : Math.max(0, rokMs - (sada + pomak));
+}
+
+/** `31:12`, `1:05:09`; `0:00` na isteku. */
+export function formatSata(ms: number): string {
+  const s = Math.ceil(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** Vreme iz serverskog `LocalDateTime` (`2026-12-09T10:41:07.123`) kao `10:41:07` (ili `10:41` bez sekundi). */
+export function vremeIzIso(iso: string | null | undefined, saSekundama = true): string {
+  const m = /T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(iso ?? '');
+  if (!m) return '';
+  return saSekundama ? `${m[1]}:${m[2]}:${m[3] ?? '00'}` : `${m[1]}:${m[2]}`;
+}
+
+/** Ključ kopije nesačuvanog odgovora u `sessionStorage` (po testu i zadatku). */
+export function kljucKopije(testId: number, zadatakId: number): string {
+  return `gfs-test-${testId}-${zadatakId}`;
+}
+
+/** Faza u kojoj strana pokazuje zadatke. */
+export function radi(f: FazaTesta | undefined): boolean {
+  return f === 'U_TOKU';
+}
+
+/** Tekst faze na kartici testa. */
+export function opisFaze(f: FazaTesta): string {
+  switch (f) {
+    case 'ULAZ': return 'Ulaz je otvoren';
+    case 'CEKANJE': return 'Čeka se početak';
+    case 'U_TOKU': return 'Test je u toku';
+    case 'PREDATO': return 'Predato';
+    case 'ZAVRSEN': return 'Završen';
+  }
+}
+
+/** Poeni sa najviše dve decimale, zarez kao decimalni znak: `5`, `2,5`, `0,33`. */
+export function formatPoena(p: number | null | undefined): string {
+  if (p === null || p === undefined || !Number.isFinite(p)) return '—';
+  return String(Math.round(p * 100) / 100).replace('.', ',');
+}
+
+/** Procenat osvojenih poena, zaokružen na ceo broj; `null` kad poena nema ili je maksimum 0 (nikad NaN). */
+export function procenat(poeni: number | null | undefined, maxPoena: number | null | undefined): number | null {
+  if (poeni === null || poeni === undefined || !Number.isFinite(poeni) || !maxPoena || !Number.isFinite(maxPoena) || maxPoena <= 0) {
+    return null;
+  }
+  return Math.round((poeni / maxPoena) * 100);
+}
+
+/** „20 od 20 · 100 %“ (bez procenta kad ga nema). */
+export function zbirSaProcentom(poeni: number | null | undefined, maxPoena: number): string {
+  const pr = procenat(poeni, maxPoena);
+  return `${formatPoena(poeni)} od ${formatPoena(maxPoena)}` + (pr === null ? '' : ` · ${pr} %`);
+}
+
+/** Isti dan (datum testa je `YYYY-MM-DD`, ponekad sa vremenom). */
+function istiDan(a: string, b: string): boolean {
+  return a.slice(0, 10) === b.slice(0, 10);
+}
+
+/**
+ * Ostali online testovi istog dana iz istog predmeta čiji je rezultat dostupan (iz `GET predmeti/{id}/testovi`, koji vraća samo
+ * dozvoljene rezultate), bez trenutnog, redom kako su rađeni.
+ */
+export function ostaliRezultatiDana(testId: number, datum: string, rezultati: RezultatTestaKratko[]): RezultatTestaKratko[] {
+  return rezultati.filter(r => r.online && r.testId !== testId && istiDan(r.datum, datum)).sort((a, b) => a.testId - b.testId);
+}
+
+/** Ima li tog dana iz tog predmeta test sa otvorenom smenom čiji rezultat (još) nije dostupan: tada nema ukupnog zbira. */
+export function cekaJosRezultata(testId: number, predmet: string, datum: string, testovi: TestNaNalogu[], dostupni: number[]): boolean {
+  return testovi.some(t => t.testId !== testId && t.predmet === predmet && istiDan(t.datum, datum) && !dostupni.includes(t.testId));
+}
+
+/** Ukupno za dan: samo kad je više testova i svi imaju poene (inače `null`). */
+export function ukupnoDana(stavke: { poeni: number | null; maxPoena: number }[]): { poeni: number; maxPoena: number } | null {
+  if (stavke.length < 2 || stavke.some(s => s.poeni === null || !Number.isFinite(s.poeni))) return null;
+  const zbir = (f: (s: { poeni: number | null; maxPoena: number }) => number) => Math.round(stavke.reduce((z, s) => z + f(s), 0) * 100) / 100;
+  return { poeni: zbir(s => s.poeni ?? 0), maxPoena: zbir(s => s.maxPoena) };
+}
+
+// ------------------------------------------------------------------------------- računar u učionici: samo test (9.12.2026)
+
+/** Strana izbora testa na računaru (`nalog/test`) pita spisak testova na ovoliko dok nijedan nije otvoren. */
+export const IZBOR_TESTA_MS = 5_000;
+
+/** Tekst kad računar nema otvoren test. */
+export const NEMA_OTVORENOG_TESTA = 'Nemaš otvoren test. Sačekaj da nastavnik otvori ulaz.';
+
+/**
+ * Test u koji računar (sesija RACUNAR) ulazi sam: **jedan**, nikad dva odjednom (ulaz pokreće studentov sat). Test koji je već
+ * započet (čekaonica ili rad) ima prednost, da se ne otvori drugi sat; inače nepredat sa otvorenim ulazom. Među njima najmanji
+ * `testId` (redosled kojim ih je nastavnik napravio). Bez takvog: `null`.
+ */
+export function testZaUlazNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza'>[]): number | null {
+  const najmanji = (f: (faza: FazaTesta) => boolean): number | null => testovi
+    .filter(t => f(t.faza)).reduce<number | null>((m, t) => (m === null || t.testId < m ? t.testId : m), null);
+  return najmanji(f => f === 'U_TOKU' || f === 'CEKANJE') ?? najmanji(f => f === 'ULAZ');
+}
+
+/**
+ * Posle predaje (9.12.2026): drugi test u koji strana „Predato“ prelazi sama, iz spiska otvorenih (`GET testovi`), bez
+ * trenutnog i, van sesije računara, bez testova „samo na računaru“ (telefon u njih ne može). Isto pravilo kao izbor testa na
+ * računaru ({@link testZaUlazNaRacunaru}): započet (i na drugom uređaju; tada strana nudi „Nastavi na ovom računaru“), pa
+ * otvoren ulaz, najmanji id. Ne zavisi od `sledeci` servera: server pre 9.12. bira najmanji id i kad mu ulaz nije otvoren, pa
+ * je otvoren test ostajao iza „Sledi: … Sačekaj da nastavnik otvori ulaz“.
+ */
+export function drugiTestZaUlaz(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza' | 'samoRacunar'>[], trenutniId: number,
+  racunar: boolean): number | null {
+  return testZaUlazNaRacunaru(testovi.filter(t => t.testId !== trenutniId && (racunar || !t.samoRacunar)));
+}
+
+/** Naslov potvrde pre odjave dok čeka još jedan test istog dana (`sledeci`). */
+export function josTestNaslov(naziv: string): string {
+  return `Imaš još test: ${naziv}`;
+}
+export const JOS_TEST_TEKST = 'Ne odjavljuj se. Ova strana sama prelazi na taj test čim nastavnik otvori ulaz.';
+
+/**
+ * Kuda računar ide sa strane izbora: test za ulaz ({@link testZaUlazNaRacunaru}); kad su svi predati (smena još traje),
+ * poslednji predat (najveći id), da se vidi rezultat i da teče sama odjava. `null`: nijedan test nije otvoren.
+ */
+export function testNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza'>[]): number | null {
+  const ulaz = testZaUlazNaRacunaru(testovi);
+  if (ulaz !== null) return ulaz;
+  const predati = testovi.filter(t => t.faza === 'PREDATO' || t.faza === 'ZAVRSEN').map(t => t.testId);
+  return predati.length ? Math.max(...predati) : null;
+}
+
+/**
+ * Strana testa na računaru ulazi sama (jednom po testu): sesija RACUNAR, faza ULAZ, test je na spisku otvorenih i ne traži
+ * ulazni kod (kod se kuca ručno). Tako konzola odmah vidi da je student ušao.
+ */
+export function udjiSamNaRacunaru(p: Pick<PolaganjeStudenta, 'testId' | 'faza' | 'racunar'> | null,
+  t: Pick<TestNaNalogu, 'testId' | 'trebaKod'> | undefined, vecProbao: boolean): boolean {
+  return !!p && !!t && p.racunar && p.faza === 'ULAZ' && t.testId === p.testId && !t.trebaKod && !vecProbao;
+}
+
+/**
+ * Sama odjava računara posle testa (2 min) sme da krene: sesija RACUNAR, test je predat ili završen, ne čeka se potvrda indeksa,
+ * nema sledećeg nepredatog testa istog dana (`sledeci`, i kad mu ulaz još nije otvoren) i dozvoljen rezultat je već na ekranu.
+ */
+export function samaOdjavaKrece(p: Pick<PolaganjeStudenta, 'racunar' | 'faza' | 'sledeci' | 'rezultatDostupan'> | null,
+  cekaPotvrdu: boolean, rezultatNaEkranu: boolean): boolean {
+  if (!p?.racunar || (p.faza !== 'PREDATO' && p.faza !== 'ZAVRSEN')) return false;
+  if (cekaPotvrdu || p.sledeci) return false;
+  return !(p.faza === 'PREDATO' && p.rezultatDostupan && !rezultatNaEkranu);
+}

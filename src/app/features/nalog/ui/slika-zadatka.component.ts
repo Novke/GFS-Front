@@ -12,12 +12,12 @@ import { medijUrl } from '../data-access/portal.pravila';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'zatvori()' },
   template: `
-    <div class="slika"><img [src]="url(svgId())" [alt]="naziv()" [attr.data-svg]="oznaka()"></div>
+    <div class="slika" [class.ograniceno]="ograniceno()"><img [src]="izvor() ?? url(svgId())" [alt]="naziv()" [attr.data-svg]="oznaka()"></div>
     <button type="button" class="uvecaj" aria-haspopup="dialog" (click)="otvori()">Uvećaj{{ naziv() === 'Zadatak' ? '' : ' ' + naziv().toLowerCase() }}</button>
     @if (uvecano()) {
       <div class="uvecano" role="dialog" aria-modal="true" [attr.aria-label]="naziv()">
         <div class="vrh"><button #zatvoriDugme type="button" class="uvecaj" (click)="zatvori()">Zatvori</button></div>
-        <div class="uvecano-slika"><img [src]="url(svgId())" [alt]="naziv()"></div>
+        <div class="uvecano-slika"><img [src]="izvor() ?? url(svgId())" [alt]="naziv()"></div>
       </div>
     }
   `,
@@ -28,6 +28,8 @@ import { medijUrl } from '../data-access/portal.pravila';
       touch-action: pan-x pan-y pinch-zoom;
     }
     .slika img { display: block; width: 100%; height: auto; }
+    /* online test (N6): slika ne zauzima ceo ekran, da polja ostanu blizu; ceo zadatak je na „Uvećaj“ */
+    .slika.ograniceno img { max-height: max(160px, 35vh); object-fit: contain; }
     .uvecaj {
       align-self: flex-end; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px;
       background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer;
@@ -43,9 +45,16 @@ export class SlikaZadatka {
   readonly svgId = input.required<string>();
   /** "Zadatak" ili "Rešenje": alt slike i naziv dijaloga. */
   readonly naziv = input('Zadatak');
+  /** Visina slike ograničena na oko trećinu ekrana (online test, N6); ceo zadatak ostaje na „Uvećaj“. */
+  readonly ograniceno = input(false);
   /** `data-svg` za testove (`zadatak` / `resenje`). */
   readonly oznaka = input<string | null>(null);
 
+  /**
+   * Slika već preuzeta u memoriju (online test, `blob:` iz `SlikeTesta`); ima prednost nad mrežnom adresom. Kad se mrežna slika
+   * ne učita (zastoj servera), `SlikeTesta` ponavlja preuzimanje dok ne uspe, pa se vidljiva slika sama popravi.
+   */
+  readonly izvor = input<string | null>(null);
   protected readonly url = medijUrl;
   protected readonly uvecano = signal(false);
   private readonly zatvoriDugme = viewChild<ElementRef<HTMLButtonElement>>('zatvoriDugme');

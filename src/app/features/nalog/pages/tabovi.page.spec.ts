@@ -6,6 +6,8 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SesijaStudenta } from '../data-access/sesija-studenta';
+import type { StudentJa } from '../data-access/nalog.models';
 import { NalogTabovi, tabIzUrla } from './tabovi.page';
 
 const CAS = 'api/public/nalog/cas';
@@ -50,6 +52,7 @@ describe('NalogTabovi', () => {
             ],
           },
           { path: 'uzivo/:kod', component: Strana },
+          { path: 'nalog/test', component: Strana },
         ]),
       ],
     });
@@ -179,5 +182,32 @@ describe('NalogTabovi', () => {
     document.querySelector<HTMLButtonElement>('[data-anketa-skloni]')!.click();
     harness.detectChanges();
     expect(document.querySelector('[data-anketa-list]')).toBeNull();
+  });
+  it('računar u učionici (RACUNAR): bez tabova, zvona, traka i anketa, bez upita, i odmah nazad na test', async () => {
+    const ja: StudentJa = {
+      indeks: 'GD5', ime: 'Ana', prezime: 'Kovač', maskaMejla: null, uredjaji: [], moodlePovezan: false, nacin: 'RACUNAR',
+    };
+    TestBed.inject(SesijaStudenta).ja.set(ja);
+    await harness.navigateByUrl('/nalog/predmeti');
+    http.expectNone(CAS);
+    http.expectNone(ZVONO);
+    expect(document.querySelector('nav.tabovi')).toBeNull();
+    expect(document.querySelector('[data-tab]')).toBeNull();
+    expect(document.querySelector('app-zvono-naloga')).toBeNull();
+    expect(document.querySelector('app-anketa-list')).toBeNull();
+    expect(document.querySelector('[data-racunar-traka]')?.textContent).toContain('Ana Kovač');
+    expect(harness.routeNativeElement?.textContent).toContain('strana');
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/nalog/test');
+    localStorage.clear();
+  });
+  it('računar bez oznake: 403 „Na računaru je dostupan samo test.“ na upitu časa vodi nazad na test', async () => {
+    await harness.navigateByUrl('/nalog/predmeti');
+    http.expectOne(ZVONO).flush({ novo: false, stavke: [] });
+    http.expectOne(CAS).flush({ reason: 'Na računaru je dostupan samo test.' }, { status: 403, statusText: 'Forbidden' });
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/nalog/test');
+    expect(TestBed.inject(SesijaStudenta).racunarUPregledacu()).toBe(true);
+    localStorage.clear();
   });
 });

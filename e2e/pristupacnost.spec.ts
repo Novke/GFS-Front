@@ -123,6 +123,18 @@ for (const rezim of ['dan', 'noc'] as const) {
       expect(await ozbiljnaKrsenja(page), `axe: forma pitanja sa upozorenjem (${rezim})`).toEqual([]);
     });
 
+    // tab Studenti grupe: dijalog "Izvezi studente" (format, razdvajač, polja, pregled)
+    test('/grupe/1/studenti (dijalog „Izvezi studente“): bez serious/critical kršenja', async ({ page }) => {
+      await page.goto('grupe/1/studenti');
+      await expect(page.locator('html')).toHaveAttribute('data-mode', rezim);
+      await expect(page.locator('tbody tr')).toHaveCount(6);
+      await page.getByRole('button', { name: 'Izvezi studente' }).click();
+      const kontejner = page.locator('mat-dialog-container');
+      await posleOtvaranjaDijaloga(page, kontejner);
+      await expect(kontejner.locator('[data-pregled]')).toBeVisible();
+      expect(await ozbiljnaKrsenja(page, 'mat-dialog-container'), `axe: izvoz studenata (${rezim})`).toEqual([]);
+    });
+
     // banka zadataka: dijalozi nove grupe (naziv, težina), premeštanja (radio stablo sa onemogućenim mestima) i preambule
     test('/banka (dijalozi nove grupe, premeštanja i preambule): bez serious/critical kršenja', async ({ page }) => {
       await page.goto('banka?predmet=1');
