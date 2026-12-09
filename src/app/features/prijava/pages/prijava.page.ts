@@ -10,6 +10,7 @@ import { Router, RouterLink } from '@angular/router';
 import { PORUKA_SISTEM, toApiError } from '../../../core/api/api-error';
 import { SesijaStore } from '../../../core/auth/sesija.store';
 import { FormErrorBanner } from '../../../shared/forms/form-error-banner';
+import { TestUTokuKartica } from '../../../shared/ui/test-u-toku-kartica.component';
 import { bezbednoNazad, javnoNazad } from '../../../shared/util/nazad';
 
 /** Tekst za baner forme: 401, 429 i 503 nose tekst servera (`reason`); mreža i ostale 5xx opšte poruke. */
@@ -31,14 +32,23 @@ export function porukaPrijave(e: unknown): string {
  * Strana jasno kaže da je za nastavnike (korisničko ime i lozinka), a studentima koji ovde zalutaju (i sa golog `/` bez
  * sesije) daje krupnu vezu "Student si? Prijavi se brojem indeksa" na `/nalog` (samo `routerLink`, bez uvoza iz
  * `features/nalog`), uz `nazad` kad je javna putanja.
+ *
+ * Iznad naslova i forme, samo kad nastavnik nije već prijavljen, stoji kartica „Radiš test u učionici?” (spec „Prijava na
+ * računaru” 5.2, `TestUTokuKartica`): student u učionici koji je ukucao `gfs.trif.rs` stiže ovde, a kartica (samo na računaru i
+ * samo dok je test „samo na računaru” u toku) mu daje adresu `/test` i link do nje. Tada je jedini drugi zahtev stranice
+ * anonimni `GET api/public/nalog/test-u-toku` (na telefonu ga nema). Kartica je šira od forme (cela kolona javnog rasporeda).
  */
 @Component({
   selector: 'app-prijava-page',
   imports: [
     FormErrorBanner, MatButton, MatError, MatFormField, MatInput, MatLabel, MatProgressSpinner, ReactiveFormsModule, RouterLink,
+    TestUTokuKartica,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (!vecPrijavljen()) {
+      <app-test-u-toku-kartica />
+    }
     <article class="prijava">
       <header class="zaglavlje">
         <span class="znak" aria-hidden="true"><img src="assets/images/gfs-logo.png" alt="" width="170" height="128"></span>

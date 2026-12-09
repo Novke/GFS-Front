@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal, untracked,
+  ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, model, output, signal, untracked,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -13,12 +13,23 @@ import { KOD, samoCifreKoda } from '../data-access/nalog.pravila';
 /** "Pošalji ponovo" je dostupno tek ovoliko sekundi posle poslednjeg slanja (spec prijave 5.1 tačka 4). */
 export const CEKANJE_PONOVO_S = 60;
 
+/** Tekst ispod kvačice „Zapamti me na ovom uređaju” prema stanju (spec „Prijava na računaru” 5.6). */
+export const POMOC_ZAPAMTI = {
+  ukljuceno: 'Ostaješ prijavljen na ovom uređaju. Samo na svom telefonu ili računaru.',
+  iskljuceno: 'Kad zatvoriš pregledač, odjavljen si (najkasnije za 12 sati). Za računar u učionici.',
+} as const;
+
 /**
  * Korak "kod" prijave studenta (spec prijave 5.1 tačke 2 i 4): poruka servera ("Ako nalog postoji, kod je poslat."), maska
  * mejla, polje za 6 cifara (`inputmode=numeric`, `autocomplete=one-time-code`; nalepljen kod sa razmacima ili crticom
  * postaje 6 cifara), "Pošalji ponovo" posle {@link CEKANJE_PONOVO_S} s, "Ne stiže mi kod" i "Drugi indeks". Prezentaciona
  * komponenta (bez HTTP-a): roditelj šalje zahteve; `slanjeBroj` raste sa svakim uspešnim slanjem koda i pokreće čekanje
- * ispočetka. Koriste je `/nalog` i (F5) `/nalog/moodle`.
+ * ispočetka. Koriste je `/nalog`, (F5) `/nalog/moodle` i `/test`.
+ *
+ * Sa `pamcenje` (spec „Prijava na računaru” 5.6; `/nalog` i `/nalog/moodle`, ne `/test`) iznad dugmeta „Prijavi se” stoji
+ * kvačica „Zapamti me na ovom uređaju” (`data-zapamti`), dvosmerno vezana kroz `zapamti`; početnu vrednost daje roditelj
+ * (telefon uključeno, računar isključeno). Običan `<input type="checkbox">` u labeli preko cele širine, bez `MatCheckbox`, da lenji
+ * paketi naloga ne rastu; naziv je samo naslov kvačice (`aria-labelledby`), a rečenica ispod je opis (`aria-describedby`).
  */
 @Component({
   selector: 'app-nalog-kod-korak',
@@ -53,6 +64,16 @@ export const CEKANJE_PONOVO_S = 60;
           <mat-error>Kod ima 6 cifara.</mat-error>
         }
       </mat-form-field>
+      @if (pamcenje()) {
+        <label class="zapamti">
+          <input type="checkbox" name="zapamti" data-zapamti [checked]="zapamti()" (change)="promeniZapamti($event)"
+            aria-labelledby="nalog-zapamti-naslov" aria-describedby="nalog-zapamti-pomoc">
+          <span class="zapamti-tekst">
+            <span class="zapamti-naslov" id="nalog-zapamti-naslov">Zapamti me na ovom uređaju</span>
+            <span class="zapamti-pomoc" id="nalog-zapamti-pomoc">{{ zapamti() ? pomocZapamti.ukljuceno : pomocZapamti.iskljuceno }}</span>
+          </span>
+        </label>
+      }
       <button type="submit" mat-flat-button class="dugme" [disabled]="salje()">
         @if (salje()) {
           <mat-progress-spinner mode="indeterminate" diameter="18" aria-hidden="true" />
@@ -86,6 +107,13 @@ export const CEKANJE_PONOVO_S = 60;
     mat-form-field { width: 100%; }
     .mono { font-family: var(--font-mono); }
     .kod { font-size: 20px; letter-spacing: .2em; }
+    .zapamti { display: flex; gap: 12px; align-items: flex-start; box-sizing: border-box; width: 100%; min-height: 48px;
+      padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+    .zapamti input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--primary); cursor: pointer; }
+    .zapamti input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .zapamti-tekst { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .zapamti-naslov { font-size: 16px; font-weight: 600; color: var(--ink); }
+    .zapamti-pomoc { font-size: 14px; color: var(--ink-2); }
     .dugme { width: 100%; min-height: 48px; font-size: 16px; }
     .dugme mat-progress-spinner { display: inline-block; margin-right: 8px; vertical-align: middle; }
     .akcije { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
@@ -109,6 +137,10 @@ export class KodKorak {
   /** Odgovor na "Ne stiže mi kod" ("Javili smo nastavniku."). */
   readonly pomoc = input<string | null>(null);
   readonly pomocSalje = input(false);
+  /** Kvačica „Zapamti me na ovom uređaju” (`/nalog`, `/nalog/moodle`); `/test` je ne uključuje (tamo je prijava uvek `racunar`). */
+  readonly pamcenje = input(false);
+  /** Stanje kvačice; roditelj drži početnu vrednost i šalje je u prijavi (`zapamti`). */
+  readonly zapamti = model<boolean>(false);
 
   /** Tačno 6 cifara. */
   readonly prijavi = output<string>();
@@ -116,6 +148,7 @@ export class KodKorak {
   readonly neStize = output<void>();
   readonly promeniIndeks = output<void>();
 
+  protected readonly pomocZapamti = POMOC_ZAPAMTI;
   protected readonly forma = new FormGroup({
     kod: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(KOD)] }),
   });
@@ -158,6 +191,10 @@ export class KodKorak {
     if (cifre !== c.value) {
       c.setValue(cifre);
     }
+  }
+
+  protected promeniZapamti(e: Event): void {
+    this.zapamti.set((e.target as HTMLInputElement).checked);
   }
 
   protected posalji(): void {

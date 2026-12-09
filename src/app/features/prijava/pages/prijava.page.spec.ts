@@ -5,12 +5,15 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SesijaStore } from '../../../core/auth/sesija.store';
+import { VRSTA_UREDJAJA, VrstaUredjaja } from '../../../shared/util/vrsta-uredjaja';
 import { PrijavaPage } from './prijava.page';
 
 describe('PrijavaPage (/prijava)', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<PrijavaPage>;
   let idi: ReturnType<typeof vi.fn>;
+  /** Vrsta uređaja za `VRSTA_UREDJAJA` (plan 3.5: podrazumevano telefon, kartica testa tada ne pita ništa); menja se pre `otvori`. */
+  let vrsta: VrstaUredjaja;
 
   const html = () => fixture.nativeElement as HTMLElement;
   const tekst = () => html().textContent?.replace(/\s+/g, ' ') ?? '';
@@ -18,8 +21,12 @@ describe('PrijavaPage (/prijava)', () => {
   const baner = () => html().querySelector('app-form-error-banner [role="alert"]')?.textContent?.trim() ?? null;
 
   beforeEach(() => {
+    vrsta = 'telefon';
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: VRSTA_UREDJAJA, useFactory: () => vrsta },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     idi = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true) as unknown as ReturnType<typeof vi.fn>;
@@ -204,5 +211,54 @@ describe('PrijavaPage (/prijava)', () => {
     http.expectOne('api/auth/prijava').flush(null, { status: 204, statusText: 'No Content' });
     await smiri();
     expect(idi).toHaveBeenCalledOnce();
+  });
+  /**
+   * Kartica „Radiš test u učionici?” (spec „Prijava na računaru” 5.2): anonimni `/` i svaka pogrešna adresa stižu ovde, pa student
+   * na računaru u učionici vidi adresu `/test` iznad naslova i forme; nastavnik koji je već prijavljen je ne vidi.
+   */
+  describe('kartica testa (T21)', () => {
+    const TEST_U_TOKU = 'api/public/nalog/test-u-toku';
+
+    it('karticaIznadForme', async () => {
+      vrsta = 'racunar';
+      await otvori();
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: true });
+      fixture.detectChanges();
+      const kartica = html().querySelector('app-test-u-toku-kartica')!;
+      expect(kartica).not.toBeNull();
+      expect(kartica.querySelector('[data-test-u-toku]')).not.toBeNull();
+      expect(kartica.compareDocumentPosition(html().querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(kartica.compareDocumentPosition(html().querySelector('h1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(kartica.querySelector('a[data-test-u-toku-dugme]')?.getAttribute('href')).toBe('/test');
+      http.expectNone(() => true);
+    });
+
+    it('telefon: kartica ništa ne pita', async () => {
+      await otvori();
+      expect(html().querySelector('[data-test-u-toku]')).toBeNull();
+      http.expectNone(() => true);
+    });
+
+    it('prijavaBezKarticeKadJeNastavnikPrijavljen', async () => {
+      vrsta = 'racunar';
+      const provera = TestBed.inject(SesijaStore).proveri();
+      http.expectOne('api/auth/ja').flush({ korisnik: 'ana.nastavnik' });
+      await provera;
+      await otvori();
+      expect(tekst()).toContain('Već si prijavljen kao ana.nastavnik.');
+      expect(html().querySelector('app-test-u-toku-kartica')).toBeNull();
+      http.expectNone(TEST_U_TOKU);
+    });
+
+    it('posle uspešne prijave kartica ostaje dok traje navigacija (forma ne ustupa mesto)', async () => {
+      vrsta = 'racunar';
+      await otvori('studenti');
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: false });
+      await prijaviSe();
+      await odgovori(null, 204);
+      fixture.detectChanges();
+      expect(html().querySelector('app-test-u-toku-kartica')).not.toBeNull();
+      http.expectNone(TEST_U_TOKU);
+    });
   });
 });

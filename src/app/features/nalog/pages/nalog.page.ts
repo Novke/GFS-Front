@@ -19,7 +19,9 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { FormErrorBanner } from '../../../shared/forms/form-error-banner';
+import { TestUTokuKartica } from '../../../shared/ui/test-u-toku-kartica.component';
 import { godinaIzUpita, predlogGodine, prikazIndeksa } from '../../../shared/util/indeks';
+import { VRSTA_UREDJAJA } from '../../../shared/util/vrsta-uredjaja';
 import { NalogApi } from '../data-access/nalog.api';
 import { IndeksIGodina, PORUKA_KOD_POSLAT, PORUKA_POMOC, StudentJa } from '../data-access/nalog.models';
 import { javnoNazad, porukaGreske, putanjaCilja } from '../data-access/nalog.pravila';
@@ -52,12 +54,20 @@ export const NALOG_POCETNA = 'nalog/pocetna';
  * istu stranicu (`nalog`) je tab Početna. Već prijavljen student sa `nazad` dobija "Nastavi" (`GET ja` za ime; bez automatskog skoka,
  * pa nema petlje ako ga ciljna strana vrati ovde). Greške servera (401, 429, 503) su doslovno u baneru koraka; mreža i
  * ostale 5xx opšte poruke. Poruku posle odjave (tab Ja) donosi stanje istorije (`info`).
+ *
+ * Prijava na računaru (spec „Prijava na računaru” 5.2 i 5.6): na koracima `indeks` i `kod`, iznad okvira, stoji kartica „Radiš
+ * test u učionici?” (`TestUTokuKartica` bez `uNalogu`: na računaru pita `test-u-toku`, dugme je link na `/test`). Korak koda ima
+ * kvačicu „Zapamti me na ovom uređaju”, uključenu na telefonu i isključenu na računaru (`VRSTA_UREDJAJA`); njeno stanje ide u
+ * telo prijave (`zapamti`), pa prijava kodom na računaru bez kvačice traje do zatvaranja pregledača.
  */
 @Component({
   selector: 'app-nalog-page',
-  imports: [FormErrorBanner, IndeksKorak, KodKorak, MatButton, MatProgressSpinner, NalogOkvir, RouterLink],
+  imports: [FormErrorBanner, IndeksKorak, KodKorak, MatButton, MatProgressSpinner, NalogOkvir, RouterLink, TestUTokuKartica],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (karticaTesta()) {
+      <app-test-u-toku-kartica />
+    }
     <app-nalog-okvir>
       <h2 tabindex="-1">{{ naslov() }}</h2>
       @switch (korak()) {
@@ -95,6 +105,8 @@ export const NALOG_POCETNA = 'nalog/pocetna';
             [greska]="greska()"
             [pomoc]="pomoc()"
             [pomocSalje]="pomocSalje()"
+            [pamcenje]="true"
+            [(zapamti)]="zapamti"
             (prijavi)="prijavi($event)"
             (posaljiPonovo)="posaljiKod(student())"
             (neStize)="neStize()"
@@ -147,6 +159,10 @@ export class NalogPage {
 
   protected readonly korak = signal<KorakNaloga>('ucitavanje');
   protected readonly naslov = computed(() => NASLOV[this.korak()]);
+  /** Kartica „Radiš test u učionici?” samo na koracima prijave (jedna instanca za oba koraka: jedno pitanje, ne po koraku). */
+  protected readonly karticaTesta = computed(() => this.korak() === 'indeks' || this.korak() === 'kod');
+  /** Kvačica „Zapamti me na ovom uređaju”: telefon uključeno, računar isključeno (spec 5.6); izbor se ne pamti u pregledaču. */
+  protected readonly zapamti = signal(inject(VRSTA_UREDJAJA) === 'telefon');
   protected readonly indeks = signal('');
   /** Godina upisa koju je student uneo (do tada predlog iz upita ili tekuća školska godina). */
   private readonly unetaGodina = signal<number | null>(null);
@@ -243,7 +259,7 @@ export class NalogPage {
       return;
     }
     this.pocni();
-    this.zahtev = this.api.prijavi(this.student(), kod).subscribe({
+    this.zahtev = this.api.prijavi(this.student(), kod, false, this.zapamti()).subscribe({
       next: () => {
         const cilj = this.nastaviNa();
         if (cilj) {
@@ -282,7 +298,10 @@ export class NalogPage {
     }
   }
 
-  /** Prelaz na korak; posle radnje korisnika fokus ide na naslov koraka (čitač ekrana čuje gde je). */
+  /**
+   * Prelaz na korak; posle radnje korisnika fokus ide na naslov koraka (čitač ekrana čuje gde je): `h2` u okviru, ne naslov
+   * kartice „Radiš test u učionici?” iznad njega.
+   */
   protected idiNa(korak: KorakNaloga, fokus = true): void {
     this.greska.set(null);
     this.korak.set(korak);
@@ -290,7 +309,7 @@ export class NalogPage {
       this.info.set(null);
     }
     if (fokus) {
-      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('h2')?.focus(), { injector: this.injector });
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('app-nalog-okvir h2')?.focus(), { injector: this.injector });
     }
   }
 

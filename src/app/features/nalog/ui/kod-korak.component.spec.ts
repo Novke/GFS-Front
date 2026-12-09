@@ -178,6 +178,82 @@ describe('KodKorak', () => {
     expect(polje().value).toBe('111111');
   });
 
+  /** Kvačica „Zapamti me na ovom uređaju” (spec „Prijava na računaru” 5.6): samo kad roditelj uključi `pamcenje`. */
+  describe('kvačica „Zapamti me”', () => {
+    const UKLJUCENA = 'Ostaješ prijavljen na ovom uređaju. Samo na svom telefonu ili računaru.';
+    const ISKLJUCENA = 'Kad zatvoriš pregledač, odjavljen si (najkasnije za 12 sati). Za računar u učionici.';
+    const kvacica = () => el().querySelector<HTMLInputElement>('input[data-zapamti]');
+    const pomocKvacice = () => {
+      const id = kvacica()!.getAttribute('aria-describedby')!;
+      return el().querySelector(`#${id}`)?.textContent?.trim();
+    };
+
+    function saPamcenjem(zapamti: boolean): void {
+      fixture.componentRef.setInput('pamcenje', true);
+      fixture.componentRef.setInput('zapamti', zapamti);
+      fixture.detectChanges();
+    }
+
+    it('bezPamcenjaNemaKvacice', () => {
+      expect(el().querySelector('[data-zapamti]')).toBeNull();
+      expect(el().textContent).not.toContain('Zapamti me');
+    });
+
+    it('saPamcenjemIZapamtiFalse: polje nije čekirano, pomoć je tekst „isključena”', () => {
+      saPamcenjem(false);
+      const k = kvacica()!;
+      expect(k).not.toBeNull();
+      expect(k.type).toBe('checkbox');
+      expect(k.checked).toBe(false);
+      expect(k.closest('label')?.textContent).toContain('Zapamti me na ovom uređaju');
+      // naziv je samo naslov kvačice, pomoć je opis
+      const naziv = el().querySelector(`#${k.getAttribute('aria-labelledby')}`)?.textContent?.trim();
+      expect(naziv).toBe('Zapamti me na ovom uređaju');
+      expect(pomocKvacice()).toBe(ISKLJUCENA);
+    });
+
+    it('klik na polje: zapamti emituje true, pomoć je tekst „uključena”', () => {
+      saPamcenjem(false);
+      const promene: boolean[] = [];
+      fixture.componentInstance.zapamti.subscribe(v => promene.push(v));
+      kvacica()!.click();
+      fixture.detectChanges();
+      expect(promene).toEqual([true]);
+      expect(kvacica()!.checked).toBe(true);
+      expect(pomocKvacice()).toBe(UKLJUCENA);
+    });
+
+    it('zapamti=true: čekirano i tekst „uključena”; klik na tekst labele odčekira (cela labela je meta)', () => {
+      saPamcenjem(true);
+      expect(kvacica()!.checked).toBe(true);
+      expect(pomocKvacice()).toBe(UKLJUCENA);
+      const promene: boolean[] = [];
+      fixture.componentInstance.zapamti.subscribe(v => promene.push(v));
+      el().querySelector<HTMLElement>(`#${kvacica()!.getAttribute('aria-labelledby')}`)!.click();
+      fixture.detectChanges();
+      expect(promene).toEqual([false]);
+      expect(kvacica()!.checked).toBe(false);
+      expect(pomocKvacice()).toBe(ISKLJUCENA);
+    });
+
+    it('kvačica je iznad dugmeta „Prijavi se” (redosled u DOM-u), a ispod polja koda', () => {
+      saPamcenjem(false);
+      expect(kvacica()!.compareDocumentPosition(dugme('Prijavi se')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(polje().compareDocumentPosition(kvacica()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('kvačica ne šalje formu i ne menja kod', () => {
+      saPamcenjem(false);
+      const prijavi = vi.fn();
+      fixture.componentInstance.prijavi.subscribe(prijavi);
+      upisi('123456');
+      kvacica()!.click();
+      fixture.detectChanges();
+      expect(prijavi).not.toHaveBeenCalled();
+      expect(polje().value).toBe('123456');
+    });
+  });
+
   it('"Ne stiže mi kod" i "Drugi indeks" su izlazi; odgovor pomoći je status', () => {
     const neStize = vi.fn();
     const drugi = vi.fn();

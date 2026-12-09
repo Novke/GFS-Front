@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tekucaSkolska } from '../../../shared/util/indeks';
+import { VRSTA_UREDJAJA, VrstaUredjaja } from '../../../shared/util/vrsta-uredjaja';
 import type { StudentJa } from '../data-access/nalog.models';
 import { MoodlePage } from './moodle.page';
 
@@ -18,6 +19,7 @@ const PRIJAVA = 'api/public/nalog/prijava';
 const POVEZI = 'api/public/lti/povezi';
 const POVEZIVANJE = 'api/public/lti/povezivanje';
 const ODJAVA = 'api/public/nalog/odjava';
+const TEST_U_TOKU = 'api/public/nalog/test-u-toku';
 
 const JA_ODGOVOR: StudentJa = {
   indeks: 'GD12',
@@ -43,6 +45,8 @@ describe('MoodlePage', () => {
   let fixture: ComponentFixture<MoodlePage>;
   let http: HttpTestingController;
   let navigacija: ReturnType<typeof vi.spyOn>;
+  /** Vrsta uređaja za `VRSTA_UREDJAJA` (plan 3.5: podrazumevano telefon); menja se pre `otvori`. */
+  let vrsta: VrstaUredjaja;
 
   const el = () => fixture.nativeElement as HTMLElement;
   const naslov = () => el().querySelector('h2')?.textContent?.trim();
@@ -89,17 +93,21 @@ describe('MoodlePage', () => {
     fixture.detectChanges();
   }
 
-  /** Indeks -> kod -> 204 prijave -> `GET ja` -> korak "potvrda" (nikad automatsko povezivanje, R19). */
-  async function prijaviKodomDoPotvrde(): Promise<void> {
+  /**
+   * Indeks -> kod -> 204 prijave -> `GET ja` -> korak "potvrda" (nikad automatsko povezivanje, R19). `zapamti` = očekivano stanje
+   * kvačice „Zapamti me” i telo prijave (telefon `true`).
+   */
+  async function prijaviKodomDoPotvrde(zapamti = true): Promise<void> {
     upisi('broj-indeksa', '12');
     dugme('Pošalji kod')!.click();
     http.expectOne(KOD).flush({ poruka: 'Ako nalog postoji, kod je poslat.', maska: 'a***@example.test' });
     await stabilno();
     expect(naslov()).toBe('Unesi kod');
+    expect(polje('zapamti')?.checked).toBe(zapamti);
     upisi('kod', '123456');
     dugme('Prijavi se')!.click();
     const prijava = http.expectOne(PRIJAVA);
-    expect(prijava.request.body).toEqual({ indeks: 'GD12', godina: G, kod: '123456' });
+    expect(prijava.request.body).toEqual({ indeks: 'GD12', godina: G, kod: '123456', zapamti });
     prijava.flush(null, bezSadrzaja);
     await stabilno();
     http.expectNone(POVEZI);
@@ -121,8 +129,12 @@ describe('MoodlePage', () => {
   }
 
   beforeEach(() => {
+    vrsta = 'telefon';
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: VRSTA_UREDJAJA, useFactory: () => vrsta },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     navigacija = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -514,5 +526,43 @@ describe('MoodlePage', () => {
         expect(link('Otvori nalog')).toBeDefined();
       },
     );
+  });
+  /** Prijava na računaru (spec „Prijava na računaru” 5.2 i 5.6): kvačica „Zapamti me” ide u telo prijave; kartice testa ovde nema. */
+  describe('prijava na računaru (T21)', () => {
+    it('telefon: kvačica uključena, telo prijave zapamti: true, bez kartice testa', async () => {
+      await otvoriTok();
+      expect(el().querySelector('app-test-u-toku-kartica')).toBeNull();
+      await prijaviKodomDoPotvrde(true);
+      expect(el().querySelector('app-test-u-toku-kartica')).toBeNull();
+      http.expectNone(TEST_U_TOKU);
+    });
+
+    it('računar: kvačica isključena, telo prijave zapamti: false, bez kartice testa i bez pitanja test-u-toku', async () => {
+      vrsta = 'racunar';
+      await otvoriTok();
+      expect(el().querySelector('app-test-u-toku-kartica')).toBeNull();
+      await prijaviKodomDoPotvrde(false);
+      expect(el().querySelector('app-test-u-toku-kartica')).toBeNull();
+      http.expectNone(TEST_U_TOKU);
+    });
+
+    it('promena kvačice se šalje', async () => {
+      vrsta = 'racunar';
+      await otvoriTok();
+      upisi('broj-indeksa', '12');
+      dugme('Pošalji kod')!.click();
+      http.expectOne(KOD).flush({ poruka: 'Ako nalog postoji, kod je poslat.', maska: 'a***@example.test' });
+      await stabilno();
+      polje('zapamti')!.click();
+      fixture.detectChanges();
+      upisi('kod', '123456');
+      dugme('Prijavi se')!.click();
+      const prijava = http.expectOne(PRIJAVA);
+      expect(prijava.request.body).toEqual({ indeks: 'GD12', godina: G, kod: '123456', zapamti: true });
+      prijava.flush(null, bezSadrzaja);
+      await stabilno();
+      http.expectOne(JA).flush(JA_ODGOVOR);
+      await stabilno();
+    });
   });
 });

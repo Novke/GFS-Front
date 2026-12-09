@@ -6,6 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tekucaSkolska } from '../../../shared/util/indeks';
+import { VRSTA_UREDJAJA, VrstaUredjaja } from '../../../shared/util/vrsta-uredjaja';
 import type { StudentJa } from '../data-access/nalog.models';
 import { NALOG_POCETNA, NalogPage } from './nalog.page';
 
@@ -14,6 +15,7 @@ const JA = 'api/public/nalog/ja';
 const KOD = 'api/public/nalog/kod';
 const PRIJAVA = 'api/public/nalog/prijava';
 const POMOC = 'api/public/nalog/pomoc';
+const TEST_U_TOKU = 'api/public/nalog/test-u-toku';
 
 const JA_ODGOVOR: StudentJa = {
   indeks: 'GD12',
@@ -43,6 +45,8 @@ describe('NalogPage', () => {
   let fixture: ComponentFixture<NalogPage>;
   let http: HttpTestingController;
   let navigacija: ReturnType<typeof vi.spyOn>;
+  /** Vrsta uređaja za `VRSTA_UREDJAJA` (plan 3.5: podrazumevano telefon, jsdom bi bez zamene bio računar); menja se pre `otvoriStranu`. */
+  let vrsta: VrstaUredjaja;
 
   const el = () => fixture.nativeElement as HTMLElement;
   const dugme = (tekst: string) =>
@@ -85,8 +89,12 @@ describe('NalogPage', () => {
   }
 
   beforeEach(() => {
+    vrsta = 'telefon';
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: VRSTA_UREDJAJA, useFactory: () => vrsta },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     navigacija = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -210,7 +218,7 @@ describe('NalogPage', () => {
       await doKoda();
       await prijaviKodom();
       const req = http.expectOne(PRIJAVA);
-      expect(req.request.body).toEqual({ indeks: 'GD12', godina: G, kod: '123456' });
+      expect(req.request.body).toEqual({ indeks: 'GD12', godina: G, kod: '123456', zapamti: true });
       req.flush({ reason }, greska(status, statusText));
       await stabilno();
       expect(banner()).toBe(reason);
@@ -417,7 +425,7 @@ describe('NalogPage', () => {
       upisi('kod', '654321');
       dugme('Prijavi se')!.click();
       const req = http.expectOne(PRIJAVA);
-      expect(req.request.body).toEqual({ indeks: 'GD12', godina: G, kod: '654321' });
+      expect(req.request.body).toEqual({ indeks: 'GD12', godina: G, kod: '654321', zapamti: true });
       req.flush(null, { status: 204, statusText: 'No Content' });
       await stabilno();
       expect(navigacija).toHaveBeenCalledExactlyOnceWith(...NA_CAS);
@@ -429,6 +437,111 @@ describe('NalogPage', () => {
       fixture.detectChanges();
       expect(el().textContent).toContain('Unesi broj indeksa.');
       expect(polje('kod')).toBeNull();
+    });
+  });
+  /**
+   * Prijava na računaru (spec „Prijava na računaru” 5.2 i 5.6): kvačica „Zapamti me” (telefon uključena, računar isključena) ide
+   * u telo prijave, a kartica „Radiš test u učionici?” stoji na koracima `indeks` i `kod`, ne na `prijavljen`.
+   */
+  describe('prijava na računaru (T21)', () => {
+    const kvacica = () => el().querySelector<HTMLInputElement>('input[data-zapamti]')!;
+    const kartica = () => el().querySelector('app-test-u-toku-kartica');
+
+    async function prijavaTelo(): Promise<unknown> {
+      const req = http.expectOne(PRIJAVA);
+      const telo = req.request.body;
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      await stabilno();
+      return telo;
+    }
+
+    it('telefonSaljeZapamtiTrue', async () => {
+      await otvoriStranu();
+      await doKoda();
+      expect(kvacica().checked).toBe(true);
+      expect(el().textContent).toContain('Ostaješ prijavljen na ovom uređaju. Samo na svom telefonu ili računaru.');
+      await prijaviKodom();
+      expect(await prijavaTelo()).toEqual({ indeks: 'GD12', godina: G, kod: '123456', zapamti: true });
+      http.expectNone(TEST_U_TOKU);
+    });
+
+    it('racunarSaljeZapamtiFalse', async () => {
+      vrsta = 'racunar';
+      await otvoriStranu();
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: false });
+      await doKoda();
+      expect(kvacica().checked).toBe(false);
+      expect(el().textContent).toContain('Kad zatvoriš pregledač, odjavljen si (najkasnije za 12 sati). Za računar u učionici.');
+      await prijaviKodom();
+      expect(await prijavaTelo()).toEqual({ indeks: 'GD12', godina: G, kod: '123456', zapamti: false });
+      // kartica ostaje ista na koracima indeks i kod: nema drugog pitanja pri prelazu
+      http.expectNone(TEST_U_TOKU);
+    });
+
+    it('promenaKvaciceSeSalje', async () => {
+      await otvoriStranu();
+      await doKoda();
+      kvacica().click();
+      fixture.detectChanges();
+      expect(kvacica().checked).toBe(false);
+      await prijaviKodom();
+      expect(await prijavaTelo()).toEqual({ indeks: 'GD12', godina: G, kod: '123456', zapamti: false });
+    });
+
+    it('promenaKvaciceSeSalje i kod od nastavnika (isti KodKorak)', async () => {
+      vrsta = 'racunar';
+      await otvoriStranu();
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: false });
+      upisi('broj-indeksa', '12');
+      dugme('Imam kod od nastavnika')!.click();
+      await stabilno();
+      expect(kvacica().checked).toBe(false);
+      kvacica().click();
+      fixture.detectChanges();
+      await prijaviKodom('654321');
+      expect(await prijavaTelo()).toEqual({ indeks: 'GD12', godina: G, kod: '654321', zapamti: true });
+    });
+
+    it('karticaNaKoracimaIndeksIKod', async () => {
+      await otvoriStranu();
+      expect(kartica()).not.toBeNull();
+      await doKoda();
+      expect(kartica()).not.toBeNull();
+      fixture.destroy();
+
+      await otvoriStranu('uzivo/ABC123', true);
+      expect(el().querySelector('h2')?.textContent).toBe('Prijavljen si');
+      expect(kartica()).toBeNull();
+    });
+
+    it('karticaNijeDokSeUcitavaNiNaGresci', async () => {
+      fixture = TestBed.createComponent(NalogPage);
+      fixture.detectChanges();
+      expect(kartica()).toBeNull();
+      http.expectOne(STANJE).error(new ProgressEvent('error'));
+      await stabilno();
+      expect(kartica()).toBeNull();
+    });
+
+    it('racunar, test u toku: kartica je iznad okvira naloga i bez sesije vodi na /test', async () => {
+      vrsta = 'racunar';
+      await otvoriStranu();
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: true });
+      fixture.detectChanges();
+      const sekcija = el().querySelector('[data-test-u-toku]')!;
+      expect(sekcija).not.toBeNull();
+      expect(sekcija.compareDocumentPosition(el().querySelector('app-nalog-okvir')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(el().querySelector('a[data-test-u-toku-dugme]')?.getAttribute('href')).toBe('/test');
+      expect(el().querySelector('button[data-test-u-toku-dugme]')).toBeNull();
+    });
+
+    it('racunar, test u toku: posle koraka fokus ide na naslov koraka, ne na naslov kartice', async () => {
+      vrsta = 'racunar';
+      await otvoriStranu();
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: true });
+      fixture.detectChanges();
+      await doKoda();
+      expect(document.activeElement?.textContent).toBe('Unesi kod');
     });
   });
 });

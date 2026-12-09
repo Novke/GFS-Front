@@ -21,6 +21,7 @@ import { Subscription } from 'rxjs';
 
 import { FormErrorBanner } from '../../../shared/forms/form-error-banner';
 import { prikazIndeksa, tekucaSkolska } from '../../../shared/util/indeks';
+import { VRSTA_UREDJAJA } from '../../../shared/util/vrsta-uredjaja';
 import { NalogApi } from '../data-access/nalog.api';
 import {
   IndeksIGodina,
@@ -88,6 +89,9 @@ const PORUKA_SESIJA_ISTEKLA = 'Prijava na ovom uređaju je istekla. Prijavi se p
  *
  * Zove samo `api/public/nalog/*`, `api/public/lti/povezi` i `api/public/lti/povezivanje` (`NalogApi`). `nazad` (samo javna ruta, `javnoNazad`) posle
  * povezivanja daje "Nastavi" (bez skoka: potvrda veze ostaje vidljiva).
+ *
+ * Korak koda ima kvačicu „Zapamti me na ovom uređaju” (spec „Prijava na računaru” 5.6; telefon uključeno, računar isključeno,
+ * `VRSTA_UREDJAJA`), čije stanje ide u telo prijave (`zapamti`). Kartice „Radiš test u učionici?” ovde nema (spec 5.2).
  */
 @Component({
   selector: 'app-moodle-page',
@@ -142,6 +146,8 @@ const PORUKA_SESIJA_ISTEKLA = 'Prijava na ovom uređaju je istekla. Prijavi se p
             [greska]="greskaKoraka()"
             [pomoc]="pomoc()"
             [pomocSalje]="pomocSalje()"
+            [pamcenje]="true"
+            [(zapamti)]="zapamti"
             (prijavi)="prijavi($event)"
             (posaljiPonovo)="posaljiKod(student())"
             (neStize)="neStize()"
@@ -259,6 +265,8 @@ export class MoodlePage {
   protected readonly porukaKoda = signal(PORUKA_KOD_POSLAT);
   protected readonly slanjeBroj = signal(0);
   protected readonly salje = signal(false);
+  /** Kvačica „Zapamti me na ovom uređaju”: telefon uključeno, računar isključeno (spec 5.6). */
+  protected readonly zapamti = signal(inject(VRSTA_UREDJAJA) === 'telefon');
   /** Greška servera za baner trenutnog koraka (i tekst ekrana "Povezivanje nije uspelo"). */
   protected readonly greskaKoraka = signal<string | null>(null);
   protected readonly greskaUcitavanja = signal('');
@@ -374,7 +382,7 @@ export class MoodlePage {
       return;
     }
     this.pocni();
-    this.zahtev = this.api.prijavi(this.student(), kod).subscribe({
+    this.zahtev = this.api.prijavi(this.student(), kod, false, this.zapamti()).subscribe({
       next: () => this.ucitajJa(true),
       error: (e: unknown) => this.neuspeh(e),
     });
