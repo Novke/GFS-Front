@@ -7,8 +7,8 @@ import { API_URL } from '../../../core/api/api-url';
 import type { OpcijeZahteva } from '../../../core/api/opcije-zahteva';
 import {
   IdentitetCmd, PodesavanjaTestaCmd, RacunarCmd,
-  CvorBankeTesta, IspravkaCmd, IzvuciCmd, KandidatiStudenti, KonzolaTesta, NoviOnlineTestCmd, OdgovoriTesta, OnlineTest,
-  PrimerakNastavnika, RezultatiTesta, SablonCmd, SablonDetails, SablonInfo, VarijantaZaIzbor,
+  CvorBankeTesta, DetaljiPrimerka, IspravkaCmd, IzvuciCmd, KandidatiStudenti, KonzolaTesta, MestoCmd, NoviOnlineTestCmd, OdgovoriTesta,
+  OnlineTest, PostavljenoMesto, PrimerakNastavnika, RezultatiTesta, SablonCmd, SablonDetails, SablonInfo, VarijantaZaIzbor,
 } from './online.models';
 
 type CvorStabla = Omit<CvorBankeTesta, 'deca'> & { deca?: CvorStabla[] | null };
@@ -157,11 +157,29 @@ export class OnlineTestoviApi {
   }
 
   /**
-   * „Prijavi računar umesto studenta“: 404 `Nema računara sa tim brojem. Osveži stranu /r na računaru.`, 409 `Dva računara imaju isti
-   * broj. Osveži stranu /r na jednom.`, 404 `Student nije na testu.`, 400 broj nije od četiri cifre.
+   * „Prijavi računar umesto studenta“: 404 `Nema računara sa tim brojem. Osveži stranu /test na računaru.`, 409 `Dva računara imaju isti
+   * broj. Osveži stranu /test na jednom.`, 404 `Student nije na testu.`, 400 broj nije od četiri cifre.
    */
   racunar(id: number, cmd: RacunarCmd, o: OpcijeZahteva = {}): Observable<KonzolaTesta> {
     return this.http.post<KonzolaTesta>(`${this.test(id)}/racunar`, cmd, this.k(o));
+  }
+
+  /**
+   * Mesto studenta u smeni (spec 5.1, 7.1): zajedničko za sve otvorene testove istog dana; zamena, izbacivanje i učenje računara rade se
+   * na serveru. Uz `potvrdi: true` potvrđuje i indeks; ako potvrda ne uspe, mesto je ipak upisano, a razlog je u `potvrda.greska`.
+   */
+  postaviMesto(id: number, primerakId: number, cmd: MestoCmd, o: OpcijeZahteva = {}): Observable<PostavljenoMesto> {
+    return this.http.put<PostavljenoMesto>(`${this.test(id)}/primerci/${primerakId}/mesto`, cmd, this.k(o));
+  }
+
+  /** Uklanja mesto sa svih otvorenih smena istog dana; primerak bez mesta: 200 bez promene. */
+  ukloniMesto(id: number, primerakId: number, o: OpcijeZahteva = {}): Observable<KonzolaTesta> {
+    return this.http.delete<KonzolaTesta>(`${this.test(id)}/primerci/${primerakId}/mesto`, this.k(o));
+  }
+
+  /** Raširena kartica (spec 7.3): uređaj i svi događaji primerka; 404 `Primerak ne postoji.` */
+  detaljiPrimerka(id: number, primerakId: number, o: OpcijeZahteva = {}): Observable<DetaljiPrimerka> {
+    return this.http.get<DetaljiPrimerka>(`${this.test(id)}/primerci/${primerakId}/detalji`, this.k(o));
   }
 
   /** „Šta student vidi“ i „Ko sme da radi test“; važi odmah, i posle testa. */

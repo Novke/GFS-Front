@@ -258,6 +258,10 @@ export interface StudentKonzole {
   identitetPotvrdjen: string | null;
   /** epoch ms poslednjeg „napustio“ bez „vratio“ posle njega dok primerak radi (student je SADA van testa); stariji server ga ne šalje */
   napoljuOdMs?: number | null;
+  /** mesto studenta u smeni (zajedničko za sve testove istog dana); `null` = nema mesta; stariji server ga ne šalje */
+  mesto?: MestoInfo | null;
+  /** kako je primerak predat; `null` dok nije predat i posle „Vrati u rad“; stariji server ga ne šalje */
+  nacinPredaje?: NacinPredaje | null;
 }
 
 export interface KonzolaTesta {
@@ -282,8 +286,45 @@ export interface KonzolaTesta {
 
 /** `POST /test/{id}/online/primerci/{pid}/identitet`; napomena obavezna za potvrdu posle zatvaranja smene (do 200). */
 export interface IdentitetCmd { potvrdjen: boolean; napomena: string | null; }
-/** `POST /test/{id}/online/racunar`: „Prijavi računar umesto studenta“; `broj` = 4 cifre sa strane /r. */
+/** `POST /test/{id}/online/racunar`: „Prijavi računar umesto studenta“; `broj` = 4 cifre sa strane /test. */
 export interface RacunarCmd { studentId: number; broj: string; identitet: boolean; }
+
+// ------------------------------------------------------------------------------------------------ mesto u učionici (spec 7.1, 7.3)
+
+/** Ko je postavio mesto: nastavnik ili računar koji je naučio svoje mesto (automatsko smeštanje). */
+export type PostavioMesto = 'NASTAVNIK' | 'RACUNAR';
+/** Kako je primerak predat: student sam, istek vremena ili nastavnik (zatvaranje). */
+export type NacinPredaje = 'STUDENT' | 'ISTEK' | 'NASTAVNIK';
+
+/** Mesto studenta u smeni; `postavljeno` (ISO bez zone) odlučuje sukob na istom mestu. */
+export interface MestoInfo { ucionicaId: number; ucionica: string; red: number; kolona: number; postavio: PostavioMesto; postavljeno: string; }
+
+/**
+ * `PUT /test/{id}/online/primerci/{pid}/mesto`: `potvrdi` uz to potvrđuje i indeks (`napomena` do 200, kao kod potvrde). Greške: 400
+ * `Učionica, red i kolona su obavezni.`, `Napomena je predugačka.`, `Klupa r · k je van učionice „…“ (r × k).`; 404 `Primerak ne
+ * postoji.`, `Učionica ne postoji.`; 409 `Test nije online.`, `Evidentiranje je završeno.`, `Primerak je poništen.`, `Mesto se upravo
+ * menja; pokušaj ponovo.`
+ */
+export interface MestoCmd { ucionicaId: number; red: number; kolona: number; potvrdi?: boolean; napomena?: string | null; }
+/** Potvrda indeksa uz mesto nije uspela (mesto je ipak upisano): poruka servera. */
+export interface PotvrdaMesta { greska: string; }
+/** Odgovor `PUT …/mesto`: `potvrda` je `null` kad potvrda nije tražena ili je uspela. */
+export interface PostavljenoMesto { konzola: KonzolaTesta; potvrda: PotvrdaMesta | null; }
+
+/** Mesto računara koji je uređaj obeležio (naučeno mesto). */
+export interface MestoRacunara { ucionicaId: number; ucionica: string; red: number; kolona: number; }
+/** Aktivni uređaj primerka; `racunar` samo za RACUNAR sa naučenim mestom. */
+export interface UredjajPrimerka { nacin: 'KOD' | 'LTI' | 'RACUNAR'; opis: string | null; racunar: MestoRacunara | null; }
+/** `GET /test/{id}/online/primerci/{pid}/detalji` (raširena kartica): bez ključeva i bez obrade isteka na serveru. */
+export interface DetaljiPrimerka {
+  primerakId: number;
+  usao: string | null;
+  predato: string | null;
+  nacinPredaje: NacinPredaje | null;
+  uredjaj: UredjajPrimerka | null;
+  /** svi događaji primerka, po vremenu pa po id-u */
+  dogadjaji: DogadjajTesta[];
+}
 
 // ------------------------------------------------------------------------------------------------ 4.4 rezultati i ispravke
 
