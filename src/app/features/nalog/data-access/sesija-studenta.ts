@@ -6,12 +6,12 @@ import type { StudentJa } from './nalog.models';
 const KLJUC_RACUNARA = 'gfs-racunar';
 
 /**
- * Poslednji `GET api/public/nalog/ja` u ovom tabu (postavljaju ga Početna, Ja i strana `/r`), bez sopstvenog zahteva. Iz njega
+ * Poslednji `GET api/public/nalog/ja` u ovom tabu (postavljaju ga Početna, Ja i strana `/test`), bez sopstvenog zahteva. Iz njega
  * ljuska tabova zna da je sesija **RACUNAR** (prijava računara u laboratoriji, online testovi faza 2): tada nema ponude za
  * instalaciju ni push-a, a stalno stoji „Prijavljen: Ime · Nisi ti? Odjavi“. Ograničenje: traka se pojavi tek kad je `ja`
  * poznat (Početna ga čita odmah posle prijave, pa je to praktično uvek).
  *
- * Oznaka računara (9.12.2026, računar vidi samo test): strana `/r` je postavlja posle prijave računara, a briše je svaka odjava
+ * Oznaka računara (9.12.2026, računar vidi samo test): strana `/test` je postavlja posle prijave računara, a briše je svaka odjava
  * računara i izbor testa kad sesija nije RACUNAR. Čuvar `samoTestNaRacunaru` po njoj šalje računar na test i kad `ja` još nije
  * poznat, bez ijednog zahteva na telefonu (telefon je nikad nema).
  */
@@ -19,8 +19,10 @@ const KLJUC_RACUNARA = 'gfs-racunar';
 export class SesijaStudenta {
   readonly ja = signal<StudentJa | null>(null);
   readonly racunar = computed(() => this.ja()?.nacin === 'RACUNAR');
+  /** Ova sesija je kratka KOD sesija (bez kvačice „Zapamti me”, T21); stari backend bez polja je `false`. */
+  readonly kratka = computed(() => this.ja()?.kratkaSesija === true);
 
-  /** Ovaj pregledač ima prijavu računara (oznaka sa `/r`; deli je svaki tab, kao i kolačić). */
+  /** Ovaj pregledač ima prijavu računara (oznaka sa `/test`; deli je svaki tab, kao i kolačić). */
   racunarUPregledacu(): boolean {
     try {
       return localStorage.getItem(KLJUC_RACUNARA) === '1';

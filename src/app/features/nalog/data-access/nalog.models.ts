@@ -24,7 +24,7 @@ export interface StanjeNaloga {
   prijavljen: boolean;
 }
 
-/** Način prijave uređaja: `KOD` kod na mejl, `LTI` Moodle, `RACUNAR` računar u učionici (QR ili „Imam kod“ na `/r`, 4 h). */
+/** Način prijave uređaja: `KOD` kod na mejl, `LTI` Moodle, `RACUNAR` računar u učionici (QR ili „Imam kod“ na `/test`, 4 h). */
 export type NacinPrijave = 'KOD' | 'LTI' | 'RACUNAR';
 
 /** Prijavljeni uređaj studenta. Datumi su `LocalDateTime` bez zone. */
@@ -36,6 +36,13 @@ export interface UredjajInfo {
   poslednjiUlaz: string;
   /** Ovaj pregledač. */
   trenutni: boolean;
+  /**
+   * Kratka KOD sesija (prijava kodom bez kvačice „Zapamti me”, T21): do zatvaranja pregledača, najkasnije 12 h od prijave, bez
+   * produžavanja. Stari backend ga ne šalje.
+   */
+  kratka?: boolean;
+  /** Kraj važenja uređaja, `LocalDateTime` bez zone (npr. `2026-12-09T22:40:00`). Stari backend ga ne šalje. */
+  istice?: string;
 }
 
 /** `GET api/public/nalog/ja` (`StudentJaInfo`): samo uz kolačić studenta, inače 401. */
@@ -59,6 +66,8 @@ export interface StudentJa {
    * stalno piše „Prijavljen: Ime · Nisi ti? Odjavi“. Stari backend ga ne šalje.
    */
   nacin?: NacinPrijave;
+  /** **Ovaj** uređaj je kratka KOD sesija (T21; traka „Odjavi se” u ljusci naloga). Stari backend ga ne šalje. */
+  kratkaSesija?: boolean;
 }
 
 /** `POST api/public/nalog/pomoc`: uvek "Javili smo nastavniku." (stvarno obaveštenje najviše 1/h po indeksu). */

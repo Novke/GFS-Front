@@ -23,11 +23,18 @@ export class NalogApi {
   }
 
   /**
-   * 204 + kolačić `gfs_student` (365 dana); 401 "Kod nije ispravan ili je istekao.", 429. `racunar: true` (strana `/r`, „Imam
+   * 204 + kolačić `gfs_student` (365 dana); 401 "Kod nije ispravan ili je istekao.", 429. `racunar: true` (strana `/test`, „Imam
    * kod“) daje kratku sesiju računara (`RACUNAR`, 4 h) umesto uređaja od 365 dana; bez njega telo je kao ranije.
+   * `zapamti` (kvačica „Zapamti me na ovom uređaju”, T21) ide u telo samo kad je definisan: `false` daje kratku KOD sesiju (sesijski
+   * kolačić, najviše 12 h), `true` uređaj od 365 dana; bez njega (strana `/test`, stari pozivi) server radi kao ranije.
    */
-  prijavi(s: IndeksIGodina, kod: string, racunar = false): Observable<void> {
-    const telo = racunar ? { indeks: s.indeks, godina: s.godina, kod, racunar: true } : { indeks: s.indeks, godina: s.godina, kod };
+  prijavi(s: IndeksIGodina, kod: string, racunar = false, zapamti?: boolean): Observable<void> {
+    const telo: { indeks: string; godina: number; kod: string; racunar?: true; zapamti?: boolean } = racunar
+      ? { indeks: s.indeks, godina: s.godina, kod, racunar: true }
+      : { indeks: s.indeks, godina: s.godina, kod };
+    if (zapamti !== undefined) {
+      telo.zapamti = zapamti;
+    }
     return this.http.post<void>(`${this.koren}/prijava`, telo, { context: this.lokalneGreske });
   }
 

@@ -40,4 +40,36 @@ describe('NalogApi', () => {
     req.flush(null);
     http.verify();
   });
+
+  /** „Zapamti me na ovom uređaju” (T21, spec 5.6): ključ `zapamti` ide u telo samo kad je izbor poznat; `racunar: true` je kao ranije. */
+  describe('prijavi i zapamti', () => {
+    const telo = (poziv: () => Observable<void>): Record<string, unknown> => {
+      poziv().subscribe();
+      const req = http.expectOne('api/public/nalog/prijava');
+      const b = req.request.body as Record<string, unknown>;
+      req.flush(null);
+      http.verify();
+      return b;
+    };
+
+    it('bez izbora telo nema ključ zapamti (stari tok i prijava računara)', () => {
+      const b = telo(() => api.prijavi(S, '123456'));
+      expect('zapamti' in b).toBe(false);
+      expect(b).toEqual({ indeks: 'GD12', godina: 2026, kod: '123456' });
+    });
+
+    it('zapamti false ide u telo', () => {
+      expect(telo(() => api.prijavi(S, '123456', false, false))).toEqual({ indeks: 'GD12', godina: 2026, kod: '123456', zapamti: false });
+    });
+
+    it('zapamti true ide u telo', () => {
+      expect(telo(() => api.prijavi(S, '123456', false, true))).toEqual({ indeks: 'GD12', godina: 2026, kod: '123456', zapamti: true });
+    });
+
+    it('racunar true: telo kao ranije, bez zapamti', () => {
+      const b = telo(() => api.prijavi(S, '123456', true));
+      expect('zapamti' in b).toBe(false);
+      expect(b).toEqual({ indeks: 'GD12', godina: 2026, kod: '123456', racunar: true });
+    });
+  });
 });
