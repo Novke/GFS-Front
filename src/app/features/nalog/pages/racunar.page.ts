@@ -3,14 +3,15 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { toCanvas } from 'qrcode';
 import { Subscription } from 'rxjs';
 
 import { predlogGodine, prikazIndeksa } from '../../../shared/util/indeks';
+import { VRSTA_UREDJAJA } from '../../../shared/util/vrsta-uredjaja';
 import { NalogApi } from '../data-access/nalog.api';
 import { IndeksIGodina, PORUKA_KOD_POSLAT, StudentJa } from '../data-access/nalog.models';
-import { porukaGreske } from '../data-access/nalog.pravila';
+import { NALOG_POCETNA, PORUKA_ODJAVI_NASTAVNIKA, porukaGreske } from '../data-access/nalog.pravila';
 import { NA_TEST_RACUNARA } from '../data-access/racunar.guard';
 import { status } from '../data-access/portal.pravila';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
@@ -20,6 +21,7 @@ import { formatSata, pomakSata, preostaloMs } from '../data-access/testovi-stude
 import { IndeksKorak } from '../ui/indeks-korak.component';
 import { KodKorak } from '../ui/kod-korak.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
+import { SkenerQr } from '../ui/skener-qr.component';
 
 /** Čekanje odobrenja sa telefona: 3 s dok je QR na ekranu. */
 const CEKANJE_MS = 3_000;
@@ -28,39 +30,74 @@ const OBNOVA_PRE_MS = 15_000;
 /** Posle ovoliko obnova bez skeniranja (~10 min) strana staje i nudi „Prikaži novi kod“ (limit 200 zahteva na sat po adresi). */
 const NAJVISE_OBNOVA = 5;
 
-type Korak = 'provera' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 'kod' | 'gotovo';
+type Korak = 'provera' | 'telefon' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 'kod' | 'gotovo';
 
 /**
- * Prijava računara u laboratoriji (`/r`, javna; online testovi faza 2, spec 11 i plan 5.1). QR sa adresom
+ * Prijava računara u laboratoriji (`/test`, javna, stari alias `/r`; online testovi faza 2, spec 11 i plan 5.1). QR sa adresom
  * `<base>/nalog/racunar/<token>` i veliki broj od 4 cifre; student ga skenira telefonom na kome je već prijavljen i potvrdi, a
  * ova strana pita `GET racunar/zahtev` na 3 s (samo dok je QR na ekranu i strana vidljiva) i na ODOBREN ide pravo na test
  * (`nalog/test`, izbor testa; kolačić sesije RACUNAR postavlja server; Početnu računar nikad ne vidi). Zahtev se sam obnavlja pred istek najviše {@link NAJVISE_OBNOVA} puta, pa strana staje.
- * Kad je neko već prijavljen: „Nastavi kao …“ ili „Odjavi i prijavi mene“. „Imam kod“: indeks + kod sa mejla ili od nastavnika,
- * prijava sa `racunar: true`. Zove samo `api/public/nalog/*`.
+ * „Imam kod“: indeks + kod sa mejla ili od nastavnika, prijava sa `racunar: true`. Zove samo `api/public/nalog/*`.
+ *
+ * Prijava na računaru (spec „Prijava na računaru” 5.3, T21):
+ * - **Telefon** (`VRSTA_UREDJAJA`) dobija korak `telefon`: uputstvo da se adresa otvara na računaru, skener „Skeniraj QR sa
+ *   računara” kad je prijavljen ili „Prijavi se” kad nije; šalje samo javni `GET stanje`, nikad `POST racunar/zahtev` ni `GET ja`
+ *   (QR na telefonu niko ne skenira, a troši ograničenje zahteva). „Ipak prikaži kod” pokreće današnji tok ({@link proveri}).
+ * - **Već prijavljen na računaru:** sesija `RACUNAR` dobija „Nastavi kao …“ ili „Odjavi i prijavi mene“ kao ranije. Svaka druga
+ *   (`KOD`, `LTI`, stari backend bez `nacin`) dobija jedno glavno dugme „Prijavi ovaj računar za test” (odjava samo ovog
+ *   pregledača, pa QR; tuđa zaostala sesija se nikad ne nastavlja) i „Nazad na nalog”.
+ * - **Nastavnik u istom pregledaču:** uz 409 „Odjavi se kao nastavnik.” stoji link „Testovi” (stari obeleživač `/test`).
  */
 @Component({
   selector: 'app-racunar-page',
-  imports: [IndeksKorak, KodKorak, MatButton, NalogOkvir],
+  imports: [IndeksKorak, KodKorak, MatButton, NalogOkvir, RouterLink, SkenerQr],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-nalog-okvir naslov="Prijava na računaru">
       @if (greska(); as g) {
         <p class="poruka" role="alert" data-greska>{{ g }}</p>
+        @if (g === porukaNastavnika) {
+          <a mat-stroked-button class="dugme nastavnik" routerLink="/testovi" data-nastavnik-testovi>Testovi</a>
+        }
       }
       @switch (korak()) {
         @case ('provera') {
           <p class="tiho" role="status">Učitavanje…</p>
         }
+        @case ('telefon') {
+          <p class="uputstvo" data-telefon-uputstvo>
+            <strong>Ovo otvori na računaru u učionici.</strong> Na telefonu: Nalog → Skeniraj QR sa računara.
+          </p>
+          @switch (prijavljenTelefon()) {
+            @case (true) {
+              <app-skener-qr rezim="racunar" />
+            }
+            @case (false) {
+              <a mat-flat-button class="dugme" routerLink="/nalog" data-telefon-prijava>Prijavi se</a>
+            }
+          }
+          <button mat-button type="button" class="dugme ipak" (click)="ipakKod()" data-ipak-kod>Ipak prikaži kod</button>
+        }
         @case ('prijavljen') {
           @let s = ja();
           <h2>Na ovom računaru je prijavljen</h2>
           <p class="ko" data-prijavljen><strong>{{ s?.ime }} {{ s?.prezime }}</strong> ({{ s?.indeks }})</p>
-          <div class="akcije">
-            <button mat-flat-button type="button" class="dugme" (click)="nastavi()" data-nastavi>Nastavi kao {{ s?.ime }}</button>
-            <button mat-stroked-button type="button" class="dugme" [disabled]="salje()" (click)="odjaviPaPrijavi()" data-odjavi-prijavi>
-              Odjavi i prijavi mene
-            </button>
-          </div>
+          @if (s?.nacin === 'RACUNAR') {
+            <div class="akcije">
+              <button mat-flat-button type="button" class="dugme" (click)="nastavi()" data-nastavi>Nastavi kao {{ s?.ime }}</button>
+              <button mat-stroked-button type="button" class="dugme" [disabled]="salje()" (click)="odjaviPaPrijavi()" data-odjavi-prijavi>
+                Odjavi i prijavi mene
+              </button>
+            </div>
+          } @else {
+            <p class="uputstvo">Za test se ovaj računar prijavljuje posebno, preko QR koda. Telefon ostaje prijavljen.</p>
+            <div class="akcije">
+              <button mat-flat-button type="button" class="dugme" [disabled]="salje()" (click)="odjaviPaPrijavi()" data-prijavi-racunar>
+                Prijavi ovaj računar za test
+              </button>
+              <button mat-stroked-button type="button" class="dugme" (click)="nazadNaNalog()" data-nazad-na-nalog>Nazad na nalog</button>
+            </div>
+          }
         }
         @case ('qr') {
           <h2>Skeniraj telefonom</h2>
@@ -105,6 +142,8 @@ type Korak = 'provera' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 'kod' | 'got
     .akcije { display: flex; flex-direction: column; gap: 8px; }
     .dugme { width: 100%; min-height: 48px; margin-top: 8px; }
     .poruka { margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--danger-soft); }
+    .nastavnik { margin: 0 0 12px; }
+    .ipak { margin-top: 16px; }
   `,
 })
 export class RacunarPage {
@@ -113,8 +152,12 @@ export class RacunarPage {
   private readonly sesija = inject(SesijaStudenta);
   private readonly router = inject(Router);
   private readonly dokument = inject(DOCUMENT);
+  private readonly vrsta = inject(VRSTA_UREDJAJA);
 
+  protected readonly porukaNastavnika = PORUKA_ODJAVI_NASTAVNIKA;
   protected readonly korak = signal<Korak>('provera');
+  /** Telefon: da li je student prijavljen (`GET stanje`); `null` dok odgovor ne stigne. */
+  protected readonly prijavljenTelefon = signal<boolean | null>(null);
   protected readonly ja = signal<StudentJa | null>(null);
   protected readonly zahtev = signal<ZahtevRacunara | null>(null);
   protected readonly greska = signal<string | null>(null);
@@ -142,6 +185,7 @@ export class RacunarPage {
   private obnova = 0;
   private zahtevSub?: Subscription;
   private cekanjeSub?: Subscription;
+  private stanjeSub?: Subscription;
   private poslednjeCekanje = 0;
 
   constructor() {
@@ -157,9 +201,40 @@ export class RacunarPage {
       clearInterval(tik);
       this.zahtevSub?.unsubscribe();
       this.cekanjeSub?.unsubscribe();
+      this.stanjeSub?.unsubscribe();
     });
-    // `stanje` je javno (bez 401 na javnoj strani); `ja` se pita samo kad je neko već prijavljen na ovom računaru
-    this.nalog.stanje().subscribe({
+    if (this.vrsta === 'telefon') {
+      this.telefon();
+    } else {
+      this.proveri();
+    }
+  }
+
+  /**
+   * Telefon na `/test`: samo javni `GET stanje` (prijavljen ili ne), bez zahteva za QR i bez `GET ja`. Greška znači „nije
+   * prijavljen” (dugme „Prijavi se”), bez poruke.
+   */
+  private telefon(): void {
+    this.korak.set('telefon');
+    this.stanjeSub = this.nalog.stanje().subscribe({
+      next: st => this.prijavljenTelefon.set(st.prijavljen),
+      error: () => this.prijavljenTelefon.set(false),
+    });
+  }
+
+  /** „Ipak prikaži kod” na telefonu (pogrešno prepoznat uređaj): današnji tok, kao na računaru. */
+  protected ipakKod(): void {
+    this.proveri();
+  }
+
+  /**
+   * Današnji tok računara: `stanje` je javno (bez 401 na javnoj strani); `ja` se pita samo kad je neko već prijavljen na ovom
+   * računaru (korak `prijavljen`), inače odmah nov zahtev sa QR-om i brojem.
+   */
+  protected proveri(): void {
+    this.korak.set('provera');
+    this.stanjeSub?.unsubscribe();
+    this.stanjeSub = this.nalog.stanje().subscribe({
       next: st => {
         if (!st.prijavljen) {
           this.noviZahtev(true);
@@ -187,6 +262,12 @@ export class RacunarPage {
   protected idiNa(k: Korak): void {
     this.greskaKoda.set(null);
     this.korak.set(k);
+  }
+
+  /** Sesija koja nije RACUNAR, a student ne radi test na ovom računaru: Početna naloga, bez oznake računara. */
+  protected nazadNaNalog(): void {
+    this.sesija.oznaciRacunar(false);
+    void this.router.navigateByUrl(NALOG_POCETNA);
   }
 
   protected nastavi(): void {
