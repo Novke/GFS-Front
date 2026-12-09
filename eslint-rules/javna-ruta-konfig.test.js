@@ -295,6 +295,36 @@ describe('eslint.config.js: pravilo javna-ruta-uvozi', () => {
       const izvor = require('node:fs').readFileSync(path.join(KORENI, 'src/app/core/pwa/instalacija.pravila.ts'), 'utf8');
       assert.doesNotMatch(izvor, /^\s*import\b|\bimport\s*\(|\brequire\s*\(/m);
     });
+
+    it('shared/ui/test-u-toku-kartica.component je u zajedničkom spisku', () => {
+      // svaki javni feature sme da ga uvozi (petlja „ćuti za dozvoljen uvoz” gore), a `/prijava` nije javni feature
+      assert.ok(JAVNO_DOZVOLJENO.includes('shared/ui/test-u-toku-kartica.component'));
+    });
+
+    it('kartica „Radiš test u učionici?” uvozi samo Angular, Material dugme, rxjs, api-url, api-error i vrsta-uredjaja', () => {
+      const dozvoljeno = new Set([
+        '@angular/core',
+        '@angular/common',
+        '@angular/common/http',
+        '@angular/router',
+        '@angular/material/button',
+        'rxjs',
+        '../../core/api/api-url',
+        '../../core/api/api-error',
+        '../util/vrsta-uredjaja',
+      ]);
+      const izvor = require('node:fs').readFileSync(path.join(KORENI, 'src/app/shared/ui/test-u-toku-kartica.component.ts'), 'utf8');
+      const svi = uvozi('src/app/shared/ui/test-u-toku-kartica.component.ts');
+      assert.ok(svi.length > 0);
+      assert.deepEqual(svi.filter(u => !dozvoljeno.has(u)), []);
+      assert.doesNotMatch(izvor, /\bimport\s*\(/);
+    });
+
+    it('kartica „Radiš test u učionici?” zove samo api/public/nalog/test-u-toku', () => {
+      const izvor = require('node:fs').readFileSync(path.join(KORENI, 'src/app/shared/ui/test-u-toku-kartica.component.ts'), 'utf8');
+      assert.match(izvor, /\$\{API_URL\}\/public\/nalog\/test-u-toku`/);
+      assert.doesNotMatch(izvor, /\$\{API_URL\}\/(?!public\/nalog\/test-u-toku`)/);
+    });
   });
 
   describe('features/uzivo/javno: formule u tekstu (faza 5, odluka 4)', () => {

@@ -32,6 +32,11 @@ const JAVNO_DOZVOLJENO = [
   // Prijava na računaru (T21, spec 5.1, 2026-12-09): telefon ili računar. Čista funkcija i InjectionToken; uvozi samo
   // @angular/core (DOCUMENT, InjectionToken, inject) i core/pwa/instalacija.pravila (uredjajIz, bez uvoza). Bez HTTP-a.
   'shared/util/vrsta-uredjaja',
+  // Kartica „Radiš test u učionici?” (T21, spec 5.2): na računaru pita samo `api/public/nalog/test-u-toku` (LOCAL_ERRORS),
+  // na telefonu ništa. Uvozi samo @angular/core, @angular/common/http, @angular/router (RouterLink),
+  // @angular/material/button, rxjs (Subscription), core/api/api-url, core/api/api-error i shared/util/vrsta-uredjaja (gore);
+  // bez store-a, bez features/ i bez dinamičkog import(). Test pravila drži spisak uvoza i jedini URL.
+  'shared/ui/test-u-toku-kartica.component',
 ];
 
 // Dodatak po javnom feature-u (važi samo za njega): moduli iz istog feature-a van javnog dela. Svaki je proveren sa
