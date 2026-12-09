@@ -10,7 +10,7 @@ import { Shell } from './core/layout/shell';
 import { neprazanParametar, putanjaSaId } from './core/route-matchers';
 import { DOMACI_RUTE } from './features/domaci/domaci.routes';
 import { GRUPE_RUTE } from './features/grupe/grupe.routes';
-import { legacyRedirects } from './features/legacy-redirects';
+import { legacyRedirects, na } from './features/legacy-redirects';
 import { OCENE_RUTE } from './features/ocene/ocene.routes';
 import { PREDAVANJA_RUTE } from './features/predavanja/predavanja.routes';
 import { PREDMETI_RUTE } from './features/predmeti/predmeti.routes';
@@ -180,15 +180,18 @@ export const routes: Routes = [
     children: [{ path: '', title: 'Test', loadComponent: () => import('./features/nalog/pages/test.page').then(x => x.TestPage) }],
   },
 
-  // Prijava računara u laboratoriji (`/r`, online testovi faza 2): QR + broj, anonimno; samo api/public/nalog/*.
+  // Prijava računara u laboratoriji: `/test` (alias `/r`; online testovi faza 2, adresa od `T21`): QR + broj, anonimno;
+  // samo api/public/nalog/*.
   {
-    path: 'r',
+    path: 'test',
     component: PublicLayout,
     children: [
       { path: '', title: 'Prijava na računaru', loadComponent: () => import('./features/nalog/pages/racunar.page').then(x => x.RacunarPage) },
       { path: '**', title: 'Stranica nije pronađena', data: { javna: true }, component: NotFound },
     ],
   },
+  // Stara adresa `/r` (odštampani papiri, 1. kolokvijum) ostaje alias; `na` čuva query (`/r?x=1` → `/test?x=1`).
+  { path: 'r', pathMatch: 'full', redirectTo: na('/test') },
 
   // Nalog studenta (telefon, bez sesije nastavnika i bez čuvara): samo assets/*, api/public/nalog/* i (nalog/moodle)
   // api/public/lti/povezi i api/public/lti/povezivanje. Pogrešan link pod /nalog ostaje javni 404 u javnom layoutu (kao /upis).

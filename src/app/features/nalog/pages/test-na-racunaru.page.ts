@@ -18,8 +18,8 @@ type Korak = 'ucitavanje' | 'ceka' | 'greska';
  * čuvar `samoTestNaRacunaru`). Pita spisak otvorenih testova (`GET testovi`) i odmah prelazi na jedan test
  * (`testNaRacunaru`: započet pa najmanji id sa otvorenim ulazom; kad su svi predati, poslednji predat, zbog rezultata i
  * same odjave); strana testa zatim sama ulazi. Bez otvorenog testa piše {@link NEMA_OTVORENOG_TESTA} i pita na
- * {@link IZBOR_TESTA_MS}, pa ulazi čim nastavnik otvori ulaz. Na strani su samo ime studenta i „Odjavi se“ (vraća na `/r`).
- * Sesija koja nije RACUNAR (telefon) ide na Početnu; bez sesije na `/r`. Zove samo `api/public/nalog/*`.
+ * {@link IZBOR_TESTA_MS}, pa ulazi čim nastavnik otvori ulaz. Na strani su samo ime studenta i „Odjavi se“ (vraća na `/test`).
+ * Sesija koja nije RACUNAR (telefon) ide na Početnu; bez sesije na `/test`. Zove samo `api/public/nalog/*`.
  */
 @Component({
   selector: 'app-test-na-racunaru-page',
@@ -93,7 +93,7 @@ export class TestNaRacunaruPage {
     const kraj = () => {
       this.sesija.ja.set(null);
       this.sesija.oznaciRacunar(false);
-      void this.router.navigateByUrl('r', { replaceUrl: true });
+      void this.router.navigateByUrl('test', { replaceUrl: true });
     };
     this.nalog.odjavi().subscribe({ next: kraj, error: kraj });
   }
@@ -132,7 +132,7 @@ export class TestNaRacunaruPage {
       // sesija računara je istekla ili je odjavljena: nazad na prijavu računara
       this.sesija.ja.set(null);
       this.sesija.oznaciRacunar(false);
-      this.idi('r');
+      this.idi('test');
       return;
     }
     this.greska.set(porukaGreske(e));

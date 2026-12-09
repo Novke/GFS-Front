@@ -4,8 +4,11 @@ import { Params, RedirectFunction, Router, Routes } from '@angular/router';
 import { nastavnikGuard } from '../core/auth/nastavnik.guard';
 import { putanjaSaId } from '../core/route-matchers';
 
-/** Preusmerenje na novu putanju: `:ime` u šablonu se zamenjuje parametrom stare rute; ostali query parametri ostaju. */
-function na(sablon: string, query: (p: Params) => Params = () => ({})): RedirectFunction {
+/**
+ * Preusmerenje na novu putanju: `:ime` u šablonu se zamenjuje parametrom stare rute; ostali query parametri ostaju.
+ * Koristi ga i stalni alias `/r` → `/test` u `app.routes.ts` (`T21`), pa se pri brisanju starih ruta `na` premešta, ne briše.
+ */
+export function na(sablon: string, query: (p: Params) => Params = () => ({})): RedirectFunction {
   return ({ params, queryParams }) => {
     const segmenti = sablon
       .split('/')
@@ -19,7 +22,8 @@ const grupaPredmet = (p: Params): Params => ({ grupa: p['grupaId'], predmet: p['
 
 /**
  * Stare rute (do kraja semestra, posle se brišu; spec, sekcija 2). Odštampani QR kodovi vode na `upis/:token`, koji
- * se ne menja i nije ovde. Nenumerički id ide dalje i završava na 404 nove rute.
+ * se ne menja i nije ovde. Nenumerički id ide dalje i završava na 404 nove rute. Tačno `/test` od `T21` nije ovde: to je
+ * javna prijava računara u učionici (`app.routes.ts`); ostale `test/...` putanje i dalje vode na `/testovi`.
  */
 export const legacyRedirects: Routes = [
   { path: 'predavanje', pathMatch: 'full', redirectTo: na('/predavanja') },
@@ -34,7 +38,6 @@ export const legacyRedirects: Routes = [
   { path: 'domaci/:id/evidentiranje', pathMatch: 'full', redirectTo: na('/domaci/:id') },
   { path: 'domaci/:id/pregled', pathMatch: 'full', redirectTo: na('/domaci/:id') },
 
-  { path: 'test', pathMatch: 'full', redirectTo: na('/testovi') },
   { path: 'test/new', pathMatch: 'full', redirectTo: na('/testovi/novo') },
   { path: 'test/grupa/:grupaId/predmet/:predmetId', pathMatch: 'full', redirectTo: na('/testovi', grupaPredmet) },
   { path: 'test/:id/evidentiranje', pathMatch: 'full', redirectTo: na('/testovi/:id') },

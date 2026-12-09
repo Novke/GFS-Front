@@ -67,7 +67,6 @@ describe('preusmerenja starih ruta', () => {
     ['/domaci/grupa/1/predmet/2', '/domaci?grupa=1&predmet=2'],
     ['/domaci/7/evidentiranje', '/domaci/7'],
     ['/domaci/7/pregled', '/domaci/7'],
-    ['/test', '/testovi'],
     ['/test/new', '/testovi/novo'],
     ['/test/3/evidentiranje', '/testovi/3'],
     ['/test/3/pregled', '/testovi/3'],
@@ -91,6 +90,27 @@ describe('preusmerenja starih ruta', () => {
     const lanac = komponente(router);
     expect(lanac[0]).toBe(PublicLayout);
     expect(lanac).not.toContain(Shell);
+  });
+
+  it('testJeJavnaPrijavaRacunara: /test ostaje /test, u javnom layoutu, bez ljuske (T21)', async () => {
+    expect(await idi('/test')).toBe('/test');
+    const lanac = komponente(router);
+    expect(lanac[0]).toBe(PublicLayout);
+    expect(lanac).not.toContain(Shell);
+  });
+
+  it('rVodiNaTestSaQueryjem: stari alias /r vodi na /test i čuva query', async () => {
+    expect(await idi('/r')).toBe('/test');
+    expect(komponente(router)).not.toContain(Shell);
+    expect(await idi('/r?x=1')).toBe('/test?x=1');
+    const lanac = komponente(router);
+    expect(lanac[0]).toBe(PublicLayout);
+    expect(lanac).not.toContain(Shell);
+  });
+
+  it('testoviOstajuULjusci: /testovi je i dalje nastavnička lista u ljusci', async () => {
+    expect(await idi('/testovi')).toBe('/testovi');
+    expect(komponente(router)[0]).toBe(Shell);
   });
 
   it('/ je početna u ljusci', async () => {

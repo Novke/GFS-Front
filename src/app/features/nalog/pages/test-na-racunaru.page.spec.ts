@@ -51,7 +51,7 @@ describe('računar u učionici: samo test', () => {
               { path: 'ja', component: Strana },
             ],
           },
-          { path: 'r', component: Strana },
+          { path: 'test', component: Strana },
         ]),
       ],
     });
@@ -87,7 +87,7 @@ describe('računar u učionici: samo test', () => {
       expect(router.url).toBe('/nalog/predmeti');
     });
 
-    it('bez poznatog ja: oznaka računara sa /r vodi na test; telefon (bez oznake) ne pita ništa', async () => {
+    it('bez poznatog ja: oznaka računara sa /test vodi na izbor testa; telefon (bez oznake) ne pita ništa', async () => {
       await harness.navigateByUrl('/nalog/predmeti');
       expect(router.url).toBe('/nalog/predmeti');
       http.expectNone(`${K}/ja`);
@@ -157,11 +157,11 @@ describe('računar u učionici: samo test', () => {
       await harness.navigateByUrl('/nalog/test');
       http.expectOne(`${K}/ja`).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
       await harness.fixture.whenStable();
-      expect(router.url).toBe('/r');
+      expect(router.url).toBe('/test');
       expect(sesija.ja()).toBeNull();
     });
 
-    it('„Odjavi se“: odjava ovog računara i nazad na /r', async () => {
+    it('„Odjavi se“: odjava ovog računara i nazad na /test', async () => {
       sesija.ja.set(ja('RACUNAR'));
       await harness.navigateByUrl('/nalog/test');
       http.expectOne(`${K}/testovi`).flush([]);
@@ -170,7 +170,7 @@ describe('računar u učionici: samo test', () => {
       document.querySelector<HTMLButtonElement>('[data-racunar-odjavi]')!.click();
       http.expectOne(r => r.method === 'POST' && r.url === `${K}/odjava`).flush(null);
       await harness.fixture.whenStable();
-      expect(router.url).toBe('/r');
+      expect(router.url).toBe('/test');
       expect(sesija.ja()).toBeNull();
       expect(sesija.racunarUPregledacu()).toBe(false);
     });
