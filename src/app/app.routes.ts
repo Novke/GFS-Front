@@ -216,7 +216,8 @@ export const routes: Routes = [
     ]),
   },
 
-  // Prijava nastavnika (bez ljuske, svetlo, bez čuvara): jedini zahtev je `POST api/auth/prijava`.
+  // Prijava nastavnika (bez ljuske, svetlo, bez čuvara): jedini zahtev je `POST api/auth/prijava`, a na računaru i anonimni
+  // `GET api/public/nalog/test-u-toku` (kartica testa, `TestUTokuKartica`).
   {
     path: 'prijava',
     component: PublicLayout,
