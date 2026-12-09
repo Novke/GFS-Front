@@ -230,6 +230,9 @@ test.describe('online test: nastavnik', () => {
     mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
     await page.locator('[data-prijavi-racunar]').click();
     const dijalog = page.getByRole('dialog');
+    // spisak počinje sa „Izaberi studenta“, ne sa prvim studentom (9.12.2026: prikazan prvi, a „Prijavi“ je tražio izbor)
+    await expect(dijalog.locator('[data-racunar-student]')).toHaveValue('');
+    await expect(dijalog.locator('[data-racunar-student] option:checked')).toHaveText('Izaberi studenta');
     await dijalog.locator('[data-racunar-student]').selectOption({ index: 1 });
     await dijalog.locator('[data-racunar-broj]').fill('1111');
     await dijalog.locator('[data-potvrdi]').click();
