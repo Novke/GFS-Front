@@ -1882,6 +1882,20 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   - `ui/rezultati-dana` takes `RezultatTestaStudenta.predmetId` (new, optional) instead of `GET predmeti`, which RACUNAR may not call.
   - e2e: `mock-api.ts` answers the same 403 for a RACUNAR session (`RACUNAR_SME`); `online-test-student.spec.ts` covers approval -> straight into
     the smaller test, the second test after "Predaj", `nalog/predmeti` back to the test and "Nemaš otvoren test" -> entry when it opens.
+- **Second test on the computer (9.12.2026, branch `fix/drugi-test-na-racunaru`):** every computer login (QR or code) is a new device, so a
+  test already entered elsewhere answers `GET stanje` 409 `Test je otvoren na drugom uređaju.` Rules:
+  - `PolaganjeStore` sets `zakljucano` on that 409 also on the first load (`polaganje` stays null) and in the background refresh; `racunar`
+    survives a test switch. `test.page` shows the banner `data-drugi-uredjaj` with „Nastavi na ovom računaru" (`data-nastavi-ovde`, `udji`
+    with `preuzmi: true`; the console counts the device change) **before** `@if (!p)`, in ULAZ, CEKANJE and U_TOKU.
+  - After „Predaj" (PREDATO/ZAVRSEN with `sledeci` or on a computer) the page also polls `GET testovi` every 5 s and moves to
+    `drugiTestZaUlaz` (another test: entered first, then open entry, smallest id; phone sessions skip `samoRacunar`). So a server `sledeci`
+    that points at a test without an entry (older backend ordered by id) never hides an entered or open test.
+  - „Odjavi se" while `sledeci` exists asks first (`ConfirmDialog` „Imaš još test: <naziv>", `JOS_TEST_TEKST`, „Ipak se odjavi").
+  - Bottom bar (`.dno`, grid): „Sve je sačuvano." left, „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
+    a line (`.zavrsi`); on the last task „Sledeći" is disabled, not removed. Up to 720 px the status takes the first row.
+  - `ui/test-kartica`: all `samoRacunar` tests that are not PREDATO, on a phone session, are one card `data-test-racunar-kartica`
+    („Testovi na računaru", names joined, `li[data-test-stavka]` per test) with one scanner; other tests keep their own cards.
+  - The component styles of `test.page` sit right under the 4 kB warning: group shared declarations instead of adding new ones.
 
 ## Releases and stale tabs (`core/izdanje`)
 

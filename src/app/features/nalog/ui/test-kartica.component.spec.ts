@@ -49,6 +49,20 @@ describe('TestKarticaComponent', () => {
     expect(el.querySelector('[data-test-skener]')).toBeNull();
   });
 
+  it('dva testa na računaru (zadaci i teorija): jedna kartica i jedno dugme za skeniranje, oba naziva', () => {
+    const el = napravi([test({ testId: 7, naziv: 'Zadaci', trajanjeMin: 45 }), test({ testId: 8, naziv: 'Teorija', trajanjeMin: 15, faza: 'U_TOKU' }),
+      test({ testId: 9, naziv: 'Domaći test', samoRacunar: false })]);
+    expect(el.querySelectorAll('[data-skeniraj]')).toHaveLength(1);
+    const kartica = el.querySelector('[data-test-racunar-kartica]')!;
+    expect(kartica.querySelector('.tk-oznaka')?.textContent).toContain('Testovi na računaru');
+    expect(kartica.querySelector('h2')?.textContent).toContain('Zadaci, Teorija');
+    expect(kartica.querySelector('[data-test-stavka="8"]')?.textContent).toContain('Test je u toku');
+    expect(kartica.querySelector('[data-test-racunar]')?.textContent).toContain('Jedna prijava je za sve testove.');
+    // test koji se ne radi na računaru ima svoju karticu sa ulazom
+    expect(el.querySelectorAll('[data-test-kartica]')).toHaveLength(2);
+    expect(el.querySelector('[data-test-kartica][data-test-id="9"] [data-test-udji]')).not.toBeNull();
+  });
+
   it('predat test „samo na računaru“: „Pogledaj“, bez skenera', () => {
     const el = napravi([test({ faza: 'PREDATO' })]);
     expect(el.querySelector('[data-test-udji]')?.textContent?.trim()).toBe('Pogledaj');

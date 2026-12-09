@@ -1685,6 +1685,7 @@ export class MockApi {
         return greska(401, 'Kod nije ispravan ili je istekao.');
       }
       this.studentPrijavljen = true;
+      this.online.novUredjaj(); // svaka prijava je nov uređaj (primerak testa ostaje na starom: 409 dok se ne preuzme)
       const n = d.nalogStudenta;
       // „Imam kod“ na strani `/r` (plan online testova 5.1): ista prijava, ali sesija RACUNAR
       n.nacin = (telo as { racunar?: unknown }).racunar === true ? 'RACUNAR' : 'KOD';

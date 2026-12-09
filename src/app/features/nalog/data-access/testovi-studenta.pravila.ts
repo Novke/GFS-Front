@@ -190,6 +190,24 @@ export function testZaUlazNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testI
 }
 
 /**
+ * Posle predaje (9.12.2026): drugi test u koji strana „Predato“ prelazi sama, iz spiska otvorenih (`GET testovi`), bez
+ * trenutnog i, van sesije računara, bez testova „samo na računaru“ (telefon u njih ne može). Isto pravilo kao izbor testa na
+ * računaru ({@link testZaUlazNaRacunaru}): započet (i na drugom uređaju; tada strana nudi „Nastavi na ovom računaru“), pa
+ * otvoren ulaz, najmanji id. Ne zavisi od `sledeci` servera: server pre 9.12. bira najmanji id i kad mu ulaz nije otvoren, pa
+ * je otvoren test ostajao iza „Sledi: … Sačekaj da nastavnik otvori ulaz“.
+ */
+export function drugiTestZaUlaz(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza' | 'samoRacunar'>[], trenutniId: number,
+  racunar: boolean): number | null {
+  return testZaUlazNaRacunaru(testovi.filter(t => t.testId !== trenutniId && (racunar || !t.samoRacunar)));
+}
+
+/** Naslov potvrde pre odjave dok čeka još jedan test istog dana (`sledeci`). */
+export function josTestNaslov(naziv: string): string {
+  return `Imaš još test: ${naziv}`;
+}
+export const JOS_TEST_TEKST = 'Ne odjavljuj se. Ova strana sama prelazi na taj test čim nastavnik otvori ulaz.';
+
+/**
  * Kuda računar ide sa strane izbora: test za ulaz ({@link testZaUlazNaRacunaru}); kad su svi predati (smena još traje),
  * poslednji predat (najveći id), da se vidi rezultat i da teče sama odjava. `null`: nijedan test nije otvoren.
  */

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
@@ -16,27 +16,44 @@ import { SkenerQr } from './skener-qr.component';
  * „Radi se na računaru: otvori gfs.trif.rs/r i skeniraj kod“ i dugme „Skeniraj QR sa računara“ (skener u aplikaciji, režim
  * `racunar`: prihvata samo QR sa `/r` i vodi na `nalog/racunar/<token>`, pa se broj potvrđuje u aplikaciji umesto u browseru u
  * koji bi odvela kamera telefona); predat test i dalje ima „Pogledaj“ (rezultat se čita odasvud).
+ *
+ * Više testova „samo na računaru“ odjednom (npr. zadaci i teorija, 9.12.2026): **jedna** kartica „Testovi na računaru“ sa
+ * spiskom i jednim dugmetom za skeniranje, jer QR sa `/r` prijavljuje računar, a ne test (računar zatim sam bira test).
  */
 @Component({
   selector: 'app-test-kartica',
   imports: [RouterLink, SkenerQr],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @for (t of testovi(); track t.testId) {
+    @let rac = naRacunaru();
+    @if (rac.length) {
+      <!-- QR prijavljuje računar, ne test: jedno dugme za sve testove koji se rade na računaru -->
+      <section class="tk" aria-labelledby="test-kartica-racunar" data-test-kartica [attr.data-test-id]="rac[0].testId" data-test-racunar-kartica>
+        <p class="tk-oznaka">{{ rac.length === 1 ? opis(rac[0]) : 'Testovi na računaru' }}</p>
+        <h2 class="tk-naslov" id="test-kartica-racunar">{{ nazivi(rac) }}</h2>
+        @if (rac.length === 1) {
+          <p class="tk-opis">{{ rac[0].predmet }} · {{ rac[0].trajanjeMin }} min</p>
+        } @else {
+          <ul class="tk-spisak">
+            @for (t of rac; track t.testId) {
+              <li [attr.data-test-stavka]="t.testId">{{ t.naziv }} · {{ t.trajanjeMin }} min · {{ opis(t) }}</li>
+            }
+          </ul>
+        }
+        <p class="tk-racunar" data-test-racunar>Radi se na računaru: otvori <strong>{{ adresaR }}</strong> i skeniraj kod.@if (rac.length > 1) { Jedna prijava je za sve testove.}</p>
+        <div class="tk-skener" data-test-skener><app-skener-qr rezim="racunar" /></div>
+      </section>
+    }
+    @for (t of ostali(); track t.testId) {
       <section class="tk" [attr.aria-labelledby]="'test-kartica-' + t.testId" data-test-kartica [attr.data-test-id]="t.testId">
         <p class="tk-oznaka">{{ opis(t) }}</p>
         <h2 class="tk-naslov" [id]="'test-kartica-' + t.testId">{{ t.naziv }}</h2>
         <p class="tk-opis">{{ t.predmet }} · {{ t.trajanjeMin }} min</p>
-        @if (t.samoRacunar && t.faza !== 'PREDATO' && !sesija.racunar()) {
-          <p class="tk-racunar" data-test-racunar>Radi se na računaru: otvori <strong>{{ adresaR }}</strong> i skeniraj kod.</p>
-          <div class="tk-skener" data-test-skener><app-skener-qr rezim="racunar" /></div>
-        } @else {
-          <div class="tk-dno">
-            <a class="tk-dugme" [routerLink]="['/nalog/test', t.testId]" data-test-udji>
-              {{ t.faza === 'ULAZ' ? 'Uđi' : t.faza === 'PREDATO' ? 'Pogledaj' : 'Nastavi' }}
-            </a>
-          </div>
-        }
+        <div class="tk-dno">
+          <a class="tk-dugme" [routerLink]="['/nalog/test', t.testId]" data-test-udji>
+            {{ t.faza === 'ULAZ' ? 'Uđi' : t.faza === 'PREDATO' ? 'Pogledaj' : 'Nastavi' }}
+          </a>
+        </div>
       </section>
     }
   `,
@@ -47,6 +64,7 @@ import { SkenerQr } from './skener-qr.component';
     .tk-naslov { margin: 0 0 4px; font-size: 17px; overflow-wrap: anywhere; }
     .tk-opis { margin: 0; font-size: 14px; color: var(--ink-2); }
     .tk-racunar { margin: 10px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+    .tk-spisak { margin: 6px 0 0; padding-left: 20px; font-size: 14px; color: var(--ink-2); }
     .tk-skener { margin-top: 10px; }
     .tk-dno { display: flex; justify-content: flex-end; margin-top: 10px; }
     .tk-dugme { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--primary);
@@ -62,6 +80,13 @@ export class TestKarticaComponent {
   protected readonly adresaR = new URL('r', this.dokument.baseURI).href.replace(/^https?:\/\//, '');
   protected readonly testovi = signal<TestNaNalogu[]>([]);
   protected readonly opis = (t: TestNaNalogu) => (t.faza === 'ULAZ' ? 'Test je otvoren' : opisFaze(t.faza));
+  protected readonly nazivi = (l: readonly TestNaNalogu[]) => l.map(t => t.naziv).join(', ');
+  /** Testovi koje ovaj uređaj ne otvara jer se rade na računaru: jedna kartica, jedno skeniranje. */
+  protected readonly naRacunaru = computed(() => this.testovi().filter(t => this.saSkenerom(t)));
+  protected readonly ostali = computed(() => this.testovi().filter(t => !this.saSkenerom(t)));
+  private saSkenerom(t: TestNaNalogu): boolean {
+    return t.samoRacunar && t.faza !== 'PREDATO' && !this.sesija.racunar();
+  }
   private zahtev: Subscription | null = null;
 
   constructor() {

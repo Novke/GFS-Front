@@ -12,6 +12,10 @@ import type { CuvanjeCmd, DogadjajCmd, FazaTesta, UlazCmd } from '../src/app/fea
  * - student vidi test tek od ULAZ, zadatke tek posle „Pokreni“ i ulaska; nikad ključ ni rešenje pre objave sa `tacni`;
  * - čuvanje sa `rev`: drugačiji `rev` je 409 `Zastarela izmena.`, posle predaje 409 `Test je predat.`;
  * - `drugiUredjaj` (postavlja test): ulaz bez `preuzmi` je 409 `Test je otvoren na drugom uređaju.`;
+ * - uređaji kao na serveru (9.12.2026): svaka prijava (kod, odobren zahtev računara, {@link MockOnlineTestovi.novUredjaj}) je nov
+ *   uređaj; primerak u čekaonici ili radu pripada uređaju koji je ušao, pa stanje, čuvanje i predaja sa drugog uređaja daju 409, a
+ *   ulaz sa `preuzmi` ga prebacuje (promena uređaja u konzoli);
+ * - `sledeci`: prvo započet, pa otvoren ulaz, pa najmanji id (`sledeciPoId`: kao server pre 9.12., samo najmanji id);
  * - zahtev računara: odobren zahtev na sledećem čitanju prijavljuje studenta sa načinom RACUNAR i troši se;
  * - dorada 4.12. (spec 24): „samo računar“ (403 iz sesije koja nije RACUNAR), potvrda indeksa (bez nje nema rezultata), rezultat
  *   odmah ili tek na objavi, ✓ / ✗ posle zatvaranja smene, `sledeci` (drugi test istog dana), nastavnik prijavljuje računar.
@@ -54,6 +58,9 @@ interface PrimerakM {
   uneto: Record<number, Record<string, unknown>>; rev: Record<number, number>; sacuvano: Record<number, string>;
   rucni: Record<number, number | null>; predato: string | null; prepisivao: boolean; produzenjeMin: number; usao: string | null;
   identitetPotvrdjen: string | null;
+  /** uređaj koji drži primerak u čekaonici ili radu (`null` dok student nije ušao) */
+  aktivniUredjaj: number | null;
+  promenaUredjaja: number;
   dogadjaji: { vreme: string; vrsta: string; detalj: string | null }[];
 }
 interface TestM {
@@ -123,6 +130,10 @@ export class MockOnlineTestovi {
   readonly testovi = new Map<number, TestM>();
   /** Test zadat drugom uređaju (ulaz bez `preuzmi` je 409). */
   drugiUredjaj = false;
+  /** Uređaj trenutne prijave studenta; svaka nova prijava je nov uređaj (kao `studentski_uredjaji` na serveru). */
+  private uredjaj = 1;
+  /** `sledeci` kao server pre 9.12.2026: najmanji id i kad mu ulaz nije otvoren. */
+  sledeciPoId = false;
   /** Zahtev strane `/r`: `null` dok računar ne zatraži. */
   zahtev: { stanje: 'CEKA' | 'ODOBREN' | 'ISTEKAO'; broj: string } | null = null;
   /** „Prijavi računar umesto studenta“ redom (telo zahteva). */
@@ -221,6 +232,20 @@ export class MockOnlineTestovi {
     p.dogadjaji.push({ vreme: lokalno(), vrsta: 'NAPUSTIO', detalj: null }, { vreme: lokalno(), vrsta: 'VRATIO', detalj: `${sekundi} s` });
   }
 
+  /** Nova prijava studenta (drugi računar, odjava pa prijava): nov uređaj. */
+  novUredjaj(): void {
+    this.uredjaj += 1;
+  }
+
+  /** Student je ušao u test sa drugog uređaja (drugi računar ili prijava pre odjave): čekaonica ili rad, tuđ uređaj. */
+  usaoNaDrugomUredjaju(testId: number): void {
+    const t = this.testovi.get(testId)!;
+    const p = this.primerakStudenta(testId)!;
+    p.stanje = t.stanje === 'U_TOKU' ? 'RADI' : 'CEKA';
+    p.usao = lokalno();
+    p.aktivniUredjaj = -this.uredjaj;
+  }
+
   /** Telefon je odobrio zahtev (prijava računara bez drugog pregledača u testu). */
   odobriZahtev(): void {
     if (this.zahtev) this.zahtev.stanje = 'ODOBREN';
@@ -251,7 +276,8 @@ export class MockOnlineTestovi {
   private primerak(studentId: number, grupaTesta: GrupaTesta | null): PrimerakM {
     return {
       primerakId: this.sledeciId++, studentId, grupaTesta, stanje: 'NIJE_USAO', uneto: {}, rev: {}, sacuvano: {}, rucni: {},
-      predato: null, prepisivao: false, produzenjeMin: 0, usao: null, identitetPotvrdjen: null, dogadjaji: [],
+      predato: null, prepisivao: false, produzenjeMin: 0, usao: null, identitetPotvrdjen: null, aktivniUredjaj: null, promenaUredjaja: 0,
+      dogadjaji: [],
     };
   }
 
@@ -389,7 +415,7 @@ export class MockOnlineTestovi {
       return {
         primerakId: p.primerakId, studentId: p.studentId, ime: s?.ime ?? '?', prezime: s?.prezime ?? '?', indeks: s?.indeks ?? '?',
         grupaTesta: p.grupaTesta, stanje: p.stanje, popunjeno: this.popunjeno(p), ukupnoPolja: ZADACI.length, rokMs: this.rok(t, p),
-        produzenjeMin: p.produzenjeMin, predato: p.predato, racunar: false, promenaUredjaja: 0,
+        produzenjeMin: p.produzenjeMin, predato: p.predato, racunar: false, promenaUredjaja: p.promenaUredjaja,
         napustanja: p.dogadjaji.filter(d => d.vrsta === 'NAPUSTIO').length,
         napustanjaSekundi: p.dogadjaji.filter(d => d.vrsta === 'VRATIO').reduce((z, d) => z + (Number.parseInt(d.detalj ?? '0', 10) || 0), 0),
         drugaMreza: false,
@@ -521,11 +547,24 @@ export class MockOnlineTestovi {
     return p.stanje === 'PREDAO' && this.potvrdjen(t, p) && (t.objavljeno !== null || t.podesavanja.prikazPoena === 'ODMAH');
   }
 
-  /** Drugi online test istog dana koji student još nije predao. */
+  /** Drugi online test istog dana koji student još nije predao: prvo započet, pa otvoren ulaz, pa najmanji id (kao server). */
   private sledeci(t: TestM, p: PrimerakM) {
-    const d = [...this.testovi.values()].find(x => x.testId !== t.testId && x.datum === t.datum && x.stanje !== 'ZAVRSEN'
-      && x.primerci.some(q => q.studentId === p.studentId && (q.stanje === 'NIJE_USAO' || q.stanje === 'CEKA' || q.stanje === 'RADI')));
-    return d ? { testId: d.testId, naziv: this.o.tipTesta(d.tipTestaId), ulazOtvoren: d.stanje === 'ULAZ' || d.stanje === 'U_TOKU' } : null;
+    const otvoren = (x: TestM) => x.stanje === 'ULAZ' || x.stanje === 'U_TOKU';
+    const red = (x: TestM) => {
+      if (this.sledeciPoId) return 0;
+      const q = x.primerci.find(y => y.studentId === p.studentId)!;
+      return q.stanje === 'CEKA' || q.stanje === 'RADI' ? 0 : otvoren(x) ? 1 : 2;
+    };
+    const d = [...this.testovi.values()].filter(x => x.testId !== t.testId && x.datum === t.datum && x.stanje !== 'ZAVRSEN'
+      && x.primerci.some(q => q.studentId === p.studentId && (q.stanje === 'NIJE_USAO' || q.stanje === 'CEKA' || q.stanje === 'RADI')))
+      .sort((a, b) => red(a) - red(b) || a.testId - b.testId)[0];
+    return d ? { testId: d.testId, naziv: this.o.tipTesta(d.tipTestaId), ulazOtvoren: otvoren(d) } : null;
+  }
+
+  /** Primerak radi (čekaonica ili test) na uređaju koji nije uređaj ove prijave (server: 409 drugi uređaj). */
+  private tudjUredjaj(t: TestM, pr: PrimerakM): boolean {
+    return (pr.stanje === 'CEKA' || pr.stanje === 'RADI') && t.stanje !== 'ZAVRSEN' && pr.aktivniUredjaj !== null
+      && pr.aktivniUredjaj !== this.uredjaj;
   }
 
   private rezultatStudenta(t: TestM, p: PrimerakM) {
@@ -798,12 +837,18 @@ export class MockOnlineTestovi {
       if (pr.stanje === 'NIJE_USAO') {
         pr.stanje = t.stanje === 'U_TOKU' ? 'RADI' : 'CEKA';
         pr.usao = lokalno();
+        pr.aktivniUredjaj = this.uredjaj;
+      } else if (this.tudjUredjaj(t, pr)) {
+        if (!cmd.preuzmi) return greska(409, 'Test je otvoren na drugom uređaju.');
+        pr.aktivniUredjaj = this.uredjaj;
+        pr.promenaUredjaja += 1;
       }
       return ok(this.polaganje(t, pr));
     }));
     get('public/nalog/testovi/:id', moj((t, pr) => {
       const f = this.faza(t, pr);
-      return f !== 'PREDATO' && f !== 'ZAVRSEN' && !naRacunaru(t) ? greska(403, SAMO_RACUNAR) : ok(this.polaganje(t, pr));
+      if (f !== 'PREDATO' && f !== 'ZAVRSEN' && !naRacunaru(t)) return greska(403, SAMO_RACUNAR);
+      return this.tudjUredjaj(t, pr) ? greska(409, 'Test je otvoren na drugom uređaju.') : ok(this.polaganje(t, pr));
     }));
     put('public/nalog/testovi/:id/zadaci/:zid', moj((t, pr, z, p) => {
       const zid = Number(p['zid']);
@@ -811,6 +856,7 @@ export class MockOnlineTestovi {
       if (!naRacunaru(t)) return greska(403, SAMO_RACUNAR);
       if (this.drugiUredjaj) return greska(409, 'Test je otvoren na drugom uređaju.');
       if (pr.stanje === 'PREDAO' || pr.stanje === 'PONISTEN') return greska(409, 'Test je predat.');
+      if (this.tudjUredjaj(t, pr)) return greska(409, 'Test je otvoren na drugom uređaju.');
       const rok = this.rok(t, pr);
       if (t.stanje === 'ZAVRSEN' || (rok !== null && Date.now() > rok + 10_000)) return greska(409, 'Vreme je isteklo.');
       const cmd = z.telo as CuvanjeCmd;
@@ -823,6 +869,7 @@ export class MockOnlineTestovi {
     post('public/nalog/testovi/:id/predaj', moj((t, pr) => {
       if (!naRacunaru(t)) return greska(403, SAMO_RACUNAR);
       if (pr.stanje !== 'RADI') return greska(409, 'Test je predat.');
+      if (this.tudjUredjaj(t, pr)) return greska(409, 'Test je otvoren na drugom uređaju.');
       pr.stanje = 'PREDAO';
       pr.predato = lokalno();
       return ok(this.polaganje(t, pr));
@@ -855,6 +902,7 @@ export class MockOnlineTestovi {
       const z = { ...this.zahtev };
       if (z.stanje === 'ODOBREN') {
         this.o.prijaviStudenta('RACUNAR');
+        this.novUredjaj();
         this.zahtev = null;
       }
       return ok(z);

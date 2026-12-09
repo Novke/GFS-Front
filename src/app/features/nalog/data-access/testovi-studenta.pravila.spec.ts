@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  cekaJosRezultata, formatPoena, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, ostaliRezultatiDana, procenat, ukupnoDana, zbirSaProcentom, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
+  cekaJosRezultata, drugiTestZaUlaz, formatPoena, josTestNaslov, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, ostaliRezultatiDana, procenat, ukupnoDana, zbirSaProcentom, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
   preostaloMs, samaOdjavaKrece, serverNedostupan, testNaRacunaru, testZaUlazNaRacunaru, udjiSamNaRacunaru, upozoriPosleIzlaska,
   UPOZORENJE_IZLASKA_MS, vremeIzIso,
 } from './testovi-studenta.pravila';
@@ -131,6 +131,26 @@ describe('računar u učionici: samo test (9.12.2026)', () => {
     expect(testZaUlazNaRacunaru([t(11, 'ULAZ'), t(12, 'U_TOKU')])).toBe(12);
     expect(testZaUlazNaRacunaru([t(11, 'ULAZ'), t(13, 'CEKANJE'), t(12, 'U_TOKU')])).toBe(12);
     expect(testZaUlazNaRacunaru([t(11, 'PREDATO'), t(12, 'PREDATO')])).toBeNull();
+  });
+
+  it('posle predaje: drugi test sa spiska, bez trenutnog; započet (i na drugom uređaju) pa otvoren ulaz; telefon bez „samo računar“', () => {
+    const s = (testId: number, faza: FazaTesta, samoRacunar = true) => ({ testId, faza, samoRacunar });
+    // stejdžing 9.12.: predati zadaci 15, teorija 17 u toku (zaboravljena 16 nikad nije otvorena, pa je nema na spisku)
+    expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'U_TOKU')], 15, true)).toBe(17);
+    expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'CEKANJE')], 15, true)).toBe(17);
+    expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'ULAZ'), s(18, 'U_TOKU')], 15, true)).toBe(18);
+    expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'ULAZ'), s(16, 'ULAZ')], 15, true)).toBe(16);
+    // trenutni se nikad ne bira, ni kad bi po fazi mogao
+    expect(drugiTestZaUlaz([s(15, 'U_TOKU')], 15, true)).toBeNull();
+    expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(16, 'PREDATO')], 15, true)).toBeNull();
+    expect(drugiTestZaUlaz([], 15, true)).toBeNull();
+    // telefon: test „samo na računaru“ ne može da otvori
+    expect(drugiTestZaUlaz([s(15, 'PREDATO', false), s(17, 'ULAZ')], 15, false)).toBeNull();
+    expect(drugiTestZaUlaz([s(15, 'PREDATO', false), s(17, 'ULAZ', false)], 15, false)).toBe(17);
+  });
+
+  it('potvrda odjave dok čeka još jedan test', () => {
+    expect(josTestNaslov('Teorija')).toBe('Imaš još test: Teorija');
   });
 
   it('kad su svi predati: poslednji predat (rezultat i sama odjava); bez ijednog: nema testa', () => {
