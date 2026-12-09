@@ -274,6 +274,29 @@ describe('eslint.config.js: pravilo javna-ruta-uvozi', () => {
     });
   });
 
+  describe('prijava na računaru (T21)', () => {
+    const uvozi = rel => {
+      const izvor = require('node:fs').readFileSync(path.join(KORENI, rel), 'utf8');
+      return [...izvor.matchAll(/^\s*import\b[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
+    };
+
+    it('shared/util/vrsta-uredjaja je u zajedničkom spisku', () => {
+      assert.ok(JAVNO_DOZVOLJENO.includes('shared/util/vrsta-uredjaja'));
+    });
+
+    it('shared/util/vrsta-uredjaja uvozi samo @angular/core, @angular/common i core/pwa/instalacija.pravila', () => {
+      const dozvoljeno = new Set(['@angular/core', '@angular/common', '../../core/pwa/instalacija.pravila']);
+      const svi = uvozi('src/app/shared/util/vrsta-uredjaja.ts');
+      assert.ok(svi.length > 0);
+      assert.deepEqual(svi.filter(u => !dozvoljeno.has(u)), []);
+    });
+
+    it('core/pwa/instalacija.pravila (uvozi ga vrsta-uredjaja) nema nijedan uvoz', () => {
+      const izvor = require('node:fs').readFileSync(path.join(KORENI, 'src/app/core/pwa/instalacija.pravila.ts'), 'utf8');
+      assert.doesNotMatch(izvor, /^\s*import\b|\bimport\s*\(|\brequire\s*\(/m);
+    });
+  });
+
   describe('features/uzivo/javno: formule u tekstu (faza 5, odluka 4)', () => {
     const javni = 'features/uzivo/javno/x.ts';
     /** Poruke pravila za uvoz iz `src/app/features/uzivo/javno/x.ts`. */

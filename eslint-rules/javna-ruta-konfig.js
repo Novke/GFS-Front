@@ -29,6 +29,9 @@ const JAVNO_DOZVOLJENO = [
   // @angular/common/http (samo HttpErrorResponse, tip), @angular/core, rxjs i `import type` iz shared/util/fajlovi; bez HTTP poziva.
   'shared/ui/fajlovi-spisak.component',
   'shared/util/fajlovi-mejl',
+  // Prijava na računaru (T21, spec 5.1, 2026-12-09): telefon ili računar. Čista funkcija i InjectionToken; uvozi samo
+  // @angular/core (DOCUMENT, InjectionToken, inject) i core/pwa/instalacija.pravila (uredjajIz, bez uvoza). Bez HTTP-a.
+  'shared/util/vrsta-uredjaja',
 ];
 
 // Dodatak po javnom feature-u (važi samo za njega): moduli iz istog feature-a van javnog dela. Svaki je proveren sa
