@@ -1,6 +1,7 @@
 /**
- * Stil mreže prikaza Učionica (podešavanja, traka „Nisu raspoređeni“, tabla, mesta, kartice, režim „Proširi“). Deli ga Učionica
- * jednog testa (`ucionica.ts`) i Učionica uživo (`ucionica-uzivo/mreza-uzivo.ts`), da obe izgledaju i ponašaju se isto. Samo tokeni.
+ * Stil mreže prikaza Učionica (podešavanja, traka „Nisu raspoređeni“, tabla, ćelije mesta, prazno mesto, režim „Proširi“). Deli ga
+ * Učionica jednog testa (`ucionica.ts`) i Učionica uživo (`ucionica-uzivo/mreza-uzivo.ts`), da obe izgledaju i ponašaju se isto. Samo
+ * tokeni. Kartica zauzetog mesta i dugme „Potvrdi indeks“ imaju svoj stil u `kartica-mesta/kartica-mesta.ts` (enkapsulacija).
  */
 export const STIL_UCIONICE = `
     :host { display: block; }
@@ -32,34 +33,16 @@ export const STIL_UCIONICE = `
     .pun .okvir { flex: 1; min-height: 0; }
     .pun .mreza-okvir { overflow: hidden; padding: 0; }
     .pun .mreza { height: 100%; gap: 4px; grid-template-columns: repeat(var(--kolone, 3), minmax(0, 1fr)); grid-template-rows: repeat(var(--redova, 5), minmax(0, 1fr)); }
-    .pun .mesto { container-type: size; min-height: 0; min-width: 0; overflow: hidden; gap: 1px; padding: 4px 6px; font-size: clamp(9px, 1.6vmin, 15px); }
-    .pun .ime { font-size: clamp(10px, 2vmin, 18px); }
+    .pun .mesto.prazno { padding: 4px 6px; font-size: clamp(9px, 1.6vmin, 15px); }
     .pun .tabla { padding-block: 4px; }
     .pun .okvir.o-levo .tabla, .pun .okvir.o-desno .tabla { padding: 8px 4px; }
-    @container (max-height: 120px) { .indeks, .chip { display: none; } }
-    @container (max-height: 80px) { .kl, .sporedan { display: none; } }
-    .mesto { container-type: size; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 0; overflow: hidden;
-      padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit;
-      font-size: 13px; text-align: left; cursor: pointer; }
-    .mesto > * { max-width: 100%; }
-    .mesto.prazno { align-items: center; justify-content: center; border-style: dashed; background: transparent; }
+    /* ćelija mreže; zauzeto mesto crta app-kartica-mesta (domaćin .mesto-sadrzaj ispunjava ćeliju, pa ćelija mora biti position: relative) */
+    .mesto { position: relative; min-width: 0; min-height: 0; }
+    .mesto.prazno { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; overflow: hidden; padding: 8px 10px;
+      border: 1px dashed var(--line); border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+    .mesto.prazno > * { max-width: 100%; }
     .kl { color: var(--ink-2); font-size: 11.5px; }
-    .ime { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .red, .popuna { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-    .popuna progress { width: 70px; height: 8px; accent-color: var(--ok); }
-    .broj { font-family: var(--font-mono); font-size: 12.5px; }
-    .znaci { display: flex; flex-wrap: wrap; gap: 4px; }
-    .znak, .van-sada { padding: 1px 6px; border-radius: 999px; font-size: 12px; }
-    .znak { background: var(--warn-soft); }
-    .potvrdjen { color: var(--ok); font-family: var(--font-mono); font-size: 12px; }
-    .kartica.predao { border-color: var(--ok); }
-    .kartica.nije { opacity: .75; }
-    /* ukupno napolju >= PRAG_IZLASKA_S: narandžasta, debeo okvir i traka sa leve strane (ne samo boja) */
-    .kartica.napolju { border: 2px solid var(--warn); border-left-width: 8px; background: var(--warn-soft); box-shadow: 0 0 0 2px var(--warn-soft); }
-    .kartica.napolju .znak { background: var(--surface); border: 1px solid var(--warn); }
-    .kartica.van { border: 3px solid var(--danger); border-left-width: 10px; background: var(--danger-soft); }
-    .van-sada { background: var(--danger); color: var(--danger-ink); font-weight: 700; }
-    .znak.jak { font-weight: 700; border: 1px solid var(--warn); }
+    .van-sada { padding: 1px 6px; border-radius: 999px; font-size: 12px; background: var(--danger); color: var(--danger-ink); font-weight: 700; }
     .tabla { padding: 8px; border-radius: var(--radius-sm); background: var(--ink); color: var(--surface); text-align: center;
       font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
     @media (max-width: 600px) { .koren:not(.pun) .mreza { grid-template-columns: repeat(var(--kolone, 3), minmax(140px, 1fr)); } }
