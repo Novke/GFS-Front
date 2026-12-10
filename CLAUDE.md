@@ -83,6 +83,10 @@ src/app/
   `shared/` never import `features/`. API clients and DTOs used by more than one feature live in `core/api/` (DTO field
   names mirror the backend exactly), shared stores in `core/state/` (e.g. the list stores reused by the grupa/predmet
   hubs). Importing another feature's `ui/` is allowed.
+- A folder that mixes several contexts is split into subfolders by context (Novica's rule since 2026-12-07; do it when a folder
+  is created or grows, never just to make a single-context folder smaller): e.g. `features/nalog/data-access/ucenje/` holds
+  everything of "Podaci o učenju" (visit tracker, its rules, `UcenjeApi`, app events), next to the account's other `data-access/`
+  files. A move goes in its own commit (`git mv`, only import lines).
 - Request options have one type, `OpcijeZahteva` (`core/api/opcije-zahteva.ts`; never a per-client copy): `{ tiho: true }`
   sets `LOCAL_ERRORS`, so the global error interceptor shows no snackbar and the caller reports the error itself. Clients
   whose callers always use the snackbar (`ReferenceApi`) take no options; global search (`PretragaApi`) always sets
@@ -285,7 +289,8 @@ the front only routes and shows.
     values and the solution image, "Sledeći zadatak", level buttons ★/★★/★★★ with counts (a level with 0 is disabled; `?nivo=`).
     Opening the page or changing the level sends `{tipId, nivo}`, so the server hands back the student's untouched attempt of that type
     and level from the last 10 min (a reload is not a new draw); only "Sledeći zadatak" / "Novi zadatak" send `novi: true`
-    (`PortalApi.noviZadatak(tipId, nivo, true)`; 60 new draws per hour, then 429 with the server text). 409 "Ovaj zadatak je upravo na
+    (`PortalApi.noviZadatak(tipId, nivo, novi, razlog)`, `razlog` required: `PRVI` | `NIVO` | `NOVI`, see "Podaci o učenju"; 60 new
+    draws per hour, then 429 with the server text). 409 "Ovaj zadatak je upravo na
     času; pokušaj posle." on "Proveri"/"Prikaži rešenje" keeps the task and shows the text (a variant drawn in an active run is never
     drawn for practice). A check after "Prikaži rešenje" still shows the per-field result, but counts neither on the server nor in the
     session's "Tvoj učinak". Field rules are shared with the phone in class through `features/uzivo/ui/polja-zadatka` (pure functions).
@@ -302,7 +307,8 @@ the front only routes and shows.
   - **Ja** (`pages/ja.page`, `ui/nalog-pregled.component`): name, index, group and generation, masked e-mail, Moodle status, devices,
     "Odjavi se" / "Odjavi sve uređaje" (logout returns to `nalog` with the message in history state). `nalog/moodle` "Otvori nalog"
     links here. Below it the self-contained card "Obaveštenja" (`ui/podesavanja-obavestenja.component`, `[data-podesavanja]`; push
-    device state, switches per kind and the mail checkbox, see "Aplikacija i obaveštenja") and the install card.
+    device state, switches per kind and the mail checkbox, see "Aplikacija i obaveštenja"), the install card and, last, the notice
+    "Šta GFS beleži" (`ui/sta-gfs-belezi.component`, see "Podaci o učenju").
   - **Allow-list** (`DOZVOLJENO_PO_FEATURE['features/nalog']` in `eslint-rules/javna-ruta-konfig.js`, each entry read with its own
     imports): `features/uzivo/ui/{polja-zadatka,tekst-formule.component,tekst-formule,format}`, the slide renderer
     `ui/slajd-prikaz.component`, `ui/slajd-za-prikaz` and `features/uzivo/izlaz-iz-izvodjenja` (no imports; also on the
@@ -491,8 +497,9 @@ plan next to it; backend in `GFSSystem/CLAUDE.md` ("Aplikacija i obaveštenja").
 online-only, the SW exists only for install and push.
 - **Static files (`src/assets/pwa/`):** icons, `manifest-student.webmanifest` (start `../../nalog`) and `manifest-nastavnik.webmanifest` (start
   `../../`), both `id: "/"`, scope `../../` (relative, so any base href works), and `sw.js` (plain JS, **no `fetch` handler**:
-  `skipWaiting` + `clients.claim`, `push` shows `{naslov, tekst, putanja, oznaka}` with the icon and badge, `notificationclick` focuses or
-  opens `putanja` resolved against the scope and only inside it, else `nalog`; every push also posts `{tip: 'gfs-obavestenje'}` to the open
+  `skipWaiting` + `clients.claim`, `push` shows `{naslov, tekst, putanja, oznaka, vrsta?}` with the icon and badge (`vrsta` goes into the
+  notification data), `notificationclick` focuses or opens `putanja` resolved against the scope and only inside it, else `nalog`, and for a
+  student notification also reports `OBAVESTENJE_DODIR` (see "Podaci o učenju"); every push also posts `{tip: 'gfs-obavestenje'}` to the open
   windows). The container `docker/nginx.conf` serves `sw.js` from its own `location = /assets/pwa/sw.js` with `Service-Worker-Allowed: /`,
   `no-store` and the same CSP line (so `e2e/csp.spec.ts` counts three CSP lines), the manifests through `location /` with the http-level
   `types { application/manifest+json webmanifest; }` (no extra regex location: `e2e/javne-putanje.spec.ts` allows only the long-cache regex);
@@ -504,7 +511,8 @@ online-only, the SW exists only for install and push.
   telefon?"), `manifest` (`postaviManifest(document, 'student'|'nastavnik')`, sets `link#gfs-manifest`), `service-worker` (register once with
   scope = base href, `naPushPoruku`), `push-uredjaj` (`PushUredjaj` over a `PushApi`: state `ucitavanje | nepodrzano | samo-iz-aplikacije |
   blokirano | iskljuceno | ukljuceno | greska`; on load it re-syncs browser and server subscription silently and drops one made with an old
-  VAPID key; `ukljuci()` asks for permission **before any await** (Safari gesture rule); iPhone outside the home-screen app is
+  VAPID key, and that silent `PUT`/`DELETE` carries `?sinhronizacija=1` (`PushApi.pretplati(cmd, true)` / `odjavi(true)`) so the server
+  does not count it as the student's own `PUSH_UKLJUCEN`/`PUSH_ISKLJUCEN`; `ukljuci()`/`iskljuci()` send no flag; `ukljuci()` asks for permission **before any await** (Safari gesture rule); iPhone outside the home-screen app is
   `samo-iz-aplikacije`).
 - **Initial bundle:** nothing PWA is in the initial closure (budget 800 000 B, `e2e/lenji-editor.spec.ts`). The student manifest is set by the
   lazy tabs shell (`NalogTabovi`), the teacher manifest and the SW registration by the deferred teacher bell (`ObavestenjaMeni`), so `upis`,
@@ -537,6 +545,87 @@ online-only, the SW exists only for install and push.
   `nalog-portal.spec.ts` (bell dot/list/opened/navigation with axe, switches and full-object `PUT`, student manifest and SW scope `/`), mock
   routes in `e2e/mock-portal.ts` (`zvono`, `pushPretplacen`, `podesavanja`). Specs that list account requests allow `GET obavestenja` (and
   `push` on the tab Ja); headless Chromium reports notifications as `blokirano`.
+
+## Podaci o učenju (learning data, student account)
+
+Branch `feature/podaci-o-ucenju` in all three repos. Spec `docs/superpowers/specs/2026-12-04-podaci-o-ucenju-design.md` in `Novke/GFS-deploy`
+(4.1 events, 4.2 visit summary, 4.3 practice, 4.5 the notice, 4.6-4.7 app and push); backend in `GFSSystem/CLAUDE.md`. Only for a **signed-in
+student in the account**: the server records most events itself on the existing paths (subjects, presentations, files, HTML, practice
+checks...); the front sends only what the server cannot see. Everything lives in `features/nalog/data-access/ucenje/`; nothing of it is in the
+initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuring never changes or blocks a page**.
+- **Transport (`ucenje.api.ts`, `UcenjeApi`):** only `POST api/public/nalog/poseta` (visit summary) and `POST api/public/nalog/dogadjaj`
+  (`{vrsta, detalj?}`, the server accepts only `APLIKACIJA_INSTALIRANA`, `APLIKACIJA`, `OBAVESTENJE_DODIR`). `fetch` with `keepalive: true`
+  and `credentials: 'same-origin'`, URL against `document.baseURI`, **never `HttpClient`** (its interceptor would show a snackbar; the request must
+  survive `pagehide`). No method throws, rejects or logs. `posaljiPosetu` returns `false` (= the tracker stops until the page is left, no
+  message) on 400, 401, 403 (teacher cookie, or a RACUNAR session in a classroom), 404 (backend without the path) or no `fetch`; 2xx, 5xx and a
+  network error return `true` (the next summary is the retry, because every summary is cumulative). `javiDogadjaj` is `true` only on 2xx.
+- **Visit tracker (`pracenje-posete.ts`, `PracenjePosete`; pure rules in `pracenje-posete.pravila.ts`):** a plain class without DI, created by
+  the page **after** its data loaded (the server has then recorded the opening and accepts the visit); `DestroyRef` ends it.
+  - It sends an **initial summary at once** (active 0, total 0), so the server knows the real opening time; opening counts as a sign of activity.
+  - **Active second** = tab visible **and** a sign (`pointerdown`, `keydown`, `scroll`, `wheel`, `touchstart`, captured and passive on `document`)
+    within the last **120 s** (`AKTIVNOST_MS`, boundary included); a tick every 1 s. Coming back to the tab is not a sign. `ukupno` = clock time
+    from the start to the last moment the page was visible.
+  - **Summaries are cumulative** (totals so far, never deltas; the server keeps `GREATEST` and the union of lists): every **60 s** only while
+    the active time grows, and on `visibilitychange` -> hidden, `pagehide` and `zavrsi()` only when something changed since the last one.
+  - **Hidden longer than 30 min** (`NOVA_POSETA_MS`, strictly) -> a **new visit** (new random id, `noviIdPosete`: 22 chars `[A-Za-z0-9_-]`
+    from `crypto.getRandomValues`), everything from zero.
+  - **Sleep gap:** a visible page without a tick for more than 30 s (`PREKID_TIKOVA_MS`; a closed laptop often sends no `visibilitychange`
+    and timers stop) counts as hidden since the last tick, so a night does not enter `ukupno` and the morning starts a new visit. On the way
+    out (`pagehide`, `zavrsi()`) the old visit is closed and no new one is opened (it would be an empty 0/0); a page kept alive by bfcache
+    opens it on the next tick.
+  - **Slides (only `PREZENTACIJA`):** `posmatrajSlajdove(koren)` watches every `[data-slajd]` under it (attribute = slide id) with an
+    `IntersectionObserver` (threshold 0.5): a slide is seen after **2 s** (`SLAJD_VIDJEN_MS`) continuously at least **50 %** on screen while
+    the tab is visible. Lists (`vidjeniSlajdovi`, `otkriveniTacni`) hold at most 200 ids (server limit); `najdaljiSlajd` is the furthest
+    position (from 1). Calling it again (list re-rendered) replaces the watched elements and keeps what the visit already saw.
+  - **HTML material (`okvir`):** clicks and keys inside the sandboxed frame are invisible to the account, so the sign is the moment focus
+    **enters** the frame (window `blur` while `document.activeElement` is that frame, re-checked once after the event), not how long it stays
+    there. **Known undercount:** long work inside a material counts only 120 s after each entry of focus; `ukupno` still shows the time.
+  - Outside a browser or with a destroyed `DestroyRef` it does nothing; listeners are plain DOM listeners (no change detection).
+- **Pages that measure:** `pregled-prezentacije.page` (`PREZENTACIJA`, `objekatId` = presentation, `slajdovaUkupno`; `[data-slajd]` sits on
+  the **slide card** (the renderer's wrapper, or the ZADATAK slide's `section`), never on the whole list row with "Tvoj odgovor" below it, and
+  "Prikaži tačan odgovor" calls `otkrivenTacan(id)` only when revealing), `materijal.page` (`HTML`, `objekatId` = file, `okvir`),
+  `vezbanje.page` (`VEZBANJE`, `objekatId` = task type; a new tracker per type) and `rezultat-testa.page` (`REZULTAT_TESTA`, `objekatId` = test).
+- **Practice `razlog` (4.3):** `PortalApi.noviZadatak(tipId, nivo, novi, razlog)`, `razlog` **required** (`RazlogIzvlacenja`): `PRVI` = the
+  page asks by itself on opening, `NIVO` = the student changed the level, `NOVI` = "Novi zadatak" / "Sledeći zadatak" (only then `novi: true`).
+  The server writes it only with a new draw; an untouched attempt followed by `NOVI` is a skipped task.
+- **Test result (4.1):** `TestoviStudentaApi.rezultat(testId, pregled)`: only the result page the student opened on purpose
+  (`rezultat-testa.page`) passes `true` (`?pregled=1`, the server records `REZULTAT_TESTA`); the view after submitting in the classroom and its
+  refresh never do.
+- **App events (`dogadjaji-naloga.ts`), called from the account shell `NalogTabovi` only for a signed-in student:** the gate is the bell's
+  output `prijavljen` (`ZvonoNaloga`, emitted once when `GET obavestenja` first succeeds, the same gate as the SW registration), so a 401 or a
+  login page reports nothing; a RACUNAR session (`sesija.racunar()` or the browser marker `racunarUPregledacu()`) reports nothing either.
+  `javiAplikaciju(api, sada, skladiste = localStorage)` sends `APLIKACIJA` only in standalone mode (`matchMedia('(display-mode: standalone)')` or
+  iPhone `navigator.standalone === true`), at most once per **local calendar day** per device (`localStorage` `gfs-aplikacija-dan` =
+  `YYYY-MM-DD`, written only after a 2xx, so a failure retries); broken or missing storage is swallowed and then it sends at most once per
+  page load; concurrent calls make one request. The shell checks again on `visibilitychange` -> visible (an app left open overnight).
+  `slusajInstalaciju(api, destroyRef)` listens for `appinstalled` (Android and computer; iPhone never fires it, there `APLIKACIJA` is the
+  only sign) and sends `APLIKACIJA_INSTALIRANA`; the listener goes away with the shell. `uAplikaciji` is a copy of the tracker's mode check on
+  purpose (importing the tracker would move its chunk).
+- **Push (`sw.js`, 4.7):** the payload's `vrsta` is kept in the notification data (`niska(p.vrsta, 40)`); on `notificationclick` whose
+  `putanja` starts with `nalog` the SW posts `OBAVESTENJE_DODIR` to `new URL('api/public/nalog/dogadjaj', self.registration.scope)` (`POST`,
+  `credentials: 'same-origin'`, `keepalive`, JSON), `detalj` = `vrsta` in lower case and **no `detalj`** without `vrsta`. The fetch runs in
+  parallel with focusing/opening the window inside `event.waitUntil(Promise.all([...]))` and its failure is swallowed, so it never delays or
+  breaks the click. Teacher notifications (other paths) send nothing. `PUSH_UKLJUCEN`/`PUSH_ISKLJUCEN` are recorded by the server on the
+  existing `PUT`/`DELETE api/public/nalog/push`; the silent re-sync of `PushUredjaj` adds `?sinhronizacija=1` (`ObavestenjaApi.pretplati(cmd,
+  sinhronizacija)` / `odjavi(sinhronizacija)`), so only the student's own switch counts. The teacher's `NastavnikPushApi` ignores the flag.
+- **Notice on the tab Ja (4.5, `ui/sta-gfs-belezi.component`, `StaGfsBelezi`, `[data-belezenje]`):** a card "Šta GFS beleži" (`h3`,
+  `aria-labelledby`) with exactly this sentence (`[data-belezenje-tekst]`, a unit test pins it): „GFS beleži dolaske, odgovore na času,
+  vežbanje i korišćenje materijala. Nastavnik to koristi da popravi nastavu i za zbirne preglede bez imena.” Below it a closed `<details>`
+  „Šta tačno?” with the plain-language list of what the account records, what is recorded outside the account (only arrival and answers
+  from class), what is never recorded (IP address, exact device and browser, text typed outside task answers) and how long data with the
+  name is kept. Change the text only together with the spec's 4.5 and the server's behaviour.
+- **Budgets:** the tracker is one shared lazy chunk (with its rules; `UcenjeApi` is its own ~0.8 kB chunk since the shell imports it
+  statically). `e2e/lenji-pregled.spec.ts` gives exactly two growth constants, measured on 2026-12-10: `RAST_MERACA_PREGLEDA` (7 800 B,
+  3 200 B gzip) for the presentation review and `RAST_MERACA_MATERIJALA` (7 500 B, 2 650 B gzip) for the HTML material; they are not a general
+  reserve. The initial bundle and the Uživo phone pay nothing (`lenji-editor`, `lenji-formule`).
+- **Tests:** unit specs next to each file (rules table, tracker with fake timers and a fake `IntersectionObserver`, `UcenjeApi` statuses,
+  `dogadjaji-naloga` once per day/storage/concurrency/`appinstalled`, the shell gate in `tabovi.page.spec.ts`, the bell's `prijavljen`,
+  `ObavestenjaApi` and `PushUredjaj` flags, the exact Ja sentence). e2e: `fajlovi-nalog.spec.ts` (the review sends the initial summary, then
+  a cumulative one with `otkriveniTacni` when the student leaves to another tab or on `pagehide`), `nalog-portal.spec.ts` (standalone
+  `matchMedia` -> one `APLIKACIJA` and the storage key, then `appinstalled` after a reload), `service-worker.spec.ts` (browserless, the real
+  `sw.js` in a `node:vm` context with a fake `self`: data with and without `vrsta`, exact fetch URL and options, scope under `/gfs/`, teacher
+  paths silent, a hanging or failing fetch never delays or rejects the click). Mock: `MockApi.portal.posete` and `.dogadjaji` (both 204); a
+  public-network spec that expects them allows `POST /api/public/nalog/poseta` or `/dogadjaj` in its own `dozvoljeniApi`, the guards stay as strict.
 
 ## Uživo (`features/uzivo`)
 
