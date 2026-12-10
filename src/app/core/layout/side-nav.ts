@@ -38,6 +38,7 @@ export const LJUDI: readonly NavStavka[] = [
 export const PODESAVANJA: readonly NavStavka[] = [
   { label: 'Moodle', url: '/podesavanja/moodle', ikona: 'settings' },
   { label: 'Uživo', url: '/podesavanja/uzivo', ikona: 'slideshow' },
+  { label: 'Učionice', url: '/podesavanja/ucionice', ikona: 'computer' },
 ];
 
 const OPIS_BROJACA: Record<keyof DashboardCounts, string> = {

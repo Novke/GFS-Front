@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { SideNav } from './side-nav';
+import { PODESAVANJA, SideNav } from './side-nav';
 
 @Component({ template: '', changeDetection: ChangeDetectionStrategy.OnPush })
 class Prazno {}
@@ -20,6 +20,7 @@ describe('SideNav: istaknuta stavka', () => {
           { path: 'predavanja', component: Prazno },
           { path: 'podesavanja/moodle', component: Prazno },
           { path: 'podesavanja/uzivo', component: Prazno },
+          { path: 'podesavanja/ucionice', component: Prazno },
         ]),
       ],
     });
@@ -30,7 +31,7 @@ describe('SideNav: istaknuta stavka', () => {
     await f.whenStable();
     const el = f.nativeElement as HTMLElement;
     const stavka = (tekst: string) => [...el.querySelectorAll('a.stavka')].find(a => a.textContent?.includes(tekst))!;
-    return { stavka };
+    return { el, stavka };
   }
 
   it('pregled izvođenja (izvodjenja/:id/pregled) ističe "Prezentacije"', async () => {
@@ -61,6 +62,19 @@ describe('SideNav: istaknuta stavka', () => {
     const { stavka } = await na('/podesavanja/uzivo');
     expect(stavka('Uživo').getAttribute('href')).toBe('/podesavanja/uzivo');
     expect(stavka('Uživo').classList).toContain('aktivna');
+    expect(stavka('Moodle').classList).not.toContain('aktivna');
+  });
+
+  it('Podešavanja -> "Učionice" (/podesavanja/ucionice) sa ikonom computer, poslednja u sekciji, istaknuta na toj stranici', async () => {
+    expect(PODESAVANJA.at(-1)).toEqual({ label: 'Učionice', url: '/podesavanja/ucionice', ikona: 'computer' });
+    const { el, stavka } = await na('/podesavanja/ucionice');
+    const sekcija = el.querySelector('ul[aria-labelledby="nav-podesavanja"]')!;
+    const poslednja = [...sekcija.querySelectorAll('a.stavka')].at(-1)!;
+    expect(poslednja).toBe(stavka('Učionice'));
+    expect(poslednja.getAttribute('href')).toBe('/podesavanja/ucionice');
+    expect(poslednja.querySelector('mat-icon')!.getAttribute('data-mat-icon-name')).toBe('computer');
+    expect(poslednja.classList).toContain('aktivna');
+    expect(poslednja.getAttribute('aria-current')).toBe('page');
     expect(stavka('Moodle').classList).not.toContain('aktivna');
   });
 });
