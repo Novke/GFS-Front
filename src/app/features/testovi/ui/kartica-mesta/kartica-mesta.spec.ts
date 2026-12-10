@@ -114,7 +114,7 @@ describe('KarticaMesta', () => {
       const id = kratak.k.querySelector<HTMLElement>('.ugao .identitet.ceka')!;
       expect(id.title).toBe('indeks nije potvrđen');
       expect(id.querySelector('[aria-hidden="true"]')!.textContent!.trim()).toBe('!');
-      expect(id.querySelector('.cdk-visually-hidden')!.textContent!.trim()).toBe('indeks nije potvrđen');
+      expect(id.querySelector('.sr-only')!.textContent!.trim()).toBe('indeks nije potvrđen');
     });
 
     it('identitet „ništa“ (nijedan test ne traži potvrdu): u uglu nema identiteta', () => {
@@ -193,13 +193,13 @@ describe('KarticaMesta', () => {
       const oznaka = red.querySelector<HTMLElement>('.oznaka-testa')!;
       expect(oznaka.title).toBe('Teorija 11:40');
       expect(oznaka.querySelector('[aria-hidden="true"]')!.textContent!.trim()).toBe('T2');
-      expect(oznaka.querySelector('.cdk-visually-hidden')!.textContent!.trim()).toBe('Teorija 11:40');
+      expect(oznaka.querySelector('.sr-only')!.textContent!.trim()).toBe('Teorija 11:40');
       const znaci = [...red.querySelectorAll<HTMLElement>('.znak')];
       expect(znaci.map(e => e.title)).toEqual(['izašao 12 puta, 125 s', 'prepisivao']);
-      expect(znaci.map(e => e.querySelector('.cdk-visually-hidden')!.textContent!.trim())).toEqual(['izašao 12 puta, 125 s', 'prepisivao']);
+      expect(znaci.map(e => e.querySelector('.sr-only')!.textContent!.trim())).toEqual(['izašao 12 puta, 125 s', 'prepisivao']);
       const stanje = red.querySelector<HTMLElement>('.stanje')!;
       expect(stanje.title).toBe('predao u 11:42 · 18,5/20');
-      expect(stanje.querySelector('.cdk-visually-hidden')!.textContent!.trim()).toBe('predao u 11:42 · 18,5/20');
+      expect(stanje.querySelector('.sr-only')!.textContent!.trim()).toBe('predao u 11:42 · 18,5/20');
       const ikonica = stanje.querySelector<HTMLElement>('mat-icon')!;
       expect(ikonica.getAttribute('data-mat-icon-name')).toBe('check_circle');
       expect(ikonica.getAttribute('aria-hidden')).toBe('true');
@@ -211,7 +211,7 @@ describe('KarticaMesta', () => {
       const red = k.querySelector<HTMLElement>('.red-testa[data-red]')!;
       expect(red.querySelector('.oznaka-testa')!.hasAttribute('title')).toBe(false);
       expect(red.querySelector('.stanje')!.hasAttribute('title')).toBe(false);
-      expect(red.querySelector('.cdk-visually-hidden')).toBeNull();
+      expect(red.querySelector('.sr-only')).toBeNull();
     });
 
     it('S3: nema ugla; „+N“ i identitet („!“) na kraju reda indeksa, klupa se ne vidi', () => {
@@ -223,6 +223,26 @@ describe('KarticaMesta', () => {
       expect(red.querySelector('.jos')!.textContent!.trim()).toBe('+2');
       expect(red.querySelector('.identitet')!.textContent).toContain('!');
       expect(k.textContent).not.toContain('Klupa');
+    });
+
+    it('S3: skraćuje se samo tekst indeksa; „+N“ i identitet su braća tog teksta, a „!“ je tekst bez čipa (kao u prototipu)', () => {
+      // red indeksa `izgledKartice` ne meri: da su „+N“ i „!“ deo teksta koji se skraćuje, „…“ bi ih pojeo (59 × 109, n = 1)
+      const ceka = napravi(kartica([radi(), predao()], { jos: 2, identitet: 'ceka' }), { visina: 80, sirina: 300 });
+      expect(ceka.z.korak).toBe(3);
+      const red = ceka.k.querySelector<HTMLElement>('span.indeks-red')!;
+      const tekst = red.querySelector<HTMLElement>(':scope > .indeks-tekst')!;
+      expect(tekst.textContent!.trim()).toBe(ceka.z.nivo >= 2 ? 'GD123 · A' : 'GD123 · grupa A');
+      expect(tekst.children).toHaveLength(0);
+      const jos = red.querySelector<HTMLElement>(':scope > .jos')!;
+      const id = red.querySelector<HTMLElement>(':scope > .identitet.ceka')!;
+      expect([jos.textContent!.trim(), id.title]).toEqual(['+2', 'indeks nije potvrđen']);
+      expect(id.querySelector('[aria-hidden="true"]')!.textContent).toBe('!');
+      expect(id.querySelector('.sr-only')!.textContent).toBe('indeks nije potvrđen');
+      expect(id.querySelector('.uzvik')).toBeNull();
+      const potvrdjen = napravi(kartica([radi(), predao()], { jos: 2, identitet: 'potvrdjen' }), { visina: 80, sirina: 300 });
+      expect(potvrdjen.z.korak).toBe(3);
+      expect(potvrdjen.k.querySelector('.indeks-red > .identitet.potvrdjen')!.textContent!.trim()).toBe('✓');
+      expect(potvrdjen.k.querySelector('.indeks-tekst')!.textContent).not.toContain('✓');
     });
 
     it('S5: nema reda indeksa, „+N“ i identitet su prvi čip; S6: „+k“ broji skrivene testove', () => {
@@ -237,6 +257,40 @@ describe('KarticaMesta', () => {
       expect(cipovi.at(-1)!.textContent!.trim()).toBe(`+${4 - s6.z.vidljivih}`);
       // čip nema znakove izlazaka
       expect(s6.k.querySelector('.znak')).toBeNull();
+    });
+  });
+
+  describe('data-t (U6: e2e provera kartice traži svaki vidljiv tekst)', () => {
+    const p4 = kartica([radi(1, '0:42'), predao(2), predao(3), predao(4)], { jos: 2, identitet: 'ceka', van: true });
+    const slucajevi: [string, KarticaPodaci, Velicina][] = [
+      ['S0, ugao 1, potvrđen sa vremenom', kartica([radi(1, '0:42'), predao()], { jos: 2, identitet: 'potvrdjen', potvrdjenU: '10:14' }),
+        { visina: 200, sirina: 460 }],
+      ['ugao „nije potvrđen“', kartica([radi()], { identitet: 'ceka' }), { visina: 300, sirina: 300 }],
+      ['ugao „!“', kartica([radi()], { identitet: 'ceka' }), { visina: 300, sirina: 100 }],
+      ['S3', kartica([radi(), predao()], { jos: 2, identitet: 'ceka' }), { visina: 80, sirina: 300 }],
+      ...[[400, 600], [191, 622], [116, 463], [95, 173], [71, 303], [59, 109], [55, 113], [44, 300]].map(
+        ([visina, sirina]): [string, KarticaPodaci, Velicina] => [`pun ekran ${visina} × ${sirina}`, p4, { visina, sirina, pun: true }]),
+    ];
+
+    it.each(slucajevi)('%s: svaki vidljiv tekst je u elementu sa data-t', (_, podaci, v) => {
+      const { k } = napravi(podaci, v);
+      const setac = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+      let tekstova = 0;
+      for (let n = setac.nextNode(); n; n = setac.nextNode()) {
+        const el = n.parentElement!;
+        if (!/\S/u.test(n.textContent ?? '') || el.closest('.sr-only')) continue;
+        tekstova++;
+        expect(el.closest('[data-t]'), `„${n.textContent!.trim()}“ u <${el.tagName.toLowerCase()} class="${el.className}">`).not.toBeNull();
+      }
+      expect(tekstova).toBeGreaterThan(0);
+      for (const sel of ['.klupa', '.jos', '.identitet', 'strong.ime', 'span.indeks-red', '.red-testa']) {
+        for (const e of k.querySelectorAll(sel)) expect(e.hasAttribute('data-t'), sel).toBe(true);
+      }
+    });
+
+    it('slučajevi pokrivaju korake S0, S1 i S3-S6 (S2 ima markup kao S1)', () => {
+      const koraci = new Set(slucajevi.map(([, podaci, v]) => napravi(podaci, v).z.korak));
+      expect([...koraci].sort((a, b) => a - b)).toEqual([0, 1, 3, 4, 5, 6]);
     });
   });
 

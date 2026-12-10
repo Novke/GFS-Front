@@ -1,4 +1,3 @@
-import { _CdkPrivateStyleLoader, _VisuallyHiddenLoader } from '@angular/cdk/private';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 
@@ -27,59 +26,59 @@ import { KarticaPodaci, RedKartice } from './tekstovi-kartice';
       @if (z.korak <= 2) {
         <div class="ugao">
           @if (z.sporedno && z.ugao <= 4) {
-            <span class="klupa" data-sporedno>{{ z.ugao <= 2 ? p.klupa : p.klupaKratko }}</span>
+            <span class="klupa" data-t data-sporedno>{{ z.ugao <= 2 ? p.klupa : p.klupaKratko }}</span>
           }
-          @if (p.jos) { <span class="jos">+{{ p.jos }}</span> }
+          @if (p.jos) { <span class="jos" data-t>+{{ p.jos }}</span> }
           <span class="razmak"></span>
           @if (z.dugme) {
             <span class="rezerva"></span>
           } @else if (p.identitet === 'potvrdjen') {
-            <span class="identitet potvrdjen">✓@if (z.ugao === 1 && z.sporedno && p.potvrdjenU) {<span class="vreme" data-sporedno> {{ p.potvrdjenU }}</span>}</span>
+            <span class="identitet potvrdjen" data-t>✓@if (z.ugao === 1 && z.sporedno && p.potvrdjenU) {<span class="vreme" data-sporedno> {{ p.potvrdjenU }}</span>}</span>
           } @else if (p.identitet === 'ceka') {
             @if (z.ugao <= 3) {
-              <span class="identitet ceka">nije potvrđen</span>
+              <span class="identitet ceka" data-t>nije potvrđen</span>
             } @else {
-              <span class="identitet ceka" title="indeks nije potvrđen"><span class="uzvik" aria-hidden="true">!</span><span class="cdk-visually-hidden">indeks nije potvrđen</span></span>
+              <span class="identitet ceka" data-t title="indeks nije potvrđen"><span class="uzvik" aria-hidden="true">!</span><span class="sr-only">indeks nije potvrđen</span></span>
             }
           }
         </div>
       }
-      <strong class="ime" data-ime>{{ p.ime }}</strong>
+      <strong class="ime" data-t data-ime>{{ p.ime }}</strong>
       @if (z.korak <= 4) {
-        <span class="indeks-red">{{ indeksGrupa() }}@if (z.korak >= 3) {
-          @if (p.jos) { <span class="jos">+{{ p.jos }}</span> }
+        <span class="indeks-red" data-t><span class="indeks-tekst">{{ indeksGrupa() }}</span>@if (z.korak >= 3) {
+          @if (p.jos) { <span class="jos" data-t>+{{ p.jos }}</span> }
           @if (p.identitet === 'potvrdjen') {
-            <span class="identitet potvrdjen">✓</span>
+            <span class="identitet potvrdjen" data-t>✓</span>
           } @else if (p.identitet === 'ceka') {
-            <span class="identitet ceka" title="indeks nije potvrđen"><span class="uzvik" aria-hidden="true">!</span><span class="cdk-visually-hidden">indeks nije potvrđen</span></span>
+            <span class="identitet ceka" data-t title="indeks nije potvrđen"><span aria-hidden="true">!</span><span class="sr-only">indeks nije potvrđen</span></span>
           }
         }</span>
       }
       <div class="testovi">
         @if (z.korak >= 5 && cipIdentiteta(); as t) {
-          <div class="red-testa cip-identiteta" [class.ceka]="p.identitet === 'ceka'" [attr.title]="p.identitet === 'ceka' ? 'indeks nije potvrđen' : null">{{ t }}</div>
+          <div class="red-testa cip-identiteta" data-t [class.ceka]="p.identitet === 'ceka'" [attr.title]="p.identitet === 'ceka' ? 'indeks nije potvrđen' : null">{{ t }}</div>
         }
         @for (red of vidljivi(); track red.testId) {
           @let t = red.nivoi[z.nivo];
           @let skracenoStanje = t.ikonica !== null || (z.nivo >= 1 && t.stanje !== red.pun.stanje);
-          <div class="red-testa" [class.radi]="red.radi" data-red>
-            <span class="oznaka-testa" [attr.title]="z.nivo >= 2 ? red.pun.oznaka : null"><span [attr.aria-hidden]="z.nivo >= 2 ? 'true' : null">{{ t.oznaka }}</span>@if (z.nivo >= 2) {<span class="cdk-visually-hidden">{{ red.pun.oznaka }}</span>}</span>
+          <div class="red-testa" [class.radi]="red.radi" data-t data-red>
+            <span class="oznaka-testa" [attr.title]="z.nivo >= 2 ? red.pun.oznaka : null"><span [attr.aria-hidden]="z.nivo >= 2 ? 'true' : null">{{ t.oznaka }}</span>@if (z.nivo >= 2) {<span class="sr-only">{{ red.pun.oznaka }}</span>}</span>
             @if (z.korak <= 3 && t.znaci.length) {
               <span class="znaci">
                 @for (znak of t.znaci; track $index) {
                   @let pun = red.pun.znaci[$index];
                   @let skraceno = z.nivo >= 1 && znak !== pun;
-                  <span class="znak" [class.jak]="t.jak" [attr.title]="skraceno ? pun : null"><span [attr.aria-hidden]="skraceno ? 'true' : null">{{ znak }}</span>@if (skraceno) {<span class="cdk-visually-hidden">{{ pun }}</span>}</span>
+                  <span class="znak" [class.jak]="t.jak" [attr.title]="skraceno ? pun : null"><span [attr.aria-hidden]="skraceno ? 'true' : null">{{ znak }}</span>@if (skraceno) {<span class="sr-only">{{ pun }}</span>}</span>
                 }
               </span>
             }
             <span class="stanje" data-stanje [attr.title]="skracenoStanje ? red.pun.stanje : null">@if (t.ikonica) {
               <mat-icon [svgIcon]="t.ikonica" aria-hidden="true" [style.width.em]="sirinaIkonice()" />
-            } @else {<span [attr.aria-hidden]="skracenoStanje ? 'true' : null">{{ t.stanje }}</span>}@if (skracenoStanje) {<span class="cdk-visually-hidden">{{ red.pun.stanje }}</span>}</span>
+            } @else {<span [attr.aria-hidden]="skracenoStanje ? 'true' : null">{{ t.stanje }}</span>}@if (skracenoStanje) {<span class="sr-only">{{ red.pun.stanje }}</span>}</span>
           </div>
         }
         @if (skrivenih() > 0) {
-          <div class="red-testa ostali">+{{ skrivenih() }}</div>
+          <div class="red-testa ostali" data-t>+{{ skrivenih() }}</div>
         }
       </div>
     </div>
@@ -107,8 +106,13 @@ import { KarticaPodaci, RedKartice } from './tekstovi-kartice';
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
     .ime:first-child { margin-top: 0; }
     .k1 .ime, .k2 .ime, .k3 .ime, .k4 .ime, .k5 .ime, .k6 .ime { display: block; white-space: nowrap; text-overflow: ellipsis; }
-    .indeks-red { flex: none; margin-top: var(--gg); font-size: var(--prim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .indeks-red .jos, .indeks-red .identitet { margin-left: .4em; }
+    /* red indeksa izgledKartice ne meri: skraćuje se samo tekst indeksa i grupe, a „+N“ i identitet (S3-S4) ostaju celi (spec 8.4);
+       „!“ je tu tekst bez čipa, kao u prototipu */
+    .indeks-red { flex: none; display: flex; align-items: center; justify-content: safe center; gap: .3em; min-width: 0; margin-top: var(--gg); font-size: var(--prim);
+      white-space: nowrap; overflow: hidden; }
+    .indeks-tekst { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .indeks-red .jos { flex: none; }
+    .indeks-red .ceka { padding: 0; background: none; }
     .testovi { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: safe flex-end; gap: var(--gr); margin-top: var(--gt); }
     .red-testa { flex: 1 1 0; max-height: 2.5em; display: flex; align-items: center; gap: .4em; min-width: 0; font-size: var(--prim); line-height: 1.25;
       padding: .1em .35em; border-left: 3px solid transparent; border-radius: 4px; white-space: nowrap; box-sizing: border-box; }
@@ -125,8 +129,10 @@ import { KarticaPodaci, RedKartice } from './tekstovi-kartice';
     .k4 .testovi, .k5 .testovi, .k6 .testovi { flex-direction: row; flex-wrap: wrap; align-content: safe flex-end; justify-content: center; gap: 1px 3px; }
     .k4 .red-testa, .k5 .red-testa, .k6 .red-testa { flex: none; max-height: none; line-height: 1.15; padding: 0 .3em; border: 1px solid var(--line); border-radius: 999px; gap: .25em; }
     .cip-identiteta { font-weight: 600; }
-    .cip-identiteta.ceka { border-color: var(--warn); }
+    .testovi .cip-identiteta.ceka { border-color: var(--warn); }
     .ostali { font-weight: 700; }
+    /* pun tekst za čitač stoji uz levu ivicu kartice, ne na statičnom mestu iza skraćenog teksta, gde bi povećao scrollWidth kartice */
+    .kartica .sr-only { left: 0; }
     .potvrdi-indeks { position: absolute; top: var(--pady-b); right: var(--padx-b); height: var(--ugao); width: var(--dugme-w); box-sizing: border-box; padding: 0 .6em;
       font: inherit; font-size: var(--prim); font-weight: 600; border: 0; border-radius: 6px; background: var(--primary); color: var(--primary-ink); white-space: nowrap; cursor: pointer; }
   `,
@@ -193,11 +199,6 @@ export class KarticaMesta {
     this.mera.verzija();
     return this.mera.mera(MERA_IKONICE, 400);
   });
-
-  constructor() {
-    // `.cdk-visually-hidden` nije u globalnom stilu: CDK ga učitava jednom, kao za svoje komponente
-    inject(_CdkPrivateStyleLoader).load(_VisuallyHiddenLoader);
-  }
 
   protected tipka(e: Event): void {
     e.preventDefault();
