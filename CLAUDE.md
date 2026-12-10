@@ -244,7 +244,9 @@ the front only routes and shows.
   signal `'ucitavanje' | 'greska' | 'indeks' | 'kod' | 'prijavljen'`; first load `GET stanje` (+ `GET ja` when signed in;
   `ja` 401 = index step); after a successful code `navigateByUrl(javnoNazad(nazad))`, otherwise the account screen; an
   already signed-in student with a safe `nazad` gets a "Nastavi" button, never an automatic jump (no loop). `javnoNazad`
-  (`shared/util/nazad.ts`, re-exported by `nalog.pravila.ts`, also used by `/prijava`) is `bezbednoNazad` plus a public first segment (`uzivo`, `upis`, `nalog`): a teacher route
+  (`shared/util/nazad.ts`, re-exported by `nalog.pravila.ts`, also used by `/prijava`) is `bezbednoNazad` plus a public first segment (`uzivo`, `upis`, `nalog`)
+  or exactly `test` (`test` or `test?…`, T21: the phone on `/test` returns to its scanner; `test/3`, `test/new` stay the old teacher redirects to
+  `/testovi` and are refused; the check sits in `main`, so it is one regex, ~20 B): a teacher route
   (`predavanja/3`) is ignored as if absent (the student has no teacher session), and a `nazad` to the same page
   (`nalog`, `nalog?...`) shows the account screen instead of navigating (the reused component would stay on the code step). Server texts are
   shown verbatim ("Ako nalog postoji, kod je poslat.", 401 "Kod nije ispravan ili je istekao.", 429, 503, "Javili smo
@@ -2046,17 +2048,21 @@ extended), `kratkaSesija` on `StudentJa`, `kratka` and `istice` on every device,
   - not on `/nalog/moodle`, `/upis`, `/uzivo`, `/f` or `/test`.
 
   In the account on a computer this card is the **only** "Prijavi ovaj računar" button (the Početna test card is text there).
-- **`PrelazNaRacunar`** (`features/nalog/data-access/prelaz-na-racunar.ts`, root): `pokreni()` and `odjavi()` both do `POST odjava`
-  of this browser only (an error is ignored), `ja` to `null`, `oznaciRacunar(false)`, then
-  `navigateByUrl('test' | 'nalog', { replaceUrl: true })`; a second call while the logout runs does nothing. A lab browser may hold
-  someone else's leftover session, so the button never continues in it.
+- **`PrelazNaRacunar`** (`features/nalog/data-access/prelaz-na-racunar.ts`, root): both do `POST odjava` of this browser only, then
+  `ja` to `null`, `oznaciRacunar(false)` and `navigateByUrl(…, { replaceUrl: true })`; a second call while the logout runs does nothing.
+  `pokreni()` ignores a logout error and goes to `test` (`/test` asks `stanje` again and shows a session that is still there). `odjavi(neuspeh)`
+  follows the tab Ja rule: only success or 401 mean logged out, then `nalog` with `state: { info: 'Odjavljen si sa ovog uređaja.' }`;
+  any other error (a classroom behind one NAT gets 429, 5xx, network) touches nothing and calls `neuspeh(PORUKA_ODJAVA_NIJE_USPELA)`
+  ("Odjava nije uspela. Pokušaj ponovo."), because on a public computer the cookie would stay while the student walks away. A lab
+  browser may hold someone else's leftover session, so the button never continues in it.
 - **Checkbox "Zapamti me na ovom uređaju"** (`ui/kod-korak.component`: `pamcenje = input(false)`, `zapamti = model<boolean>(false)`,
   `[data-zapamti]`, help text `POMOC_ZAPAMTI` by state, between the code field and "Prijavi se"): a plain `<input type="checkbox">`
   in a full-width label (48 px, `--focus`), never `MatCheckbox` (it would grow the lazy chunks of the account and `/test`). `/nalog`
   and `/nalog/moodle` bind `[pamcenje]="true" [(zapamti)]="zapamti"` with `zapamti = signal(inject(VRSTA_UREDJAJA) === 'telefon')`
   and send it in the login body: `NalogApi.prijavi(s, kod, racunar = false, zapamti?)` adds `zapamti` only when it is defined. `/test`
   binds nothing (its code login is always `racunar: true`). The choice is never stored in the browser.
-- **Strip "Odjavi se"** in the account shell (`[data-odjava-traka]`, button `[data-odjavi-se]` = `PrelazNaRacunar.odjavi()`), below
+- **Strip "Odjavi se"** in the account shell (`[data-odjava-traka]`, button `[data-odjavi-se]` = `PrelazNaRacunar.odjavi(…)`; a failed
+  logout shows `[data-odjava-greska]` (`role="alert"`) right under the strip, the button stays enabled and a new click clears it first), below
   the card and above the tabs: "Prijavljen: **Ime Prezime** · <opis>" with `opisSesije(ja, vrsta)`: a short session "do zatvaranja
   pregledača" on any device; on a computer also `LTI` "preko Moodle-a (odjavljuje se posle 12 sati bez korišćenja)" and a long KOD
   session (or an older backend without `nacin`) "zapamćen na ovom računaru"; on a phone with a long KOD or LTI session no strip
@@ -2073,15 +2079,20 @@ extended), `kratkaSesija` on `StudentJa`, `kratka` and `istice` on every device,
 - **Cure on `/test`** (`pages/racunar.page`), checked before everything else:
   - **phone:** the first step is `telefon` and the page sends only the public `GET stanje` (never `POST racunar/zahtev` or `GET ja`):
     `[data-telefon-uputstvo]` "Ovo otvori na računaru u učionici. Na telefonu: Nalog → Skeniraj QR sa računara.", then the scanner
-    `app-skener-qr rezim="racunar"` when signed in, otherwise the link "Prijavi se" (`[data-telefon-prijava]`, `/nalog`; also when
-    `stanje` fails). "Ipak prikaži kod" (`[data-ipak-kod]`, `mat-button`) runs `proveri()`, the computer flow, for a device wrongly
+    `app-skener-qr rezim="racunar"` when signed in, otherwise the link "Prijavi se" (`[data-telefon-prijava]`, `/nalog?nazad=test`; also
+    when `stanje` fails), or "Testovi" for a teacher (below). "Ipak prikaži kod" (`[data-ipak-kod]`, `mat-button`) runs `proveri()`, the computer flow, for a device wrongly
     seen as a phone.
   - **signed in, session not RACUNAR** (KOD, LTI, older backend without `nacin`): "Na ovom računaru je prijavljen", one main button
     "Prijavi ovaj računar za test" (`[data-prijavi-racunar]`, `odjaviPaPrijavi()`: logout of this browser, then a new request with QR
     and number) and "Nazad na nalog" (`[data-nazad-na-nalog]`, `NALOG_POCETNA` without the computer mark); no "Nastavi kao …". A
     RACUNAR session is unchanged ("Nastavi kao …", "Odjavi i prijavi mene").
-  - **teacher in the same browser:** next to the 409 `PORUKA_ODJAVI_NASTAVNIKA` ("Odjavi se kao nastavnik.") a link "Testovi"
-    (`[data-nastavnik-testovi]`, `/testovi`) for the old bookmark `/test`.
+  - **teacher in the same browser:** the 409 `PORUKA_ODJAVI_NASTAVNIKA` ("Odjavi se kao nastavnik.") on `POST racunar/zahtev` is its
+    own step `nastavnik`: only the message and a link "Testovi" (`[data-nastavnik-testovi]`, `/testovi`) for the old bookmark `/test`,
+    never "Kod je istekao" / "Prikaži novi kod" / "Imam kod" (they would only get the same 409). On a phone the `telefon` step never
+    sends that request, so it reads `StanjeNaloga.nastavnik` (optional, backend `NalogStanjeInfo.nastavnik` = a valid `gfs_nastavnik`
+    session; an older backend has no field = `false`) and then shows "Testovi" (same selector) instead of "Prijavi se", whose student
+    login would answer 409 for a teacher anyway. The phone's "Prijavi se" links to `nalog?nazad=test`, so after the code login the
+    student is back on `/test` with the scanner (Početna has a scanner only in the test card, and only once the entry is open).
   - `NALOG_POCETNA` lives in `data-access/nalog.pravila` (`nalog.page` re-exports it): imported from `nalog.page` it pulled the whole
     login page (~9.4 kB) into the `/test` chunk.
 - **Cure on the test page** (`nalog/test/:id` is outside the shell, so it has no card): `PolaganjeStore.samoNaRacunaru` is set when
@@ -2101,8 +2112,9 @@ extended), `kratkaSesija` on `StudentJa`, `kratka` and `istice` on every device,
   `test/new`, `test/:id`, ... still go to `/testovi` and keep winning before `/test` (two segments). `/r/<anything>` is no longer a
   public 404: it goes through the shell's `**` to `/prijava`, where the card is. Every address and navigation that said `r` says `test`
   (RACUNAR logout in the shell, the test page logout, `nalog/test`, `PrelazNaRacunar`; teacher `ui/podesavanja-testa` `adresaTesta` from
-  `baseURI`, `pages/test-projektor` `new URL('test', …)`, `ui/racunar-dialog` texts). Server messages with `/r` (`NEMA_RACUNARA`,
-  `DVA_RACUNARA`) belong to package A and still work through the alias. `JAVNI_IZRAZ` in `e2e/javne-putanje.ts` has `test(/|$)` right
+  `baseURI`, `pages/test-projektor` `new URL('test', …)`, `ui/racunar-dialog` texts). Package A's server messages
+  (`NEMA_RACUNARA`, `DVA_RACUNARA` in `PrijavaRacunaraService`) already say `/test`; the alias `/r` is kept only for old bookmarks
+  and printed instructions (1st kolokvijum), not for any server text. `JAVNI_IZRAZ` in `e2e/javne-putanje.ts` has `test(/|$)` right
   after `r(/|$)` (the server regex gets it at the release, deploy `README.md`); `API_BEZ_SESIJE` also allows
   `GET /api/public/nalog/test-u-toku` (the card on `/prijava`).
 - **Allow-list:** `JAVNO_DOZVOLJENO` gained two entries, `shared/util/vrsta-uredjaja` (imports only `@angular/core` and
@@ -2125,10 +2137,12 @@ extended), `kratkaSesija` on `StudentJa`, `kratka` and `istice` on every device,
   `kratkaSesija`/`kratka`/`istice` from `zapamti` and `racunar`, and `RACUNAR_SME` includes `test-u-toku`. Specs:
   `prijava.spec.ts` (card on `/` and `/prijava` -> `/test`, no card without a test, at most 150 px at 1366×768),
   `nalog.spec.ts` (checkbox off, `zapamti: false`, strip "do zatvaranja pregledača", card height with the code field and checkbox in
-  view), `nalog-portal.spec.ts` (card on all four tabs above the strip, click -> logout -> `/test` with QR and number),
-  `online-test-student.spec.ts` (alias `/r?x=1`, `/test` with a KOD session, phone on `/test` with and without a session and "Ipak
+  view), `nalog-portal.spec.ts` (card on all four tabs above the strip, click -> logout -> `/test` with QR and number; "Odjavi se" after
+  500 and 429 stays with the message, then success -> `/nalog` with "Odjavljen si sa ovog uređaja."),
+  `online-test-student.spec.ts` (alias `/r?x=1`, `/test` with a KOD session, teacher 409 step without `[data-novi-kod]`, phone on
+  `/test` with and without a session, `nalog?nazad=test` and back to the scanner, a teacher on the phone with "Testovi", and "Ipak
   prikaži kod", Početna on a computer with one button, the 403 test page on a computer and a phone, axe of `/test`) and
   `pristupacnost.spec.ts` (`/prijava` with the card, the shell with card and strip, day and night).
 - **Budgets:** no budget was raised and no e2e byte budget changed. All new code is in lazy chunks (`/prijava`, `/nalog`, the account,
-  `/test`, the test page); the alias costs a few bytes of the initial bundle (799.17 kB reported by Angular after T21, limit
-  800 000 B, `e2e/lenji-editor.spec.ts`).
+  `/test`, the test page); the alias costs a few bytes of the initial bundle (799.17 kB reported by Angular after T21, 799.19 kB
+  after the review fixes, whose only initial cost is the `test` branch of `javnoNazad`; limit 800 000 B, `e2e/lenji-editor.spec.ts`).
