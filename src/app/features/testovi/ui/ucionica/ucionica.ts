@@ -11,7 +11,7 @@ import { otvoriRasirenuKarticu, type RadnjaKartice } from '../kartica-mesta/otvo
 import { KarticaMesta } from '../kartica-mesta/kartica-mesta';
 import { KarticaPodaci, slovaTestova } from '../kartica-mesta/tekstovi-kartice';
 import {
-  NaMestu, StudentUcionice, bezMesta, kandidatiZaMesto, karticaPodaci, kratakNaziv, mestaUcionice, mestoStudenta, pocetakSmene, spojiPoStudentu,
+  NaMestu, StudentUcionice, bezMesta, kandidatiZaMesto, karticaPodaci, mestaUcionice, mestoStudenta, oznakaTesta, pocetakSmene, spojiPoStudentu,
   uDrugojUcionici, vanSada,
 } from '../ucionica-uzivo/ucionica-uzivo.model';
 import { otvoriDodajKoJeOvde, trebaPotvrdaPriSmestanju } from './dodaj-ko-je-ovde.dialog';
@@ -38,6 +38,8 @@ export type UcionicaRadnja =
 
 /** Poruka kad se kod raširene kartice ne učita (lenji chunk, npr. posle novog izdanja). */
 export const PORUKA_KARTICA_NIJE_UCITANA = 'Kartica nije učitana. Osveži stranicu i pokušaj ponovo.';
+/** „Premesti…“ kad u učionici nema slobodnog mesta (spec 8.5: zauzeto mesto se ne nudi, zamena je prevlačenje). */
+export const PORUKA_NEMA_SLOBODNOG = 'Nema slobodnog mesta u ovoj učionici. Zameni mesta prevlačenjem kartice.';
 
 /** Prekidač „Tabela / Učionica“ kartice Uživo; izbor pamti u pregledaču. */
 @Component({
@@ -94,7 +96,7 @@ const oznakaMesta = (st: StudentUcionice): string | null => {
     <div class="koren" [class.pun]="pun()" [attr.data-pun]="pun() ? '' : null">
       @if (pun()) {
         <header class="traka" data-traka>
-          <strong class="naslov">{{ naziv() }}</strong>
+          <strong class="naslov" [attr.title]="naziv()">{{ naziv() }}</strong>
           <span class="zbirovi" data-zbir-ucionica [attr.title]="zbirTekst()">{{ zbirTekst() }}</span>
           <app-izbor-ucionice [ucionice]="stanje.ucionice()" [izabrana]="u()" (izaberi)="stanje.izaberi($event)" (nova)="novaUcionica()" />
           <button type="button" class="dugme" (click)="izmene.rotirajTablu()" data-rotiraj>Rotiraj (tabla: {{ izmene.tabla() }})</button>
@@ -183,8 +185,10 @@ export class Ucionica {
   readonly testId = input.required<number>();
   /** poslednja konzola testa (mesta, stanja, sat servera) */
   readonly konzola = input.required<KonzolaTesta>();
-  /** naziv testa: traka punog ekrana i oznaka reda na kartici */
+  /** pun naziv u traci punog ekrana (strana: „{tip} · {predmet} · {grupa}“) */
   readonly naziv = input('');
+  /** tip testa („1. kolokvijum – teorija“): iz njega je oznaka testa („Teorija“) na kartici, u raširenoj kartici i u zbiru */
+  readonly tipTesta = input('');
   /** sat servera (epoch ms): vreme do roka i koliko je sada napolju */
   readonly sadaMs = input.required<number>();
   /** ponuda „Gde sedi?“ (konzola je pravi i hrani, da red preživi promenu prikaza); bez nje nema ponude */
@@ -210,7 +214,7 @@ export class Ucionica {
   /** veličina izabrane učionice (server), strana table (pregledač) i prevlačenje (deljeno sa Učionicom uživo) */
   protected readonly izmene = new UredjivanjeRasporeda(this.stanje, p => this.flip.izvedi(p));
 
-  private readonly kratak = computed(() => kratakNaziv(this.naziv()));
+  private readonly kratak = computed(() => oznakaTesta(this.tipTesta(), this.naziv()));
   /** studenti ovog testa u obliku kartice (jedan red testa) */
   protected readonly studenti = computed(() =>
     spojiPoStudentu([{ testId: this.testId(), kratak: this.kratak() }], new Map([[this.testId(), this.konzola()]])));
@@ -307,9 +311,12 @@ export class Ucionica {
       this.mreza();
       this.izmeri();
     });
-    // „Premesti…“ se završava kad student dobije drugo mesto, ostane bez mesta ili nestane iz konzole
+    // „Premesti…“ se završava kad student dobije drugo mesto, ostane bez mesta ili nestane iz konzole, i kad se učionica popuni (inače bi
+    // traka iskočila bez povoda kad se neko mesto kasnije oslobodi)
     effect(() => {
-      if (this.premestanje() && !this.premesta()) untracked(() => this.premestanje.set(null));
+      if (!this.premestanje()) return;
+      if (!this.premesta()) untracked(() => this.premestanje.set(null));
+      else if (!this.imaPraznih()) untracked(() => this.nemaSlobodnog());
     });
   }
 
@@ -408,7 +415,9 @@ export class Ucionica {
       }
       case 'premesti': {
         const pocetak = oznakaMesta(st);
-        if (pocetak) this.premestanje.set({ studentId: st.studentId, pocetak });
+        if (!pocetak) break;
+        if (this.imaPraznih()) this.premestanje.set({ studentId: st.studentId, pocetak });
+        else this.nemaSlobodnog();
         break;
       }
       case 'ukloni-mesto':
@@ -420,6 +429,12 @@ export class Ucionica {
       default:
         this.radnja.emit({ vrsta: r.vrsta, student: r.red.s });
     }
+  }
+
+  /** „Premesti…“ bez slobodnog mesta: režim se ne uključuje (ili se gasi) i nastavnik dobija poruku. */
+  private nemaSlobodnog(): void {
+    this.premestanje.set(null);
+    this.obavestenja.info(PORUKA_NEMA_SLOBODNOG);
   }
 
   /** Dugme „Potvrdi indeks“ na kartici: fokus ostaje na kartici tog mesta (dugme posle potvrde nestaje). */

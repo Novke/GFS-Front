@@ -72,7 +72,9 @@ async function otvori(studenti: StudentKonzole[], ucionice: UcionicaInfo[] = [uc
   const f = TestBed.createComponent(OnlineKonzola);
   f.componentRef.setInput('testId', 5);
   f.componentRef.setInput('stanjeTesta', 'U_TOKU');
-  f.componentRef.setInput('naziv', '1. kolokvijum – teorija');
+  // kao strana testa (`online-test.ts`): pun naziv „{tip} · {predmet} · {grupa}“ i tip posebno
+  f.componentRef.setInput('naziv', '1. kolokvijum – teorija · Uvod u primenu računara · GD-2025');
+  f.componentRef.setInput('tipTesta', '1. kolokvijum – teorija');
   f.detectChanges();
   await Promise.resolve();
   http.expectOne(r => jeSpisakUcionica(r.url)).flush(ucionice);
@@ -274,6 +276,37 @@ describe('OnlineKonzola: radnje prikaza „Učionica“ (mesto, potvrda)', () =>
     http.expectOne(r => r.method === 'PUT').flush({ konzola: konzola(pocetni()), potvrda: null });
   });
 
+  it('dok PUT ili DELETE …/mesto traje, osvežavanje se ne šalje (ni posle greške ne ostaje blokirano)', async () => {
+    postavi();
+    const { f, http } = await otvori(pocetni());
+    const jePut = (r: { method: string; url: string }) => r.method === 'PUT' && r.url.endsWith('test/5/online/primerci/2/mesto');
+    posalji(f, { vrsta: 'smesti', studentId: 2, red: 2, kolona: 1, potvrdi: false });
+    const put = http.expectOne(jePut);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(r => jeKonzola(r.url));
+    const posle = [student(1, { mesto: sedi(1, 1) }), student(2, { mesto: sedi(2, 1) })];
+    put.flush({ konzola: konzola(posle), potvrda: null });
+    f.detectChanges();
+    osvezi(f, http, posle);
+
+    posalji(f, { vrsta: 'ukloni-mesto', studentId: 2 });
+    const del = http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('test/5/online/primerci/2/mesto'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(r => jeKonzola(r.url));
+    del.flush({ reason: 'Mesto se upravo menja; pokušaj ponovo.' }, { status: 409, statusText: 'Conflict' });
+    f.detectChanges();
+    osvezi(f, http, posle);
+
+    // dijalog „ko je ovde?“ ide kroz istu funkciju (`postavi`)
+    const odgovor = ucionica(f).postavi()(2, 1, 2, true).subscribe();
+    const put2 = http.expectOne(jePut);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(r => jeKonzola(r.url));
+    put2.flush({ konzola: konzola(posle), potvrda: null });
+    odgovor.unsubscribe();
+    osvezi(f, http, posle);
+  });
+
   it('ukloni-mesto: DELETE …/mesto, odgovor je konzola', async () => {
     postavi();
     const { f, http, el } = await otvori(pocetni());
@@ -295,6 +328,8 @@ describe('OnlineKonzola: radnje prikaza „Učionica“ (mesto, potvrda)', () =>
     post.flush(konzola([student(1, { mesto: sedi(1, 1), identitetPotvrdjen: `${DAN}10:15:00` }), student(2)]));
     f.detectChanges();
     expect(sve.map(p => [p.tip, p.tekst])).toEqual([['uspeh', 'Indeks potvrđen: Ime1 Prezime1 (Teorija).']]);
+    // ista oznaka i u mreži: Učionica dobija tip testa
+    expect(ucionica(f).tipTesta()).toBe('1. kolokvijum – teorija');
     expect(ucionica(f).konzola().studenti[0].identitetPotvrdjen).toBe(`${DAN}10:15:00`);
   });
 });

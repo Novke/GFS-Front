@@ -4,8 +4,8 @@ import type { TestListItem } from '../../../../core/api/testovi.models';
 import type { KonzolaTesta, StudentKonzole } from '../../data-access/online.models';
 import {
   IZBOR_KLJUC, StudentUcionice, TestUcionice, bezMesta, ciljeviPotvrde, ciljniRed, deloviReda, grupeStudenta, kandidatiIzSpiska,
-  kandidatiZaMesto, karticaPodaci, kratakNaziv, kratkiNazivi, mestaUcionice, mestoStudenta, napoljuUkupno, pocetakSmene, porukaPotvrde, prati,
-  sacuvajIzbor, spojiPoStudentu, stanjeIndeksa, uDrugojUcionici, ucitajIzbor, vanSada, vodeciRed,
+  kandidatiZaMesto, karticaPodaci, kratakNaziv, kratkiNazivi, mestaUcionice, mestoStudenta, napoljuUkupno, oznakaTesta, pocetakSmene, porukaPotvrde,
+  prati, sacuvajIzbor, spojiPoStudentu, stanjeIndeksa, uDrugojUcionici, ucitajIzbor, vanSada, vodeciRed,
 } from './ucionica-uzivo.model';
 import { SADA_NAJGORE, konzolaTesta, mestoInfo, najgoraKartica, smena, stKonzole, ucionicaInfo } from './ucionica-uzivo.testing';
 
@@ -62,6 +62,12 @@ describe('Učionica uživo: izbor testova', () => {
     expect(kratakNaziv('1. kolokvijum - teorija')).toBe('Teorija');
     expect(kratakNaziv('Kolokvijum 1')).toBe('Kolokvijum 1');
     expect(kratakNaziv('Veoma dugačak naziv testa bez crte')).toBe('Veoma dugačak naz…');
+    // oznaka u konzoli: iz tipa testa; bez njega deo naziva konzole („{tip} · {predmet} · {grupa}“) pre prvog „ · “
+    const nazivKonzole = '1. kolokvijum – teorija · Uvod u primenu računara · GD-2025';
+    expect(kratakNaziv(nazivKonzole)).toBe('Teorija · Uvod u…');
+    expect(oznakaTesta('1. kolokvijum – teorija', nazivKonzole)).toBe('Teorija');
+    expect(oznakaTesta('', nazivKonzole)).toBe('Teorija');
+    expect(oznakaTesta('  ', 'Kolokvijum 1')).toBe('Kolokvijum 1');
     const n = kratkiNazivi([
       { testId: 1, naziv: 'K – zadaci', grupa: 'GD-1' }, { testId: 2, naziv: 'K – zadaci', grupa: 'GD-2' }, { testId: 3, naziv: 'K – teorija', grupa: 'GD-1' },
       { testId: 4, naziv: '1. kol – x', grupa: 'G' }, { testId: 5, naziv: '2. kol – x', grupa: 'G' },

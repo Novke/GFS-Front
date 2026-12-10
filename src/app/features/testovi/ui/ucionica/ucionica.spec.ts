@@ -5,16 +5,19 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconRegistry } from '@angular/material/icon';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UcionicaCmd, UcionicaInfo } from '../../../../core/api/ucionice.models';
+import { NotificationStore } from '../../../../core/state/notification.store';
 import { KonzolaTesta, PostavljenoMesto, StudentKonzole } from '../../data-access/online.models';
 import { MeraTeksta } from '../kartica-mesta/mera-teksta';
 import { NASLOV_KARTICE_ID } from '../kartica-mesta/rasirena-kartica.dialog';
 import { konzolaTesta, mestoInfo, stKonzole, ucionicaInfo } from '../ucionica-uzivo/ucionica-uzivo.testing';
-import { Ucionica, UcionicaPrekidac, UcionicaRadnja, escZatvaraRezim } from './ucionica';
+import { IzborUcionice } from './izbor-ucionice';
+import { PORUKA_NEMA_SLOBODNOG, Ucionica, UcionicaPrekidac, UcionicaRadnja, escZatvaraRezim } from './ucionica';
 import { PrikazKonzole, ucitajTablu } from './ucionica.model';
 import { UcioniceStanje } from './ucionice-stanje';
 import { PracenjeUlazaka } from './ulasci';
@@ -33,6 +36,7 @@ function pocetni(): StudentKonzole[] {
 }
 
 const konzola = (studenti: StudentKonzole[], o: Partial<KonzolaTesta> = {}) => konzolaTesta(7, studenti, o);
+const NAZIV = '1. kolokvijum – teorija · Uvod u primenu računara · GD-2025';
 
 /** `UcioniceStanje` bez HTTP-a: glavna 2 × 3 i „Učionica 2“ 2 × 2. */
 function stanjeStub() {
@@ -55,11 +59,13 @@ function stanjeStub() {
   imports: [Ucionica, UcionicaPrekidac],
   template: `
     <app-ucionica-prekidac [prikaz]="prikaz()" (promena)="prikaz.set($event)" />
-    <app-ucionica [testId]="7" [konzola]="k()" naziv="1. kolokvijum – teorija" [sadaMs]="sada" [pracenje]="pracenje" [postavi]="postavi"
-                  (radnja)="radnje.push($event)" />
+    <app-ucionica [testId]="7" [konzola]="k()" [naziv]="NAZIV" tipTesta="1. kolokvijum – teorija" [sadaMs]="sada" [pracenje]="pracenje"
+                  [postavi]="postavi" (radnja)="radnje.push($event)" />
   `,
 })
 class Host {
+  /** naziv kakav šalje strana testa (`online-test.ts`): „{tip} · {predmet} · {grupa}“ */
+  readonly NAZIV = NAZIV;
   readonly prikaz = signal<PrikazKonzole>('tabela');
   readonly k = signal(konzola(pocetni()));
   readonly sada = Date.now();
@@ -70,6 +76,26 @@ class Host {
 }
 
 const tekst = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/\s+/gu, ' ').trim();
+
+/** Kompajliran stil komponente `Ucionica` bez Angular-ovih `[_ngcontent-…]`. */
+const stilUcionice = () => (Ucionica as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles.join('\n').replace(/\[_ng(?:content|host)-[^\]]*\]/gu, '');
+
+/** Blokovi `@media (max-width: Npx) { … }` (zagrade uparene) i stil bez njih. */
+function medijskiBlokovi(css: string): { blokovi: { px: number; telo: string }[]; ostatak: string } {
+  const blokovi: { px: number; telo: string }[] = [];
+  let ostatak = css;
+  for (let m = /@media\s*\(max-width:\s*(\d+)px\)\s*\{/u.exec(ostatak); m; m = /@media\s*\(max-width:\s*(\d+)px\)\s*\{/u.exec(ostatak)) {
+    let i = m.index + m[0].length;
+    for (let dubina = 1; i < ostatak.length && dubina > 0; i++) dubina += ostatak[i] === '{' ? 1 : ostatak[i] === '}' ? -1 : 0;
+    blokovi.push({ px: Number(m[1]), telo: ostatak.slice(m.index + m[0].length, i - 1) });
+    ostatak = ostatak.slice(0, m.index) + ostatak.slice(i);
+  }
+  return { blokovi, ostatak };
+}
+
+/** Deklaracije pravila kome je jedan od selektora tačno `selektor`. */
+const deklaracije = (css: string, selektor: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)]
+  .filter(m => m[1].split(',').some(x => x.replace(/\s+/gu, ' ').trim() === selektor)).map(m => m[2]).join(';');
 
 describe('Ucionica', () => {
   let stanje: ReturnType<typeof stanjeStub>;
@@ -203,11 +229,13 @@ describe('Ucionica', () => {
     ]);
   });
 
-  it('Enter i Space na kartici otvaraju raširenu karticu (jedan test, naziv učionice)', async () => {
+  it('Enter i Space na kartici otvaraju raširenu karticu (jedan test, naziv učionice, oznaka testa iz tipa)', async () => {
     const { f } = napravi();
     await otvoriKarticu(f, '2-3', 'Enter');
     expect(tekst(document.getElementById(NASLOV_KARTICE_ID))).toContain('Ime1 Prez1');
     expect(tekst(document.querySelector('mat-dialog-container'))).toContain('Glavna učionica');
+    // oznaka je „Teorija“ kao u Učionici uživo, ne „Teorija · Uvod u…“ iz punog naziva konzole
+    expect(tekst(document.querySelector('[data-blok-testa="7"] h3'))).toBe('Teorija');
     TestBed.inject(MatDialog).closeAll();
     await vi.waitFor(() => expect(TestBed.inject(MatDialog).openDialogs).toHaveLength(0));
     await otvoriKarticu(f, '2-3', ' ');
@@ -285,6 +313,52 @@ describe('Ucionica', () => {
     expect(q('[data-mesto="1-1"]')!.getAttribute('aria-label')).toBe('Klupa 1 · 1: slobodno mesto. Ko je ovde?');
   });
 
+  it('„Premesti…“ u punoj učionici: režim se ne uključuje, poruka kaže da je zamena prevlačenjem; posle oslobađanja nema trake', async () => {
+    const info = vi.spyOn(TestBed.inject(NotificationStore), 'info');
+    /** glavna 2 × 3 puna: student 1 na 2 · 3, studenti 5-9 na ostalim mestima; `slobodno` skida studenta 5 sa 1 · 1 */
+    const puna = (slobodno = false) => [
+      ...pocetni(),
+      ...[[1, 1], [1, 2], [1, 3], [2, 1], [2, 2]].map(([r, k], i) => stKonzole(5 + i, slobodno && i === 0 ? {} : { mesto: mestoInfo(1, r, k, `${DAN}10:15:00`) })),
+    ];
+    const { f, q, host } = napravi();
+    host.k.set(konzola(puna()));
+    f.detectChanges();
+    await otvoriKarticu(f, '2-3');
+    document.querySelector<HTMLElement>('[data-radnja="premesti"]')!.click();
+    f.detectChanges();
+    expect(info).toHaveBeenCalledWith(PORUKA_NEMA_SLOBODNOG);
+    expect(tekst(q('[data-ponuda] [role="status"]'))).toBe('');
+    host.k.set(konzola(puna(true)));
+    f.detectChanges();
+    f.detectChanges();
+    expect(tekst(q('[data-ponuda] [role="status"]'))).toBe('');
+    expect(document.querySelector('[data-cilj]')).toBeNull();
+    expect(q('[data-mesto="1-1"]')!.getAttribute('aria-label')).toBe('Klupa 1 · 1: slobodno mesto. Ko je ovde?');
+  });
+
+  it('„Premesti…“: kad se učionica popuni dok traje, režim se gasi (uz poruku) i ne vraća se kad se mesto oslobodi', async () => {
+    const info = vi.spyOn(TestBed.inject(NotificationStore), 'info');
+    const sa = (n: number) => [...pocetni(), ...[[1, 1], [1, 2], [1, 3], [2, 1], [2, 2]].slice(0, n)
+      .map(([r, k], i) => stKonzole(5 + i, { mesto: mestoInfo(1, r, k, `${DAN}10:15:00`) }))];
+    const { f, q, host } = napravi();
+    host.k.set(konzola(sa(4)));
+    f.detectChanges();
+    await otvoriKarticu(f, '2-3');
+    document.querySelector<HTMLElement>('[data-radnja="premesti"]')!.click();
+    f.detectChanges();
+    expect(tekst(q('[data-ponuda] [role="status"]'))).toBe('Premesti Ime1 Prez1: klikni slobodno mesto.');
+    host.k.set(konzola(sa(5)));
+    f.detectChanges();
+    f.detectChanges();
+    expect(info).toHaveBeenCalledOnce();
+    expect(info).toHaveBeenCalledWith(PORUKA_NEMA_SLOBODNOG);
+    host.k.set(konzola(sa(4)));
+    f.detectChanges();
+    f.detectChanges();
+    expect(tekst(q('[data-ponuda] [role="status"]'))).toBe('');
+    expect(document.querySelector('[data-cilj]')).toBeNull();
+  });
+
   it('podrazumevano je tabla levo; „Rotiraj“ pamti stranu table po učionici', () => {
     const { f, q } = napravi();
     expect(q('.okvir')!.classList.contains('o-levo')).toBe(true);
@@ -316,7 +390,8 @@ describe('Ucionica', () => {
     q<HTMLElement>('[data-prosiri]')!.click();
     f.detectChanges();
     const traka = document.querySelector('[data-traka]')!;
-    expect(tekst(traka.querySelector('.naslov'))).toBe('1. kolokvijum – teorija');
+    expect(tekst(traka.querySelector('.naslov'))).toBe(NAZIV);
+    expect(traka.querySelector('.naslov')!.getAttribute('title')).toBe(NAZIV);
     const zbir = traka.querySelectorAll('.zbirovi');
     expect(zbir).toHaveLength(1);
     expect(tekst(zbir[0])).toBe('Ušlo 3 · predalo 0 od 4 · Čekaju potvrdu: 3 · Izlazili: 1');
@@ -361,12 +436,39 @@ describe('Ucionica', () => {
     expect(li.querySelector('[data-van-sada]')!.textContent).toMatch(/Van testa 0:4\d/u);
   });
 
+  it('„Nova učionica…“ iz izbora učionice otvara dijalog; „Napravi“ zove napravi sa {tiho: true} (greška ide u formu)', async () => {
+    stanje.napravi.mockReturnValue(of(ucionicaInfo(3, 5, 3)));
+    const { f } = napravi();
+    (f.debugElement.query(By.directive(IzborUcionice)).componentInstance as IzborUcionice).nova.emit();
+    await vi.waitFor(() => expect(tekst(document.querySelector('h2[mat-dialog-title]'))).toBe('Nova učionica'));
+    const naziv = document.querySelector<HTMLInputElement>('input[data-naziv]')!;
+    naziv.value = 'Lab 2';
+    naziv.dispatchEvent(new Event('input'));
+    document.querySelector<HTMLButtonElement>('[data-napravi]')!.click();
+    expect(stanje.napravi).toHaveBeenCalledExactlyOnceWith({ naziv: 'Lab 2', redovi: 5, kolone: 3 }, { tiho: true });
+    await vi.waitFor(() => expect(TestBed.inject(MatDialog).openDialogs).toHaveLength(0));
+  });
+
   it('dok spisak učionica nije stigao: „Učitavanje učionica…“, bez mreže', () => {
     stanje.lista.set([]);
     stanje.izbor.set(null);
     const { q } = napravi();
     expect(tekst(q('[data-ucitavanje-ucionica]'))).toBe('Učitavanje učionica…');
     expect(q('[data-mesto]')).toBeNull();
+  });
+
+  it('traka punog ekrana: jedan red od 1280 px naviše, a uže se prelama; dug naslov se skraćuje sa „…“ (Zatvori ostaje u prozoru)', () => {
+    const { blokovi, ostatak } = medijskiBlokovi(stilUcionice());
+    expect(deklaracije(ostatak, '.traka')).toMatch(/flex-wrap:\s*nowrap/u);
+    const naslov = deklaracije(ostatak, '.traka .naslov');
+    for (const d of [/flex-shrink:\s*1/u, /min-width:\s*0/u, /overflow:\s*hidden/u, /text-overflow:\s*ellipsis/u, /white-space:\s*nowrap/u]) {
+      expect(naslov).toMatch(d);
+    }
+    const uska = blokovi.filter(b => /flex-wrap:\s*wrap/u.test(deklaracije(b.telo, '.traka')));
+    expect(uska).toHaveLength(1);
+    expect(uska[0].px).toBeLessThan(1280);
+    expect(uska[0].px).toBeGreaterThanOrEqual(768);
+    expect(deklaracije(uska[0].telo, '.traka .zbirovi')).toMatch(/flex-basis:\s*100%/u);
   });
 
   it('Esc: samo Escape, ne ako je već obrađen i ne uz otvoren overlay', () => {

@@ -62,14 +62,24 @@ export const STIL_PONUDE = `
 `;
 
 /**
- * Traka punog ekrana (jedan red: zbirovi se skraćuju sa „…“, pun tekst je u `title`, dugmad se ne skupljaju), napomena uz polja veličine
- * i red „U učionici „…“: N“ ispod trake „Nisu raspoređeni“. Poseban stil zbog budžeta stila komponente (4 kB).
+ * Traka punog ekrana, napomena uz polja veličine i red „U učionici „…“: N“ ispod trake „Nisu raspoređeni“. Poseban stil zbog budžeta stila
+ * komponente (4 kB). Traka je od `PRELOM_TRAKE_PX` naviše jedan red (spec 8.1, i na 1280 px): naslov (pun naziv sa predmetom i grupom,
+ * najviše 40 %) i zbirovi se skraćuju sa „…“ (pun tekst u `title`), dugmad se ne skupljaju. Uže (telefon, tablet) se prelama, a zbirovi
+ * idu u svoj red na kraju, da „Zatvori“ uvek ostane u prozoru: pun ekran je `position: fixed`, pa se do dugmeta van prozora ne može
+ * doći skrolovanjem, a telefon nema Esc.
  */
+export const PRELOM_TRAKE_PX = 1100;
 export const STIL_TRAKE = `
     .traka { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 12px; font-size: 14px; }
     .traka > * { flex-shrink: 0; }
-    .traka .naslov { font-size: 15px; }
+    .traka .naslov { flex-shrink: 1; min-width: 0; max-width: 40%; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .traka .zbirovi { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: ${PRELOM_TRAKE_PX}px) {
+      .traka { flex-wrap: wrap; }
+      .traka > * { max-width: 100%; }
+      .traka .naslov { max-width: 100%; }
+      .traka .zbirovi { flex-basis: 100%; order: 1; }
+    }
     .napomena { flex-basis: 100%; margin: 0; font-size: 12px; }
     .druga { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 13px; }
 `;

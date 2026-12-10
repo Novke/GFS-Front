@@ -114,6 +114,15 @@ export function kratakNaziv(naziv: string): string {
   return veliko.length > 18 ? `${veliko.slice(0, 17).trimEnd()}…` : veliko;
 }
 
+/**
+ * Oznaka testa u Učionici jednog testa i u porukama konzole (spec 8.: ista kao u Učionici uživo): kratak naziv **tipa** testa
+ * („1. kolokvijum – teorija“ -> „Teorija“). Bez tipa uzima deo naziva konzole pre prvog „ · “, jer strana šalje
+ * „{tip} · {predmet} · {grupa}“, a ceo taj naziv bi dao „Teorija · Uvod u…“.
+ */
+export function oznakaTesta(tipTesta: string, naziv: string): string {
+  return kratakNaziv(tipTesta.trim() || naziv.split(' · ')[0]);
+}
+
 /** Test za `kratkiNazivi`: `pocetak` je početak smene (`pocetakSmene`), `null` ili bez njega dok konzola nije stigla. */
 export type TestZaOznaku = Pick<TestUcionice, 'testId' | 'naziv' | 'grupa'> & { pocetak?: string | null };
 
