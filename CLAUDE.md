@@ -312,7 +312,7 @@ the front only routes and shows.
   - **Allow-list** (`DOZVOLJENO_PO_FEATURE['features/nalog']` in `eslint-rules/javna-ruta-konfig.js`, each entry read with its own
     imports): `features/uzivo/ui/{polja-zadatka,tekst-formule.component,tekst-formule,format}`, the slide renderer
     `ui/slajd-prikaz.component`, `ui/slajd-za-prikaz` and `features/uzivo/izlaz-iz-izvodjenja` (no imports; also on the
-    `features/uzivo/javno` list), and the PWA modules `core/pwa/{instalacija.pravila,instalacija,uputstvo-instalacije.component,
+    `features/uzivo/javno` list), and the PWA modules `core/pwa/{instalacija.pravila,instalacija,instalirana-aplikacija,uputstvo-instalacije.component,
     service-worker,manifest,push-uredjaj}` (none of them imports `core/api`, `core/state` or a store). Types of a ui component's inputs are re-exported from that ui file
     (`slajd-za-prikaz.ts`, `polja-zadatka.ts`), because `gfs/granice-featurea` also forbids `import type` from another feature's
     `data-access`.
@@ -507,7 +507,8 @@ online-only, the SW exists only for install and push.
 - **`core/pwa/`** (no `core/api`, no store; all on the `features/nalog` allow-list): `instalacija.pravila` (pure detection from
   `userAgent`/`maxTouchPoints`/standalone: `instalirano | ponuda | ios-safari | ios-drugi | android | racunar`, table spec),
   `instalacija` (`PonudaInstalacije`: the `beforeinstallprompt` event is caught already in `index.html`, `window.__gfsPonudaInstalacije`,
-  because it fires before Angular starts), `uputstvo-instalacije.component` (button or the iPhone three-step visual guide, manual "Nije tvoj
+  because it fires before Angular starts), `instalirana-aplikacija` (`uInstaliranojAplikaciji()`, the only standalone check, no imports,
+  also used by the learning-data code, see "Podaci o učenju"), `uputstvo-instalacije.component` (button or the iPhone three-step visual guide, manual "Nije tvoj
   telefon?"), `manifest` (`postaviManifest(document, 'student'|'nastavnik')`, sets `link#gfs-manifest`), `service-worker` (register once with
   scope = base href, `naPushPoruku`), `push-uredjaj` (`PushUredjaj` over a `PushApi`: state `ucitavanje | nepodrzano | samo-iz-aplikacije |
   blokirano | iskljuceno | ukljuceno | greska`; on load it re-syncs browser and server subscription silently and drops one made with an old
@@ -549,7 +550,8 @@ online-only, the SW exists only for install and push.
 ## Podaci o učenju (learning data, student account)
 
 Branch `feature/podaci-o-ucenju` in all three repos. Spec `docs/superpowers/specs/2026-12-04-podaci-o-ucenju-design.md` in `Novke/GFS-deploy`
-(4.1 events, 4.2 visit summary, 4.3 practice, 4.5 the notice, 4.6-4.7 app and push); backend in `GFSSystem/CLAUDE.md`. Only for a **signed-in
+(4.1 events, app and push included, 4.2 visit summary, 4.3 practice, 4.5 the notice, 4.6 retention, 4.7 what is never recorded); backend in
+`GFSSystem/CLAUDE.md`. Only for a **signed-in
 student in the account**: the server records most events itself on the existing paths (subjects, presentations, files, HTML, practice
 checks...); the front sends only what the server cannot see. Everything lives in `features/nalog/data-access/ucenje/`; nothing of it is in the
 initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuring never changes or blocks a page**.
@@ -594,16 +596,19 @@ initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuri
 - **App events (`dogadjaji-naloga.ts`), called from the account shell `NalogTabovi` only for a signed-in student:** the gate is the bell's
   output `prijavljen` (`ZvonoNaloga`, emitted once when `GET obavestenja` first succeeds, the same gate as the SW registration), so a 401 or a
   login page reports nothing; a RACUNAR session (`sesija.racunar()` or the browser marker `racunarUPregledacu()`) reports nothing either.
-  `javiAplikaciju(api, sada, skladiste = localStorage)` sends `APLIKACIJA` only in standalone mode (`matchMedia('(display-mode: standalone)')` or
-  iPhone `navigator.standalone === true`), at most once per **local calendar day** per device (`localStorage` `gfs-aplikacija-dan` =
-  `YYYY-MM-DD`, written only after a 2xx, so a failure retries); broken or missing storage is swallowed and then it sends at most once per
+  `javiAplikaciju(api, sada, skladiste = localStorage)` sends `APLIKACIJA` only in standalone mode (`uInstaliranojAplikaciji()`, below),
+  at most once per **local calendar day** per device (`localStorage` `gfs-aplikacija-dan` = `YYYY-MM-DD`, written only after a 2xx, so a failure retries); broken or missing storage is swallowed and then it sends at most once per
   page load; concurrent calls make one request. The shell checks again on `visibilitychange` -> visible (an app left open overnight).
   `slusajInstalaciju(api, destroyRef)` listens for `appinstalled` (Android and computer; iPhone never fires it, there `APLIKACIJA` is the
-  only sign) and sends `APLIKACIJA_INSTALIRANA`; the listener goes away with the shell. `uAplikaciji` is a copy of the tracker's mode check on
-  purpose (importing the tracker would move its chunk).
-- **Push (`sw.js`, 4.7):** the payload's `vrsta` is kept in the notification data (`niska(p.vrsta, 40)`); on `notificationclick` whose
+  only sign) and sends `APLIKACIJA_INSTALIRANA`; the listener goes away with the shell. The standalone check exists once:
+  `core/pwa/instalirana-aplikacija.ts` `uInstaliranojAplikaciji()` (`matchMedia('(display-mode: standalone)')` or iPhone
+  `navigator.standalone === true`, `false` outside a browser or on an exception; no imports and no parameters, on the `features/nalog`
+  allow-list), used by `javiAplikaciju`, the tracker's `rezim` (`APLIKACIJA` | `PREGLEDAC`), `PonudaInstalacije` and `PushUredjaj`. Keep it
+  that short: it is a chunk of its own (~160 B) in the closure of every page with the tracker (see "Budgets").
+- **Push (`sw.js`, 4.1):** the payload's `vrsta` is kept in the notification data (`niska(p.vrsta, 40)`); on `notificationclick` whose
   `putanja` starts with `nalog` the SW posts `OBAVESTENJE_DODIR` to `new URL('api/public/nalog/dogadjaj', self.registration.scope)` (`POST`,
-  `credentials: 'same-origin'`, `keepalive`, JSON), `detalj` = `vrsta` in lower case and **no `detalj`** without `vrsta`. The fetch runs in
+  `credentials: 'same-origin'`, JSON, **no `keepalive`**: `waitUntil` already keeps the worker alive until the request settles, and
+  `keepalive` inside a worker is not supported the same way everywhere, so a refusal would silently lose the event), `detalj` = `vrsta` in lower case and **no `detalj`** without `vrsta`. The fetch runs in
   parallel with focusing/opening the window inside `event.waitUntil(Promise.all([...]))` and its failure is swallowed, so it never delays or
   breaks the click. Teacher notifications (other paths) send nothing. `PUSH_UKLJUCEN`/`PUSH_ISKLJUCEN` are recorded by the server on the
   existing `PUT`/`DELETE api/public/nalog/push`; the silent re-sync of `PushUredjaj` adds `?sinhronizacija=1` (`ObavestenjaApi.pretplati(cmd,
@@ -612,12 +617,14 @@ initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuri
   `aria-labelledby`) with exactly this sentence (`[data-belezenje-tekst]`, a unit test pins it): „GFS beleži dolaske, odgovore na času,
   vežbanje i korišćenje materijala. Nastavnik to koristi da popravi nastavu i za zbirne preglede bez imena.” Below it a closed `<details>`
   „Šta tačno?” with the plain-language list of what the account records, what is recorded outside the account (only arrival and answers
-  from class), what is never recorded (IP address, exact device and browser, text typed outside task answers) and how long data with the
+  from class, except a file downloaded from the board link while signed in, `FAJL_KOD`), what is never recorded (IP address, exact device and browser, text typed outside task answers) and how long data with the
   name is kept. Change the text only together with the spec's 4.5 and the server's behaviour.
 - **Budgets:** the tracker is one shared lazy chunk (with its rules; `UcenjeApi` is its own ~0.8 kB chunk since the shell imports it
   statically). `e2e/lenji-pregled.spec.ts` gives exactly two growth constants, measured on 2026-12-10: `RAST_MERACA_PREGLEDA` (7 800 B,
   3 200 B gzip) for the presentation review and `RAST_MERACA_MATERIJALA` (7 500 B, 2 650 B gzip) for the HTML material; they are not a general
-  reserve. The initial bundle and the Uživo phone pay nothing (`lenji-editor`, `lenji-formule`).
+  reserve. Since the shared standalone check (its own chunk, ~105 B gzip per closure) the review is 106 107 B / 37 905 B gzip of
+  106 549 / 37 962 and the material 19 302 / 8 473 of 20 079 / 8 533: about 60 B gzip left, so the next growth of either page needs a new
+  decision. The initial bundle and the Uživo phone pay nothing (`lenji-editor`, `lenji-formule`).
 - **Tests:** unit specs next to each file (rules table, tracker with fake timers and a fake `IntersectionObserver`, `UcenjeApi` statuses,
   `dogadjaji-naloga` once per day/storage/concurrency/`appinstalled`, the shell gate in `tabovi.page.spec.ts`, the bell's `prijavljen`,
   `ObavestenjaApi` and `PushUredjaj` flags, the exact Ja sentence). e2e: `fajlovi-nalog.spec.ts` (the review sends the initial summary, then

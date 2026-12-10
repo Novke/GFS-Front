@@ -1,5 +1,7 @@
 import type { DestroyRef } from '@angular/core';
 
+import { uInstaliranojAplikaciji } from '../../../../core/pwa/instalirana-aplikacija';
+
 import type { UcenjeApi } from './ucenje.api';
 
 /** `localStorage`: lokalni dan (`YYYY-MM-DD`) kad je ovaj uređaj poslednji put javio `APLIKACIJA`. */
@@ -20,16 +22,6 @@ let poslatoOvogUcitavanja: string | null = null;
 export function lokalniDan(d: Date): string {
   const dvo = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${dvo(d.getMonth() + 1)}-${dvo(d.getDate())}`;
-}
-
-/** Nalog je otvoren iz instalirane aplikacije: `display-mode: standalone` (Android, računar) ili `navigator.standalone` (iPhone). */
-export function uAplikaciji(): boolean {
-  try {
-    return (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
-      || (typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone === true);
-  } catch {
-    return false;
-  }
 }
 
 function lokalnoSkladiste(): Skladiste {
@@ -60,7 +52,7 @@ function procitajDan(s: Skladiste): string | null | undefined {
  * (`NalogTabovi`), i to tek kad je student prijavljen. Vraća da li je događaj ovim pozivom primljen; nikad ne baca.
  */
 export async function javiAplikaciju(api: ApiDogadjaja, sada: Date = new Date(), skladiste: Skladiste = lokalnoSkladiste()): Promise<boolean> {
-  if (!uAplikaciji()) {
+  if (!uInstaliranojAplikaciji()) {
     return false;
   }
   const dan = lokalniDan(sada);

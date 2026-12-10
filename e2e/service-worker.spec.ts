@@ -77,10 +77,10 @@ function pokreni(o: { opseg?: string; fetch?: (url: string, opcije: RequestInit)
 const krug = () => new Promise(r => setImmediate(r));
 
 const DOGADJAJ = 'https://gfs.example.test/api/public/nalog/dogadjaj';
+/** Bez `keepalive`: `event.waitUntil` drži worker živim do kraja zahteva, a `keepalive` u workeru pregledači ne podržavaju isto. */
 const opcijeDogadjaja = (telo: unknown) => ({
   method: 'POST',
   credentials: 'same-origin',
-  keepalive: true,
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(telo),
 });
@@ -110,6 +110,7 @@ test.describe('service worker: obaveštenja i dodir (sw.js)', () => {
     sw.klik({ putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' });
     await sw.zavrseno();
     expect(sw.pozivi).toEqual([{ url: DOGADJAJ, opcije: opcijeDogadjaja({ vrsta: 'OBAVESTENJE_DODIR', detalj: 'otkazan_cas' }) }]);
+    expect(sw.pozivi[0].opcije).not.toHaveProperty('keepalive');
     expect(sw.otvoreni).toEqual(['https://gfs.example.test/nalog/cas']);
   });
 

@@ -1,9 +1,11 @@
 import type { DestroyRef } from '@angular/core';
 
+import { uInstaliranojAplikaciji } from '../../../../core/pwa/instalirana-aplikacija';
+
 import {
   aktivnaSekunda, NAJVISE_ID, noviIdPosete, novaPoseta, prekidTikova, SAZETAK_MS, slajdVidjen,
 } from './pracenje-posete.pravila';
-import type { RezimPosete, SazetakPosete, UcenjeApi, VrstaPosete } from './ucenje.api';
+import type { SazetakPosete, UcenjeApi, VrstaPosete } from './ucenje.api';
 
 /** Šta strana meri. Slajdovi samo uz `PREZENTACIJA`, okvir samo uz `HTML`. */
 export interface OpcijePracenja {
@@ -347,7 +349,7 @@ export class PracenjePosete {
       // Tik nije poravnat sa početkom nove posete, pa brojač može za sekundu da prestigne sat; server bi ga isto odsekao.
       aktivnoSekundi: Math.min(this.aktivnoSekundi, ukupno),
       ukupnoSekundi: ukupno,
-      rezim: rezimPrikaza(),
+      rezim: uInstaliranojAplikaciji() ? 'APLIKACIJA' : 'PREGLEDAC',
     };
     if (this.opcije.vrsta === 'PREZENTACIJA') {
       const n = this.opcije.slajdovaUkupno;
@@ -419,17 +421,6 @@ function pregledacPodrzava(): boolean {
 
 function vidljivo(): boolean {
   return document.visibilityState === 'visible';
-}
-
-/** Instalirana aplikacija: `display-mode: standalone` (Android, računar) ili `navigator.standalone` (iPhone sa početnog ekrana). */
-function rezimPrikaza(): RezimPosete {
-  try {
-    const standalone = (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
-      || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    return standalone ? 'APLIKACIJA' : 'PREGLEDAC';
-  } catch {
-    return 'PREGLEDAC';
-  }
 }
 
 /** Id iz `data-slajd`: samo nenegativan ceo broj zapisan ciframa (kao `[attr.data-slajd]="s.id"`). */

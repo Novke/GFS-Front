@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { uredjajIz } from './instalacija.pravila';
+import { uInstaliranojAplikaciji } from './instalirana-aplikacija';
 import { spremnaRegistracija } from './service-worker';
 
 /** `GET .../push` (ugovor u planu „Aplikacija i obaveštenja“): VAPID javni ključ (base64url) i ima li ovaj uređaj pretplatu. */
@@ -39,11 +40,6 @@ export type StanjePusha = 'ucitavanje' | 'nepodrzano' | 'samo-iz-aplikacije' | '
 export function imaPush(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window
     && 'Notification' in window;
-}
-
-function standalone(): boolean {
-  return (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
-    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
 /** base64url (bez dopune) u bajtove, za `applicationServerKey`. */
@@ -97,7 +93,7 @@ export class PushUredjaj {
     this.poruka.set(null);
     if (!imaPush()) {
       const iphone = uredjajIz(navigator.userAgent, navigator.maxTouchPoints ?? 0) === 'iphone';
-      this.stanje.set(iphone && !standalone() ? 'samo-iz-aplikacije' : 'nepodrzano');
+      this.stanje.set(iphone && !uInstaliranojAplikaciji() ? 'samo-iz-aplikacije' : 'nepodrzano');
       return;
     }
     this.stanje.set('ucitavanje');

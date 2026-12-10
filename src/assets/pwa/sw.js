@@ -62,7 +62,11 @@ function procitaj(data) {
   };
 }
 
-/** Dodir na obaveštenje iz naloga studenta (`nalog`, `nalog/...`, `nalog?...`): `OBAVESTENJE_DODIR`, detalj = vrsta malim slovima. */
+/**
+ * Dodir na obaveštenje iz naloga studenta (`nalog`, `nalog/...`, `nalog?...`): `OBAVESTENJE_DODIR`, detalj = vrsta malim slovima.
+ * Bez `keepalive`: `event.waitUntil` već drži worker živim dok se zahtev ne završi, a podrška za `keepalive` u workeru se razlikuje
+ * po pregledačima (odbijen zahtev bi tiho izgubio događaj).
+ */
 function javiDodir(podaci) {
   const putanja = podaci && podaci.putanja;
   if (typeof putanja !== 'string' || !/^nalog(?:[/?#]|$)/.test(putanja)) {
@@ -76,7 +80,6 @@ function javiDodir(podaci) {
     return fetch(new URL('api/public/nalog/dogadjaj', self.registration.scope), {
       method: 'POST',
       credentials: 'same-origin',
-      keepalive: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(telo),
     }).catch(() => undefined);

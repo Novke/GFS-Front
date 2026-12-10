@@ -139,10 +139,14 @@ describe('JaPage', () => {
     const spisak = detalji.textContent!.replace(/\s+/gu, ' ');
     for (const deo of [
       'Kad ulaziš u nalog', 'koliko dugo', 'slajdove', 'tačan odgovor', 'Kako vežbaš', 'preskačeš', 'linka na tabli',
-      'aplikaciju', 'obaveštenja', 'Van naloga', 'dolazak i odgovore', 'IP adresu', 'zamenjuje brojem',
+      'aplikaciju', 'obaveštenja', 'IP adresu', 'zamenjuje brojem',
     ]) {
       expect(spisak).toContain(deo);
     }
+    // Van naloga: izuzetak je fajl sa linka na tabli dok je student prijavljen (isti kao stavka spiska gore).
+    expect(spisak).toContain(
+      'Van naloga (osim fajla sa linka na tabli dok si prijavljen) GFS beleži samo ono što već čuva sa časa: dolazak i odgovore.',
+    );
   });
 
   it('GET ja 401: prijava sa povratkom na tab Ja', async () => {
