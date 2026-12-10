@@ -183,7 +183,7 @@ export class PrijavaPage {
   });
   protected readonly salje = signal(false);
   protected readonly greska = signal<string | null>(null);
-  /** Veza za studente: `/nalog`, sa `nazad` samo kad je javna putanja (`uzivo/...`, `upis/...`, `nalog`). */
+  /** Veza za studente: `/nalog`, sa `nazad` samo kad je javna putanja (`uzivo/...`, `upis/...`, `nalog`) ili tačno `test` (T21). */
   protected readonly upitZaStudenta = computed(() => {
     const cilj = javnoNazad(this.nazad());
     return cilj === null ? {} : { nazad: cilj };

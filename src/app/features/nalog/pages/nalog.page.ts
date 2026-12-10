@@ -48,12 +48,12 @@ export { NALOG_POCETNA };
  * (`NalogApi`); ESLint `gfs/javna-ruta-uvozi` drži uvoze, e2e `nalog.spec.ts` mrežu.
  *
  * Na prvom učitavanju `GET stanje` bira korak. Prijavljen student bez `nazad` odmah ide na tab Početna (`nalog/pocetna`;
- * nalog, uređaji i odjava su na tabu Ja). Posle uspešne prijave ide na `nazad` (query,
- * `withComponentInputBinding`) ako ga `javnoNazad` pusti (samo relativna putanja javne rute: `uzivo`, `upis`, `nalog`, npr.
- * `uzivo/ABC123`), inače na tab Početna; spoljni ili apsolutni URL i nastavnička ruta se nikad ne otvaraju, a `nazad` na ovu
- * istu stranicu (`nalog`) je tab Početna. Već prijavljen student sa `nazad` dobija "Nastavi" (`GET ja` za ime; bez automatskog skoka,
- * pa nema petlje ako ga ciljna strana vrati ovde). Greške servera (401, 429, 503) su doslovno u baneru koraka; mreža i
- * ostale 5xx opšte poruke. Poruku posle odjave (tab Ja) donosi stanje istorije (`info`).
+ * nalog, uređaji i odjava su na tabu Ja). Posle uspešne prijave ide na `nazad` (query, `withComponentInputBinding`) ako ga
+ * `javnoNazad` pusti (samo relativna putanja javne rute: `uzivo`, `upis`, `nalog`, ili tačno `test` (T21), npr. `uzivo/ABC123`),
+ * inače na tab Početna; spoljni ili apsolutni URL i nastavnička ruta se nikad ne otvaraju, a `nazad` na ovu istu stranicu (`nalog`)
+ * je tab Početna. Već prijavljen student sa `nazad` dobija "Nastavi" (`GET ja` za ime; bez automatskog skoka, pa nema petlje ako
+ * ga ciljna strana vrati ovde). Greške servera (401, 429, 503) su doslovno u baneru koraka; mreža i ostale 5xx opšte poruke.
+ * Poruku posle odjave (tab Ja, traka „Odjavi se” ili strana testa) donosi stanje istorije (`info`).
  *
  * Prijava na računaru (spec „Prijava na računaru” 5.2 i 5.6): na koracima `indeks` i `kod`, iznad okvira, stoji kartica „Radiš
  * test u učionici?” (`TestUTokuKartica` bez `uNalogu`: na računaru pita `test-u-toku`, dugme je link na `/test`). Korak koda ima
@@ -183,7 +183,7 @@ export class NalogPage {
   protected readonly pomoc = signal<string | null>(null);
   protected readonly pomocSalje = signal(false);
   protected readonly ja = signal<StudentJa | null>(null);
-  /** Poruka posle odjave (na koraku indeksa): tab Ja je šalje kroz stanje istorije (`{ info }`). */
+  /** Poruka posle odjave (na koraku indeksa): tab Ja, traka „Odjavi se” ili strana testa je šalju kroz stanje istorije (`{ info }`). */
   protected readonly info = signal<string | null>(porukaIzIstorije(inject(Location).getState()));
   /** Javni `nazad` koji ne vodi na ovu istu stranicu (`nalog`, `nalog?...`: posle prijave je to tab Početna). */
   protected readonly nastaviNa = computed(() => {
