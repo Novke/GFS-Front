@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import { API_URL } from '../../../core/api/api-url';
+import { API_URL } from '../../../../core/api/api-url';
 
 /** Vrsta posete (`VrstaPosete` na serveru). */
 export type VrstaPosete = 'PREZENTACIJA' | 'HTML' | 'VEZBANJE' | 'REZULTAT_TESTA';
