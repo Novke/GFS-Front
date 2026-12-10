@@ -6,9 +6,10 @@ import { TestoviApi } from '../../../../core/api/testovi.api';
 import { OnlineTestoviApi } from '../../data-access/online-testovi.api';
 import { KonzolaTesta, OnlineTest, StanjeOnline } from '../../data-access/online.models';
 import { KONZOLA_MS } from '../../data-access/online.pravila';
+import { slovaTestova } from '../kartica-mesta/tekstovi-kartice';
 import {
-  IzborTestova, SPISAK_MS, TestUcionice, VELICINA_SPISKA, ZbirTesta, danasIso, kandidatiIzSpiska, kratakNaziv, kratkiNazivi, prati, sacuvajIzbor,
-  spojiPoStudentu, ucitajIzbor, zbirTesta,
+  IzborTestova, SPISAK_MS, TestUcionice, VELICINA_SPISKA, ZbirTesta, danasIso, kandidatiIzSpiska, kratakNaziv, kratkiNazivi, pocetakSmene, prati,
+  sacuvajIzbor, spojiPoStudentu, ucitajIzbor, zbirTesta,
 } from './ucionica-uzivo.model';
 
 const aktivno = (s: StanjeOnline) => s === 'ULAZ' || s === 'U_TOKU';
@@ -38,10 +39,19 @@ export class UcionicaUzivoStanje {
   readonly sada = signal(Date.now());
 
   readonly praceni = computed(() => this.kandidati().filter(t => prati(t, this.izbor(), this.videniAktivni())));
-  /** kratki nazivi: razlikuju se među praćenim testovima; nepraćen test ima svoj kratak naziv */
+  /**
+   * kratki nazivi (oznake): razlikuju se među praćenim testovima, isti kratak naziv dobija vreme početka smene iz konzole („Teorija
+   * 10:10“; pre prve konzole važi staro pravilo); nepraćen test ima svoj kratak naziv
+   */
   readonly nazivi = computed(() => {
-    const praceni = kratkiNazivi(this.praceni());
+    const konzole = this.konzole();
+    const praceni = kratkiNazivi(this.praceni().map(t => ({ ...t, pocetak: pocetakSmene(konzole.get(t.testId)) })));
     return new Map(this.kandidati().map(t => [t.testId, praceni.get(t.testId) ?? kratakNaziv(t.naziv)]));
+  });
+  /** slova praćenih testova za uske kartice („T“, „T1“ i „T2“ po početku smene) */
+  readonly slova = computed(() => {
+    const konzole = this.konzole();
+    return slovaTestova(this.praceni().map(t => ({ testId: t.testId, kratak: kratakNaziv(t.naziv), pocetak: pocetakSmene(konzole.get(t.testId)) })));
   });
   readonly studenti = computed(() => spojiPoStudentu(
     this.praceni().map(t => ({ testId: t.testId, kratak: this.nazivi().get(t.testId) ?? t.naziv })), this.konzole()));
