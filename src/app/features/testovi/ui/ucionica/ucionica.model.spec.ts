@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { StudentKonzole } from '../../data-access/online.models';
+import type { UcionicaInfo } from '../../../../core/api/ucionice.models';
+import { MestoInfo, StudentKonzole } from '../../data-access/online.models';
 import { PRAG_IZLASKA_S, jeVanTestaSada, vanTestaTekst } from '../../data-access/online.pravila';
 import {
-  PRIKAZ_KLJUC, ORIJENTACIJE, dimenzijeEkrana, polozaj, rotiraj, nerasporedjeni, napoljuDugo, ogranici, postavi, prazanRaspored,
-  sacuvajPrikaz, sacuvajRaspored, sirovoURaspored, ucitajPrikaz, ucitajRaspored, ukloni,
+  IZBOR_KLJUC, PRIKAZ_KLJUC, ORIJENTACIJE, TABLA_KLJUC, celijeMreze, dimenzijeEkrana, izabranaUcionica, polozaj, rotiraj, nerasporedjeni,
+  napoljuDugo, obrisiStareRasporede, ogranici, preseliStareRasporede, rasporedIzServera, sacuvajIzbor, sacuvajPrikaz, sacuvajTablu,
+  sirovoURaspored, ucitajIzbor, ucitajPrikaz, ucitajTablu,
 } from './ucionica.model';
 
 function memorija(): Storage {
@@ -16,6 +18,14 @@ function memorija(): Storage {
 }
 
 const student = (id: number, napustanjaSekundi = 0) => ({ studentId: id, napustanjaSekundi }) as StudentKonzole;
+
+const GLAVNA: UcionicaInfo = { id: 1, naziv: 'Glavna učionica', redovi: 5, kolone: 3, glavna: true, racunara: 0 };
+const NOVA: UcionicaInfo = { id: 2, naziv: 'Nova učionica', redovi: 4, kolone: 6, glavna: false, racunara: 3 };
+
+function mesto(ucionicaId: number, red: number, kolona: number, postavljeno = '2026-12-09T10:12:00'): MestoInfo {
+  return { ucionicaId, ucionica: ucionicaId === 1 ? GLAVNA.naziv : NOVA.naziv, red, kolona, postavio: 'NASTAVNIK', postavljeno };
+}
+const saMestom = (id: number, m: MestoInfo | null | undefined) => ({ studentId: id, mesto: m });
 
 describe('učionica: model', () => {
   it('preslikavanje (klupa, računar) u mesto na ekranu za sve četiri orijentacije (5 klupa × 3 računara)', () => {
@@ -48,18 +58,42 @@ describe('učionica: model', () => {
 
   it('rotacija ide levo → dole → desno → gore → levo, a raspored studenata ostaje isti', () => {
     expect(['levo', 'dole', 'desno', 'gore'].map(o => rotiraj(o as never))).toEqual(['dole', 'desno', 'gore', 'levo']);
-    const r = postavi(prazanRaspored(), '2-3', 5);
-    const posle = { ...r, tabla: rotiraj(r.tabla) };
+    const r = rasporedIzServera(GLAVNA, 'levo', [saMestom(5, mesto(1, 2, 3))]);
+    const posle = rasporedIzServera(GLAVNA, rotiraj(r.tabla), [saMestom(5, mesto(1, 2, 3))]);
+    expect(posle.tabla).toBe('dole');
     expect(posle.mesta).toEqual(r.mesta);
     expect(nerasporedjeni([student(5)], posle)).toHaveLength(0);
   });
 
-  it('podrazumevana tabla je levo i pamti se sa rasporedom', () => {
-    expect(prazanRaspored().tabla).toBe('levo');
+  it('tabla se pamti po učionici, podrazumevano levo; pokvaren zapis daje levo', () => {
     const s = memorija();
-    sacuvajRaspored(4, { redovi: 5, kolone: 3, tabla: 'gore', mesta: {} }, s);
-    expect(ucitajRaspored(4, s).tabla).toBe('gore');
-    expect(sirovoURaspored({ tabla: 'x' }).tabla).toBe('levo');
+    expect(ucitajTablu(1, s)).toBe('levo');
+    sacuvajTablu(1, 'gore', s);
+    sacuvajTablu(2, 'dole', s);
+    expect(ucitajTablu(1, s)).toBe('gore');
+    expect(ucitajTablu(2, s)).toBe('dole');
+    expect(JSON.parse(s.getItem(TABLA_KLJUC)!)).toEqual({ 1: 'gore', 2: 'dole' });
+    s.setItem(TABLA_KLJUC, JSON.stringify({ 1: 'koso', 2: 'desno' }));
+    expect(ucitajTablu(1, s)).toBe('levo');
+    expect(ucitajTablu(2, s)).toBe('desno');
+    s.setItem(TABLA_KLJUC, '{nije json');
+    expect(ucitajTablu(2, s)).toBe('levo');
+    sacuvajTablu(3, 'desno', s);
+    expect(JSON.parse(s.getItem(TABLA_KLJUC)!)).toEqual({ 3: 'desno' });
+  });
+
+  it('izbor učionice: id se pamti, nepoznata ili obrisana učionica daje glavnu', () => {
+    const s = memorija();
+    expect(ucitajIzbor(s)).toBeNull();
+    sacuvajIzbor(2, s);
+    expect(s.getItem(IZBOR_KLJUC)).toBe('2');
+    expect(ucitajIzbor(s)).toBe(2);
+    s.setItem(IZBOR_KLJUC, 'x');
+    expect(ucitajIzbor(s)).toBeNull();
+    expect(izabranaUcionica([GLAVNA, NOVA], 2)).toBe(NOVA);
+    expect(izabranaUcionica([GLAVNA, NOVA], null)).toBe(GLAVNA);
+    expect(izabranaUcionica([NOVA, GLAVNA], 9)).toBe(GLAVNA);
+    expect(izabranaUcionica([], 2)).toBeNull();
   });
 
   it('dimenzije su ograničene na 1–10', () => {
@@ -71,43 +105,116 @@ describe('učionica: model', () => {
     expect(napoljuDugo(student(1, PRAG_IZLASKA_S))).toBe(true);
   });
 
-  it('dodela: student ima jedno mesto, premeštanje oslobađa staro, zauzeto se menja', () => {
-    let r = postavi(prazanRaspored(), '1-1', 7);
-    r = postavi(r, '2-2', 7);
-    expect(r.mesta).toEqual({ '2-2': 7 });
-    r = postavi(r, '1-1', 8);
-    r = postavi(r, '1-1', 7); // 7 sa 2-2 na zauzeto 1-1: zamena
-    expect(r.mesta).toEqual({ '1-1': 7, '2-2': 8 });
+  it('mreža iz mesta sa servera: samo mesta izabrane učionice, unutar veličine; ostali su bez mesta', () => {
+    const studenti = [
+      saMestom(1, mesto(1, 2, 3)),
+      saMestom(2, mesto(2, 1, 1)), // druga učionica: ne crta se ovde
+      saMestom(3, mesto(1, 6, 1)), // van veličine 5 × 3: vodi se kao bez mesta
+      saMestom(4, null),
+      saMestom(5, undefined), // starija konzola bez polja
+    ];
+    const r = rasporedIzServera(GLAVNA, 'dole', studenti);
+    expect(r).toEqual({ redovi: 5, kolone: 3, tabla: 'dole', mesta: { '2-3': 1 } });
+    expect(nerasporedjeni(studenti, r).map(s => s.studentId)).toEqual([2, 3, 4, 5]);
+    const celija = celijeMreze(r, studenti).find(c => c.kljuc === '2-3')!;
+    expect(celija.student?.studentId).toBe(1);
+    expect(celija.naziv).toBe('Klupa 2 · 3');
+
+    const druga = rasporedIzServera(NOVA, 'levo', studenti);
+    expect(druga).toEqual({ redovi: 4, kolone: 6, tabla: 'levo', mesta: { '1-1': 2 } });
   });
 
-  it('uklanjanje vraća studenta među nerasporedjene', () => {
-    const studenti = [student(1), student(2)];
-    let r = postavi(prazanRaspored(), '1-1', 1);
-    expect(nerasporedjeni(studenti, r).map(s => s.studentId)).toEqual([2]);
-    r = ukloni(r, '1-1');
-    expect(nerasporedjeni(studenti, r).map(s => s.studentId)).toEqual([1, 2]);
+  it('dva studenta na istom mestu (stari podaci): mesto dobija novije postavljanje, isto vreme manji id studenta', () => {
+    const r = rasporedIzServera(GLAVNA, 'levo', [
+      saMestom(7, mesto(1, 1, 1, '2026-12-09T10:12:00')),
+      saMestom(8, mesto(1, 1, 1, '2026-12-09T10:14:00')),
+      saMestom(4, mesto(1, 2, 2, '2026-12-09T10:00:00')),
+      saMestom(3, mesto(1, 2, 2, '2026-12-09T10:00:00')),
+    ]);
+    expect(r.mesta).toEqual({ '1-1': 8, '2-2': 3 });
   });
 
-  it('smanjenje mreže: student van mreže je opet nerasporedjen, a mesto se vraća sa povećanjem', () => {
-    const r = postavi(prazanRaspored(), '5-3', 1);
-    const manja = { ...r, redovi: 4 };
-    expect(nerasporedjeni([student(1)], manja)).toHaveLength(1);
-    expect(nerasporedjeni([student(1)], { ...manja, redovi: 5 })).toHaveLength(0);
-  });
-
-  it('raspored se čuva i čita po testu', () => {
-    const s = memorija();
-    sacuvajRaspored(1, { redovi: 6, kolone: 2, tabla: 'dole', mesta: { '1-2': 9 } }, s);
-    expect(ucitajRaspored(1, s)).toEqual({ redovi: 6, kolone: 2, tabla: 'dole', mesta: { '1-2': 9 } });
-    expect(ucitajRaspored(2, s)).toEqual(prazanRaspored());
-  });
-
-  it('pokvaren zapis daje prazan raspored, a loši unosi se odbacuju', () => {
-    const s = memorija();
-    s.setItem('gfs.ucionica.raspored.v1.3', '{nije json');
-    expect(ucitajRaspored(3, s)).toEqual(prazanRaspored());
+  it('pokvaren stari zapis se čita kao prazan raspored, a loši unosi se odbacuju', () => {
+    expect(sirovoURaspored('nije objekat')).toEqual({ redovi: 5, kolone: 3, tabla: 'levo', mesta: {} });
     expect(sirovoURaspored({ redovi: 99, kolone: 'x', mesta: { '1-1': 4, 'a': 5, '2-1': 4, '3-1': 'z' } }))
       .toEqual({ redovi: 10, kolone: 3, tabla: 'levo', mesta: { '1-1': 4 } });
+  });
+
+  describe('stari rasporedi iz pregledača (8.8)', () => {
+    const OSTALI = { 'gfs-racunar': 'r1', 'gfs-mesto': '2-3', [PRIKAZ_KLJUC]: 'ucionica', 'gfs.ucionica-uzivo.testovi.v1': '{"7":true}' };
+    const stari = (redovi: number, kolone: number, tabla = 'levo') => JSON.stringify({ redovi, kolone, tabla, mesta: { '1-1': 4 } });
+
+    function saOstalima(): Storage {
+      const s = memorija();
+      for (const [k, v] of Object.entries(OSTALI)) s.setItem(k, v);
+      return s;
+    }
+
+    function ostaliNetaknuti(s: Storage): void {
+      for (const [k, v] of Object.entries(OSTALI)) expect(s.getItem(k)).toBe(v);
+    }
+
+    it('tabla iz gfs.ucionica-uzivo.v1, ponuda veličine za glavnu 5 × 3; stari ključevi ostaju do odgovora', () => {
+      const s = saOstalima();
+      s.setItem('gfs.ucionica-uzivo.v1', stari(8, 4, 'gore'));
+      s.setItem('gfs.ucionica.raspored.v1.12', stari(10, 10, 'desno'));
+      expect(preseliStareRasporede(GLAVNA, s)).toEqual({ redovi: 8, kolone: 4 });
+      expect(ucitajTablu(1, s)).toBe('gore');
+      expect(s.getItem('gfs.ucionica-uzivo.v1')).not.toBeNull();
+      expect(s.getItem('gfs.ucionica.raspored.v1.12')).not.toBeNull();
+
+      obrisiStareRasporede(s);
+      expect(s.getItem('gfs.ucionica-uzivo.v1')).toBeNull();
+      expect(s.getItem('gfs.ucionica.raspored.v1.12')).toBeNull();
+      ostaliNetaknuti(s);
+      // posle odgovora nema više ničega da se nudi
+      expect(preseliStareRasporede(GLAVNA, s)).toBeNull();
+      expect(ucitajTablu(1, s)).toBe('gore');
+    });
+
+    it('bez rasporeda Učionice uživo: tabla i veličina iz najveće mreže po testu (isto: noviji test)', () => {
+      const s = saOstalima();
+      s.setItem('gfs.ucionica.raspored.v1.3', stari(4, 3, 'gore'));
+      s.setItem('gfs.ucionica.raspored.v1.12', stari(6, 4, 'dole'));
+      s.setItem('gfs.ucionica.raspored.v1.15', stari(8, 3, 'desno'));
+      s.setItem('gfs.ucionica.raspored.v1.9', stari(3, 8, 'gore'));
+      s.setItem('gfs.ucionica.raspored.v1.20', stari(2, 2, 'gore')); // noviji, ali manji
+      expect(preseliStareRasporede(GLAVNA, s)).toEqual({ redovi: 8, kolone: 3 });
+      expect(ucitajTablu(1, s)).toBe('desno');
+    });
+
+    it('tabla se ne prepisuje kad glavna već ima vrednost', () => {
+      const s = saOstalima();
+      sacuvajTablu(1, 'dole', s);
+      s.setItem('gfs.ucionica-uzivo.v1', stari(8, 4, 'gore'));
+      preseliStareRasporede(GLAVNA, s);
+      expect(ucitajTablu(1, s)).toBe('dole');
+    });
+
+    it('bez ponude (glavna nije 5 × 3, ili stari raspored iste veličine) briše stare ključeve odmah', () => {
+      const s = saOstalima();
+      s.setItem('gfs.ucionica-uzivo.v1', stari(8, 4, 'gore'));
+      s.setItem('gfs.ucionica.raspored.v1.12', stari(6, 4));
+      expect(preseliStareRasporede({ ...GLAVNA, redovi: 6 }, s)).toBeNull();
+      expect(ucitajTablu(1, s)).toBe('gore');
+      expect(s.getItem('gfs.ucionica-uzivo.v1')).toBeNull();
+      expect(s.getItem('gfs.ucionica.raspored.v1.12')).toBeNull();
+      ostaliNetaknuti(s);
+
+      const t = saOstalima();
+      t.setItem('gfs.ucionica.raspored.v1.4', stari(5, 3, 'desno'));
+      expect(preseliStareRasporede(GLAVNA, t)).toBeNull();
+      expect(ucitajTablu(1, t)).toBe('desno');
+      expect(t.getItem('gfs.ucionica.raspored.v1.4')).toBeNull();
+      ostaliNetaknuti(t);
+    });
+
+    it('bez starih ključeva ne menja ništa', () => {
+      const s = saOstalima();
+      expect(preseliStareRasporede(GLAVNA, s)).toBeNull();
+      expect(s.getItem(TABLA_KLJUC)).toBeNull();
+      expect(s.length).toBe(Object.keys(OSTALI).length);
+    });
   });
 
   it('prekidač prikaza: podrazumevano tabela, izbor se pamti', () => {

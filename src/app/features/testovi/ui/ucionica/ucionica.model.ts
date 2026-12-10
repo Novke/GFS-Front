@@ -1,4 +1,5 @@
-import { StudentKonzole } from '../../data-access/online.models';
+import type { UcionicaInfo } from '../../../../core/api/ucionice.models';
+import { MestoInfo, StudentKonzole } from '../../data-access/online.models';
 import { PRAG_IZLASKA_S } from '../../data-access/online.pravila';
 
 
@@ -11,9 +12,18 @@ export type PrikazKonzole = 'tabela' | 'ucionica';
 
 /** Ključ u localStorage; van `gfs.prefs.v1` (`PreferencesStore`), da postavka ne ulazi u početni paket aplikacije. */
 export const PRIKAZ_KLJUC = 'gfs.konzola-prikaz.v1';
-export const rasporedKljuc = (testId: number): string => `gfs.ucionica.raspored.v1.${testId}`;
+/** Izabrana učionica u ovom pregledaču (id kao tekst); nema je ili je obrisana → glavna. */
+export const IZBOR_KLJUC = 'gfs.ucionica.izbor.v1';
+/** Strana table po učionici (`{ "<ucionicaId>": "levo" }`); samo prikaz, zato u pregledaču. */
+export const TABLA_KLJUC = 'gfs.ucionica.tabla.v1';
+/** Stari ključevi rasporeda iz pregledača (pre mesta na serveru); `preseliStareRasporede` ih jednom prenese i obriše. */
+const STARI_UZIVO = 'gfs.ucionica-uzivo.v1';
+const STARI_PREFIKS = 'gfs.ucionica.raspored.v1.';
 
-/** Raspored jednog testa: `mesta` mapira „red-kolona“ (od 1) u `studentId`. Čuva se samo u pregledaču nastavnika. */
+/**
+ * Prikaz mreže jedne učionice: veličina učionice sa servera, strana table iz pregledača i `mesta` („red-kolona“ od 1 → `studentId`)
+ * izvedena iz mesta studenata u konzoli (`rasporedIzServera`). Ne čuva se nigde; mesto menja samo server (`PUT …/mesto`).
+ */
 export interface Raspored {
   redovi: number;
   kolone: number;
@@ -81,23 +91,6 @@ export function mestoStudenta(r: Raspored, studentId: number): string | null {
   return null;
 }
 
-/** Student je na mestu: bez ijednog drugog mesta. Zauzeto mesto drugog studenta se menja (taj ostaje bez mesta) ili, ako je student došao sa drugog mesta, zamenjuje. */
-export function postavi(r: Raspored, kljuc: string, studentId: number): Raspored {
-  const mesta = { ...r.mesta };
-  const staro = Object.entries(mesta).find(([, id]) => id === studentId)?.[0] ?? null;
-  const izbacen = mesta[kljuc];
-  if (staro !== null) delete mesta[staro];
-  mesta[kljuc] = studentId;
-  if (staro !== null && izbacen !== undefined && izbacen !== studentId) mesta[staro] = izbacen;
-  return { ...r, mesta };
-}
-
-export function ukloni(r: Raspored, kljuc: string): Raspored {
-  const mesta = { ...r.mesta };
-  delete mesta[kljuc];
-  return { ...r, mesta };
-}
-
 /** Mesto u mreži sa studentom (ili `null`); isti oblik za karticu jednog testa i spojenu karticu Učionice uživo. */
 export interface CelijaMreze<T> {
   /** klupa (red) i računar (kolona) kako ih numeriše oznaka mesta */
@@ -126,7 +119,7 @@ export function celijeMreze<T extends Pick<StudentKonzole, 'studentId'>>(r: Rasp
   return sva.sort((a, b) => a.ekranRed - b.ekranRed || a.ekranKolona - b.ekranKolona);
 }
 
-/** Studenti bez mesta u vidljivoj mreži (i oni čije je mesto ostalo van mreže posle smanjenja). */
+/** Studenti bez mesta u ovoj mreži (bez mesta, u drugoj učionici ili van njene veličine). */
 export function nerasporedjeni<T extends Pick<StudentKonzole, 'studentId'>>(studenti: readonly T[], r: Raspored): T[] {
   return studenti.filter(s => mestoStudenta(r, s.studentId) === null);
 }
@@ -135,6 +128,7 @@ export function sirovoUPrikaz(v: unknown): PrikazKonzole {
   return v === 'ucionica' ? 'ucionica' : 'tabela';
 }
 
+/** Stari zapis rasporeda iz pregledača (pre mesta na serveru); čita ga samo `preseliStareRasporede`. */
 export function sirovoURaspored(v: unknown): Raspored {
   if (typeof v !== 'object' || v === null) return prazanRaspored();
   const o = v as Record<string, unknown>;
@@ -180,29 +174,144 @@ export function sacuvajPrikaz(p: PrikazKonzole, s: Storage | null = skladiste())
   }
 }
 
-export function ucitajRaspored(testId: number, s: Storage | null = skladiste()): Raspored {
-  return ucitajRasporedPoKljucu(rasporedKljuc(testId), s);
+function procitajJson(kljuc: string, s: Storage): unknown {
+  const t = s.getItem(kljuc);
+  return t === null ? null : JSON.parse(t);
 }
 
-export function sacuvajRaspored(testId: number, r: Raspored, s: Storage | null = skladiste()): void {
-  sacuvajRasporedPoKljucu(rasporedKljuc(testId), r, s);
-}
-
-/** Raspored pod bilo kojim ključem (Učionica jednog testa: `rasporedKljuc(testId)`; Učionica uživo: jedan ključ za sve testove). */
-export function ucitajRasporedPoKljucu(kljuc: string, s: Storage | null = skladiste()): Raspored {
+export function ucitajIzbor(s: Storage | null = skladiste()): number | null {
   try {
-    const t = s?.getItem(kljuc);
-    return t ? sirovoURaspored(JSON.parse(t)) : prazanRaspored();
+    const t = s?.getItem(IZBOR_KLJUC) ?? null;
+    return t !== null && /^\d{1,15}$/u.test(t) ? Number(t) : null;
   } catch {
-    return prazanRaspored();
+    return null;
   }
 }
 
-export function sacuvajRasporedPoKljucu(kljuc: string, r: Raspored, s: Storage | null = skladiste()): void {
+export function sacuvajIzbor(id: number, s: Storage | null = skladiste()): void {
   try {
-    s?.setItem(kljuc, JSON.stringify(r));
+    s?.setItem(IZBOR_KLJUC, String(id));
+  } catch {
+    // pun ili zabranjen localStorage: izbor važi do zatvaranja taba
+  }
+}
+
+/** Izabrana učionica; nepoznat izbor (obrisana učionica, prvi put) daje glavnu. `null` dok spisak nije učitan. */
+export function izabranaUcionica(ucionice: readonly UcionicaInfo[], izbor: number | null): UcionicaInfo | null {
+  return ucionice.find(u => u.id === izbor) ?? ucionice.find(u => u.glavna) ?? ucionice[0] ?? null;
+}
+
+function sveTable(s: Storage): Record<string, unknown> {
+  try {
+    const v = procitajJson(TABLA_KLJUC, s);
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+
+function tablaIz(v: unknown): Orijentacija | null {
+  return ORIJENTACIJE.find(o => o === v) ?? null;
+}
+
+export function ucitajTablu(ucionicaId: number, s: Storage | null = skladiste()): Orijentacija {
+  return (s && tablaIz(sveTable(s)[String(ucionicaId)])) ?? POCETNA_ORIJENTACIJA;
+}
+
+export function sacuvajTablu(ucionicaId: number, o: Orijentacija, s: Storage | null = skladiste()): void {
+  if (!s) return;
+  try {
+    s.setItem(TABLA_KLJUC, JSON.stringify({ ...sveTable(s), [String(ucionicaId)]: o }));
   } catch {
     // pun ili zabranjen localStorage
+  }
+}
+
+/**
+ * Mreža učionice `u` iz mesta studenata sa servera: samo mesta u toj učionici i unutar njene veličine; svi ostali (bez mesta, u drugoj
+ * učionici, van veličine, starija konzola bez polja `mesto`) su za ovu mrežu „bez mesta“ (`nerasporedjeni`). Dva studenta na istom
+ * mestu (server to u jednoj smeni ne dozvoljava) rešava novije `postavljeno`, pa manji `studentId`.
+ */
+export function rasporedIzServera(
+  u: UcionicaInfo, tabla: Orijentacija, studenti: readonly { studentId: number; mesto?: MestoInfo | null }[],
+): Raspored {
+  const mesta: Record<string, number> = {};
+  const kad = new Map<string, string>();
+  for (const { studentId, mesto: m } of studenti) {
+    if (!m || m.ucionicaId !== u.id || m.red < 1 || m.red > u.redovi || m.kolona < 1 || m.kolona > u.kolone) continue;
+    const k = kljucMesta(m.red, m.kolona);
+    const pre = mesta[k];
+    const novije = pre === undefined || m.postavljeno > kad.get(k)! || (m.postavljeno === kad.get(k) && studentId < pre);
+    if (novije) {
+      mesta[k] = studentId;
+      kad.set(k, m.postavljeno);
+    }
+  }
+  return { redovi: u.redovi, kolone: u.kolone, tabla, mesta };
+}
+
+/** Stari ključevi rasporeda (`gfs.ucionica-uzivo.v1` i `gfs.ucionica.raspored.v1.<testId>`), po `testId` opadajuće. */
+function stariKljucevi(s: Storage): string[] {
+  const kljucevi: string[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const k = s.key(i);
+    if (k !== null && (k === STARI_UZIVO || k.startsWith(STARI_PREFIKS))) kljucevi.push(k);
+  }
+  const broj = (k: string) => (k === STARI_UZIVO ? Number.POSITIVE_INFINITY : Number(k.slice(STARI_PREFIKS.length)) || 0);
+  return kljucevi.sort((a, b) => broj(b) - broj(a));
+}
+
+function stariRaspored(kljuc: string, s: Storage): Raspored | null {
+  try {
+    const v = procitajJson(kljuc, s);
+    return v === null ? null : sirovoURaspored(v);
+  } catch {
+    return null;
+  }
+}
+
+/** Raspored Učionice uživo, a bez njega najveća mreža po testu (iste veličine: noviji test). */
+function izvorStarog(s: Storage): Raspored | null {
+  const uzivo = stariRaspored(STARI_UZIVO, s);
+  if (uzivo) return uzivo;
+  let najveci: Raspored | null = null;
+  for (const k of stariKljucevi(s)) {
+    const r = k === STARI_UZIVO ? null : stariRaspored(k, s);
+    if (r && (!najveci || r.redovi * r.kolone > najveci.redovi * najveci.kolone)) najveci = r;
+  }
+  return najveci;
+}
+
+/**
+ * Jednom posle izdanja (spec 8.8), pri prvom otvaranju prikaza učionice: strana table iz starog rasporeda prelazi u `TABLA_KLJUC` za
+ * glavnu (ako tamo još nema vrednost). Vraća ponudu veličine samo kad je glavna i dalje 5 × 3, a stari raspored druge veličine; tada
+ * stari ključevi ostaju dok pozivalac posle „Postavi“ ili „Ne“ ne pozove `obrisiStareRasporede`. Bez ponude ih briše odmah. Ključeve
+ * `gfs.konzola-prikaz.v1`, `gfs.ucionica-uzivo.testovi.v1`, `gfs-racunar` i `gfs-mesto` ne dira.
+ */
+export function preseliStareRasporede(glavna: UcionicaInfo, s: Storage | null = skladiste()): { redovi: number; kolone: number } | null {
+  if (!s) return null;
+  try {
+    if (stariKljucevi(s).length === 0) return null;
+    const stari = izvorStarog(s);
+    if (stari && tablaIz(sveTable(s)[String(glavna.id)]) === null) sacuvajTablu(glavna.id, stari.tabla, s);
+    const posadjena = glavna.redovi === POCETNI_REDOVI && glavna.kolone === POCETNE_KOLONE;
+    if (stari && posadjena && (stari.redovi !== glavna.redovi || stari.kolone !== glavna.kolone)) {
+      return { redovi: stari.redovi, kolone: stari.kolone };
+    }
+    obrisiStareRasporede(s);
+  } catch {
+    // zabranjen localStorage: nema šta da se prenese
+  }
+  return null;
+}
+
+/** Briše stare ključeve rasporeda (8.8, korak 3); pozivalac ga zove posle „Postavi“ ili „Ne“ na ponudi veličine. */
+export function obrisiStareRasporede(s: Storage | null = skladiste()): void {
+  if (!s) return;
+  try {
+    for (const k of stariKljucevi(s)) s.removeItem(k);
+  } catch {
+    // zabranjen localStorage
   }
 }
 
