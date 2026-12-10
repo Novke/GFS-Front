@@ -147,6 +147,12 @@ describe('JaPage', () => {
     expect(spisak).toContain(
       'Van naloga (osim fajla sa linka na tabli dok si prijavljen) GFS beleži samo ono što već čuva sa časa: dolazak i odgovore.',
     );
+    // Šta se ne beleži, samo za ove podatke (ne „nikad“: GFS drugde ima IP u brojačima pokušaja, pregledač u spisku uređaja).
+    expect(spisak).toContain(
+      'U ovim podacima GFS ne čuva tvoju IP adresu, pregledač ni tekst koji ukucaš van odgovora na zadatke; '
+      + 'za uređaj samo da li je telefon ili računar.',
+    );
+    expect(spisak).not.toContain('nikad');
   });
 
   it('GET ja 401: prijava sa povratkom na tab Ja', async () => {

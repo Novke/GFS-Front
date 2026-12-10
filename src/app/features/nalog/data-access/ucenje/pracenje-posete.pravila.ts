@@ -7,8 +7,15 @@
 export const AKTIVNOST_MS = 120_000;
 /** Strana skrivena duže od ovoga (telefon zaključan, druga aplikacija): kad se vrati, počinje nova poseta. */
 export const NOVA_POSETA_MS = 1_800_000;
-/** Slajd je viđen kad je bar polovina na ekranu ovoliko neprekidno, dok je kartica vidljiva. */
+/** Slajd je viđen kad je "na ekranu" (`slajdNaEkranu`) ovoliko neprekidno, dok je kartica vidljiva. */
 export const SLAJD_VIDJEN_MS = 2_000;
+/** Polovina: slajda koja se vidi, ili ekrana koju slajd pokriva. */
+const POLA = 0.5;
+/**
+ * Pragovi posmatrača na svakih 1 % (sa tačno 0,5): kod slajda višeg od ekrana pola ekrana pokriva manji deo slajda, pa posmatrač mora
+ * da javi i te prelaze, ne samo 50 % slajda.
+ */
+export const PRAGOVI_POSMATRACA: readonly number[] = Array.from({ length: 101 }, (_, i) => i / 100);
 /** Sažetak na ovoliko, samo dok aktivno vreme raste. */
 export const SAZETAK_MS = 60_000;
 /**
@@ -44,7 +51,15 @@ export function prekidTikova(poslednjiTikMs: number, sadaMs: number): boolean {
   return sadaMs - poslednjiTikMs > PREKID_TIKOVA_MS;
 }
 
-/** Slajd na ekranu (bar 50 %, vidljiva kartica) od `vidljivOdMs` je viđen posle 2 s neprekidno; `null` = trenutno nije na ekranu. */
+/**
+ * Slajd je "na ekranu" kad se vidi bar pola slajda (`odnos`, `intersectionRatio`) **ili** pokriva bar pola ekrana (visina preseka prema
+ * visini ekrana): slajd viši od dva ekrana nikad ne dostigne pola sebe, a čita se. Ekran bez visine ne odlučuje.
+ */
+export function slajdNaEkranu(odnos: number, visinaPreseka: number, visinaEkrana: number): boolean {
+  return odnos >= POLA || (visinaEkrana > 0 && visinaPreseka >= visinaEkrana * POLA);
+}
+
+/** Slajd na ekranu (`slajdNaEkranu`, vidljiva kartica) od `vidljivOdMs` je viđen posle 2 s neprekidno; `null` = trenutno nije na ekranu. */
 export function slajdVidjen(vidljivOdMs: number | null, sadaMs: number): boolean {
   return vidljivOdMs !== null && sadaMs - vidljivOdMs >= SLAJD_VIDJEN_MS;
 }

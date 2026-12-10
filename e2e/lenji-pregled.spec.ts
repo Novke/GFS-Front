@@ -54,7 +54,13 @@ const RAST_ONLINE_TESTOVA_GZIP = 100;
  * i telefon u Uživo ne plaćaju ništa (`lenji-editor`, `lenji-formule`).
  */
 const RAST_MERACA_PREGLEDA = 7_800;
-const RAST_MERACA_PREGLEDA_GZIP = 3_200;
+/**
+ * Dorade posle završnog pregleda (2026-12-10, isti build pre i posle): merač posete broji slajd viši od ekrana (pragovi na svakih
+ * 1 %, `slajdNaEkranu`) i odjavljuje se sa `DestroyRef`-a kad stane. Pregled 106 107 -> 106 426 B (37 905 -> 38 040 B gzip),
+ * 78 B gzip iznad granice; sirova veličina je i dalje u budžetu. Gzip rast je izmerenih 135 B, zaokruženo na 150; nije nova rezerva.
+ */
+const RAST_DORADE_MERACA_GZIP = 150;
+const RAST_MERACA_PREGLEDA_GZIP = 3_200 + RAST_DORADE_MERACA_GZIP;
 const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1) + RAST_MERACA_PREGLEDA;
 const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + REZERVA_2026_12_05_GZIP + RAST_ONLINE_TESTOVA_GZIP
   + RAST_MERACA_PREGLEDA_GZIP;
@@ -109,7 +115,11 @@ const IZMERENO_MATERIJAL_GZIP = 5_349;
  * starog merenja).
  */
 const RAST_MERACA_MATERIJALA = 7_500;
-const RAST_MERACA_MATERIJALA_GZIP = 2_650;
+/**
+ * Ista dorada merača (`RAST_DORADE_MERACA_GZIP` gore): materijal 19 302 -> 19 623 B (8 473 -> 8 606 B gzip), 73 B gzip iznad
+ * granice, izmereni rast 133 B gzip.
+ */
+const RAST_MERACA_MATERIJALA_GZIP = 2_650 + RAST_DORADE_MERACA_GZIP;
 const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1) + RAST_MERACA_MATERIJALA;
 const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1) + RAST_MERACA_MATERIJALA_GZIP;
 

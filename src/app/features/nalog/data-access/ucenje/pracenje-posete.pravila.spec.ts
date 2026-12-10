@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  AKTIVNOST_MS, aktivnaSekunda, NOVA_POSETA_MS, noviIdPosete, novaPoseta, prekidTikova, PREKID_TIKOVA_MS, SLAJD_VIDJEN_MS,
-  slajdVidjen,
+  AKTIVNOST_MS, aktivnaSekunda, NOVA_POSETA_MS, noviIdPosete, novaPoseta, PRAGOVI_POSMATRACA, prekidTikova, PREKID_TIKOVA_MS,
+  SLAJD_VIDJEN_MS, slajdNaEkranu, slajdVidjen,
 } from './pracenje-posete.pravila';
 
 const SADA = Date.UTC(2026, 11, 10, 10, 0, 0);
@@ -134,5 +134,40 @@ describe('noviIdPosete', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('slajdNaEkranu (bar 50 % slajda ili bar 50 % ekrana)', () => {
+  it('pola slajda je na ekranu: da (i kad pokriva malo ekrana)', () => {
+    expect(slajdNaEkranu(0.5, 50, 1_000)).toBe(true);
+  });
+
+  it('manje od pola slajda i manje od pola ekrana: ne', () => {
+    expect(slajdNaEkranu(0.49, 300, 1_000)).toBe(false);
+  });
+
+  it('visok slajd: 20 % slajda pokriva 75 % ekrana: da', () => {
+    expect(slajdNaEkranu(0.2, 600, 800)).toBe(true);
+  });
+
+  it('visok slajd pokriva tačno pola ekrana: da; piksel manje: ne', () => {
+    expect(slajdNaEkranu(0.1, 400, 800)).toBe(true);
+    expect(slajdNaEkranu(0.1, 399, 800)).toBe(false);
+  });
+
+  it('ekran bez visine (0 ili nepoznata): odlučuje samo deo slajda', () => {
+    expect(slajdNaEkranu(0.4, 0, 0)).toBe(false);
+    expect(slajdNaEkranu(0.5, 0, 0)).toBe(true);
+    expect(slajdNaEkranu(0.4, 300, Number.NaN)).toBe(false);
+  });
+});
+
+describe('PRAGOVI_POSMATRACA', () => {
+  it('od 0 do 1 na svakih 1 %, rastući, sa tačno 0,5 (posmatrač javlja i prelaz pokrivenosti ekrana kod visokog slajda)', () => {
+    expect(PRAGOVI_POSMATRACA.length).toBe(101);
+    expect(PRAGOVI_POSMATRACA[0]).toBe(0);
+    expect(PRAGOVI_POSMATRACA.at(-1)).toBe(1);
+    expect(PRAGOVI_POSMATRACA).toContain(0.5);
+    expect(PRAGOVI_POSMATRACA.every((p, i) => i === 0 || p > PRAGOVI_POSMATRACA[i - 1])).toBe(true);
   });
 });

@@ -3,8 +3,9 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 /**
  * „Šta GFS beleži” na tabu Ja (spec podataka o učenju 4.5): tačan tekst obaveštenja, a ispod, na rasklapanje
  * (`<details>`), spisak običnim rečima: šta se beleži u nalogu, šta van njega (samo ono sa časa, osim fajla sa linka na tabli
- * dok je student prijavljen: `FAJL_KOD` iz 4.1, ista stavka kao u spisku), šta nikad (4.7), i koliko dugo se čuva sa imenom
- * (4.6). Samo tekst, bez zahteva. Tekst menjati zajedno sa specom (i sa onim što server stvarno beleži).
+ * dok je student prijavljen: `FAJL_KOD` iz 4.1, ista stavka kao u spisku), šta se u ovim podacima ne čuva (4.7; samo u
+ * njima, ne „nikad“: GFS drugde ima IP u brojačima pokušaja i pregledač u spisku uređaja na istom tabu), i koliko dugo se
+ * čuva sa imenom (4.6). Samo tekst, bez zahteva. Tekst menjati zajedno sa specom (i sa onim što server stvarno beleži).
  */
 @Component({
   selector: 'app-sta-gfs-belezi',
@@ -32,8 +33,8 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
           </ul>
           <p>Van naloga (osim fajla sa linka na tabli dok si prijavljen) GFS beleži samo ono što već čuva sa časa: dolazak i
             odgovore.</p>
-          <p>GFS nikad ne beleži tvoju IP adresu, tačan uređaj i pregledač (samo da li je telefon ili računar) ni tekst koji
-            ukucaš van odgovora na zadatke.</p>
+          <p>U ovim podacima GFS ne čuva tvoju IP adresu, pregledač ni tekst koji ukucaš van odgovora na zadatke; za uređaj
+            samo da li je telefon ili računar.</p>
           <p>Podaci sa tvojim imenom čuvaju se do kraja školske godine posle poslednje godine u kojoj si koristio GFS. Posle
             toga se tvoje ime zamenjuje brojem.</p>
         </div>

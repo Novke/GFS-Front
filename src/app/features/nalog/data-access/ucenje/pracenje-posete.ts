@@ -3,7 +3,7 @@ import type { DestroyRef } from '@angular/core';
 import { uInstaliranojAplikaciji } from '../../../../core/pwa/instalirana-aplikacija';
 
 import {
-  aktivnaSekunda, NAJVISE_ID, noviIdPosete, novaPoseta, prekidTikova, SAZETAK_MS, slajdVidjen,
+  aktivnaSekunda, NAJVISE_ID, noviIdPosete, novaPoseta, PRAGOVI_POSMATRACA, prekidTikova, SAZETAK_MS, slajdNaEkranu, slajdVidjen,
 } from './pracenje-posete.pravila';
 import type { SazetakPosete, UcenjeApi, VrstaPosete } from './ucenje.api';
 
@@ -23,14 +23,12 @@ const ZNACI_AKTIVNOSTI = ['pointerdown', 'keydown', 'scroll', 'wheel', 'touchsta
 const OPCIJE_ZNAKA: AddEventListenerOptions = { passive: true, capture: true };
 const OPCIJE_STRANE: AddEventListenerOptions = { passive: true };
 const TIK_MS = 1_000;
-/** Slajd je "na ekranu" kad mu je bar polovina vidljiva. */
-const PRAG_NA_EKRANU = 0.5;
 
 interface PosmatraniSlajd {
   id: number;
   /** Redni broj (od 1) među prihvaćenim `[data-slajd]` korena (ispravan id), za `najdaljiSlajd`. */
   pozicija: number;
-  /** Bar 50 % na ekranu po poslednjoj poruci posmatrača. */
+  /** Na ekranu (`slajdNaEkranu`: pola slajda ili pola ekrana) po poslednjoj poruci posmatrača. */
   naEkranu: boolean;
   /** Od kada je na ekranu dok je kartica vidljiva; `null` = nije (ili je kartica skrivena). */
   vidljivOdMs: number | null;
@@ -59,6 +57,8 @@ interface PosmatraniSlajd {
  *   zatvorenim laptopom ne ulazi u `ukupno`, a ujutru počinje nova poseta. Na izlazu (`pagehide`, `zavrsi()`) se stara poseta zatvori,
  *   a nova ne otvara (bila bi prazna, 0/0); strana koja ostane živa (bfcache) je otvara na prvom sledećem tiku.
  * - Server kaže stani (`UcenjeApi.posaljiPosetu` -> `false`: 400, 401, 403, 404): merač se gasi do kraja strane, bez poruke.
+ * - Merač koji stane (`zavrsi()`, "stani" servera) odjavljuje svoj povratni poziv sa `DestroyRef`-a, pa strana koja pravi nove merače
+ *   (vežbanje, rezultat testa) ne drži stare do svog kraja.
  * - Van pregledača (bez `window`/`document`) ili sa već uništenim `DestroyRef` ne radi ništa. Slušaoci su obični DOM slušaoci
  *   (pasivni, bez signala), pa ne pokreću detekciju promena.
  */
@@ -68,6 +68,8 @@ export class PracenjePosete {
 
   private ziv = false;
   private readonly skidanja: (() => void)[] = [];
+  /** Odjava povratnog poziva sa `DestroyRef`-a; `null` kad je strana već uništena (poziv je u toku) ili merač ne radi. */
+  private odjavaUnistenja: (() => void) | null = null;
   private tik: ReturnType<typeof setInterval> | null = null;
   /** Odložena provera posle `blur`-a: neki pregledači fokus u okvir pomere tek posle događaja. */
   private proveraOkvira: ReturnType<typeof setTimeout> | null = null;
@@ -98,11 +100,16 @@ export class PracenjePosete {
       return;
     }
     try {
-      destroyRef.onDestroy(() => this.zavrsi());
+      this.odjavaUnistenja = destroyRef.onDestroy(() => {
+        // strana se upravo uništava: odjava usred obilaska povratnih poziva nije potrebna
+        this.odjavaUnistenja = null;
+        this.zavrsi();
+      });
     } catch {
       return;
     }
     this.ziv = true;
+    // `Date.now()` nije monoton (sat sistema može da skoči); `ukupno` iz njega server ionako seče (prema svom satu i 6 h).
     const sada = Date.now();
     this.zapocniPosetu(sada);
     this.poslednjiTikMs = sada;
@@ -122,8 +129,8 @@ export class PracenjePosete {
   }
 
   /**
-   * Posmatra `[data-slajd]` elemente pod `koren` (atribut = id slajda); slajd je viđen posle 2 s neprekidno na bar 50 % ekrana dok je
-   * kartica vidljiva. Ponovni poziv (lista ponovo nacrtana) zamenjuje posmatrane elemente; viđeni slajdovi posete ostaju, a slajd koji
+   * Posmatra `[data-slajd]` elemente pod `koren` (atribut = id slajda); slajd je viđen posle 2 s neprekidno "na ekranu" (bar pola
+   * slajda ili bar pola ekrana, `slajdNaEkranu`) dok je kartica vidljiva. Ponovni poziv (lista ponovo nacrtana) zamenjuje posmatrane elemente; viđeni slajdovi posete ostaju, a slajd koji
    * je upravo prešao 2 s se pre zamene zabeleži. Bez `IntersectionObserver`-a ne radi ništa.
    */
   posmatrajSlajdove(koren: HTMLElement): void {
@@ -133,7 +140,7 @@ export class PracenjePosete {
     this.uskladiIZabelezi(Date.now());
     this.posmatrac?.disconnect();
     this.slajdovi.clear();
-    const posmatrac = new IntersectionObserver(this.naPresek, { threshold: PRAG_NA_EKRANU });
+    const posmatrac = new IntersectionObserver(this.naPresek, { threshold: [...PRAGOVI_POSMATRACA] });
     this.posmatrac = posmatrac;
     let pozicija = 0;
     koren.querySelectorAll('[data-slajd]').forEach(el => {
@@ -196,6 +203,8 @@ export class PracenjePosete {
       return;
     }
     this.poslednjiTikMs = sada;
+    // Aktivno vreme se broji u tikovima, ne satom: zagušena ili usporena nit (pozadinska kartica, slab telefon) broji manje, nikad
+    // više. Prvi tik posle prekida od 31-120 s (san bez visibilitychange) može da doda 1 s: znak pre prekida je još u 120 s.
     if (aktivnaSekunda({ vidljivo: true, poslednjiZnakMs: this.poslednjiZnakMs }, sada)) {
       this.aktivnoSekundi++;
     }
@@ -217,7 +226,9 @@ export class PracenjePosete {
     const karticaVidljiva = this.skrivenoOdMs === null;
     for (const unos of unosi) {
       const s = this.slajdovi.get(unos.target);
-      const naEkranu = unos.isIntersecting && unos.intersectionRatio >= PRAG_NA_EKRANU;
+      // koren je prozor; `rootBounds` je `null` u okviru drugog porekla, tada visina prozora
+      const naEkranu = unos.isIntersecting && slajdNaEkranu(unos.intersectionRatio, unos.intersectionRect.height,
+        unos.rootBounds?.height ?? window.innerHeight);
       if (!s || s.naEkranu === naEkranu) {
         continue;
       }
@@ -341,6 +352,8 @@ export class PracenjePosete {
   }
 
   private sazetak(): SazetakPosete {
+    // Iz `Date.now()` (nije monoton): sat vraćen unazad daje 0, skok unapred više; server seče `ukupno` na stvarno vreme od početka
+    // posete + 90 s i na 6 h. Aktivno je u tikovima (vidi `naTik`), pa ga skok sata ne menja.
     const ukupno = Math.max(0, Math.floor((this.poslednjiSignalMs - this.pocetakMs) / 1000));
     const telo: SazetakPosete = {
       poseta: this.poseta,
@@ -394,6 +407,13 @@ export class PracenjePosete {
 
   private ugasi(): void {
     this.ziv = false;
+    const odjava = this.odjavaUnistenja;
+    this.odjavaUnistenja = null;
+    try {
+      odjava?.();
+    } catch {
+      // odjava sa već uništenog `DestroyRef`-a nema šta da skine
+    }
     if (this.tik !== null) {
       clearInterval(this.tik);
       this.tik = null;

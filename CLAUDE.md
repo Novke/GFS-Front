@@ -562,7 +562,10 @@ initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuri
   message) on 400, 401, 403 (teacher cookie, or a RACUNAR session in a classroom), 404 (backend without the path) or no `fetch`; 2xx, 5xx and a
   network error return `true` (the next summary is the retry, because every summary is cumulative). `javiDogadjaj` is `true` only on 2xx.
 - **Visit tracker (`pracenje-posete.ts`, `PracenjePosete`; pure rules in `pracenje-posete.pravila.ts`):** a plain class without DI, created by
-  the page **after** its data loaded (the server has then recorded the opening and accepts the visit); `DestroyRef` ends it.
+  the page **after** its data loaded (the server has then recorded the opening and accepts the visit); `DestroyRef` ends it. A tracker
+  that stops earlier (`zavrsi()`, or the server said stop) unregisters its `onDestroy` callback, so a page that makes a new tracker per
+  item (practice: one per task type) never piles up dead callbacks; inside the destroy callback it only drops the reference (Angular is
+  iterating that list then).
   - It sends an **initial summary at once** (active 0, total 0), so the server knows the real opening time; opening counts as a sign of activity.
   - **Active second** = tab visible **and** a sign (`pointerdown`, `keydown`, `scroll`, `wheel`, `touchstart`, captured and passive on `document`)
     within the last **120 s** (`AKTIVNOST_MS`, boundary included); a tick every 1 s. Coming back to the tab is not a sign. `ukupno` = clock time
@@ -576,8 +579,10 @@ initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuri
     out (`pagehide`, `zavrsi()`) the old visit is closed and no new one is opened (it would be an empty 0/0); a page kept alive by bfcache
     opens it on the next tick.
   - **Slides (only `PREZENTACIJA`):** `posmatrajSlajdove(koren)` watches every `[data-slajd]` under it (attribute = slide id) with an
-    `IntersectionObserver` (threshold 0.5): a slide is seen after **2 s** (`SLAJD_VIDJEN_MS`) continuously at least **50 %** on screen while
-    the tab is visible. Lists (`vidjeniSlajdovi`, `otkriveniTacni`) hold at most 200 ids (server limit); `najdaljiSlajd` is the furthest
+    `IntersectionObserver` (thresholds every 1 %, `PRAGOVI_POSMATRACA`): a slide is seen after **2 s** (`SLAJD_VIDJEN_MS`) continuously
+    on screen while the tab is visible, where "on screen" (`slajdNaEkranu`) is **at least 50 % of the slide or at least 50 % of the
+    viewport covered by it** (a slide taller than twice the screen never shows half of itself; viewport height from `rootBounds`, else
+    `window.innerHeight`). Lists (`vidjeniSlajdovi`, `otkriveniTacni`) hold at most 200 ids (server limit); `najdaljiSlajd` is the furthest
     position (from 1). Calling it again (list re-rendered) replaces the watched elements and keeps what the visit already saw.
   - **HTML material (`okvir`):** clicks and keys inside the sandboxed frame are invisible to the account, so the sign is the moment focus
     **enters** the frame (window `blur` while `document.activeElement` is that frame, re-checked once after the event), not how long it stays
@@ -608,7 +613,8 @@ initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuri
 - **Push (`sw.js`, 4.1):** the payload's `vrsta` is kept in the notification data (`niska(p.vrsta, 40)`); on `notificationclick` whose
   `putanja` starts with `nalog` the SW posts `OBAVESTENJE_DODIR` to `new URL('api/public/nalog/dogadjaj', self.registration.scope)` (`POST`,
   `credentials: 'same-origin'`, JSON, **no `keepalive`**: `waitUntil` already keeps the worker alive until the request settles, and
-  `keepalive` inside a worker is not supported the same way everywhere, so a refusal would silently lose the event), `detalj` = `vrsta` in lower case and **no `detalj`** without `vrsta`. The fetch runs in
+  `keepalive` inside a worker is not supported the same way everywhere, so a refusal would silently lose the event), `detalj` = `vrsta` in lower case and **no `detalj`** without `vrsta`
+  (the student's test push from the tab Ja carries `vrsta: "PROBA"`, so its tap is recorded as `proba`; teacher pushes carry no `vrsta`). The fetch runs in
   parallel with focusing/opening the window inside `event.waitUntil(Promise.all([...]))` and its failure is swallowed, so it never delays or
   breaks the click. Teacher notifications (other paths) send nothing. `PUSH_UKLJUCEN`/`PUSH_ISKLJUCEN` are recorded by the server on the
   existing `PUT`/`DELETE api/public/nalog/push`; the silent re-sync of `PushUredjaj` adds `?sinhronizacija=1` (`ObavestenjaApi.pretplati(cmd,
@@ -617,18 +623,23 @@ initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuri
   `aria-labelledby`) with exactly this sentence (`[data-belezenje-tekst]`, a unit test pins it): „GFS beleži dolaske, odgovore na času,
   vežbanje i korišćenje materijala. Nastavnik to koristi da popravi nastavu i za zbirne preglede bez imena.” Below it a closed `<details>`
   „Šta tačno?” with the plain-language list of what the account records, what is recorded outside the account (only arrival and answers
-  from class, except a file downloaded from the board link while signed in, `FAJL_KOD`), what is never recorded (IP address, exact device and browser, text typed outside task answers) and how long data with the
+  from class, except a file downloaded from the board link while signed in, `FAJL_KOD`), what these data do not hold, pinned word for word
+  („U ovim podacima GFS ne čuva tvoju IP adresu, pregledač ni tekst koji ukucaš van odgovora na zadatke; za uređaj samo da li je telefon ili
+  računar.”; scoped to these data, never "nikad": GFS keeps the IP in attempt counters and the browser in the device list on the same tab) and how long data with the
   name is kept. Change the text only together with the spec's 4.5 and the server's behaviour.
 - **Budgets:** the tracker is one shared lazy chunk (with its rules; `UcenjeApi` is its own ~0.8 kB chunk since the shell imports it
   statically). `e2e/lenji-pregled.spec.ts` gives exactly two growth constants, measured on 2026-12-10: `RAST_MERACA_PREGLEDA` (7 800 B,
   3 200 B gzip) for the presentation review and `RAST_MERACA_MATERIJALA` (7 500 B, 2 650 B gzip) for the HTML material; they are not a general
-  reserve. Since the shared standalone check (its own chunk, ~105 B gzip per closure) the review is 106 107 B / 37 905 B gzip of
-  106 549 / 37 962 and the material 19 302 / 8 473 of 20 079 / 8 533: about 60 B gzip left, so the next growth of either page needs a new
+  reserve. The fix wave after the final review (tall slides with thresholds every 1 %, unregistering from `DestroyRef`) added
+  `RAST_DORADE_MERACA_GZIP` = 150 B gzip to both (measured +135 / +133 B gzip, raw still inside): the review is now 106 426 B / 38 040 B gzip
+  of 106 549 / 38 112 and the material 19 623 / 8 606 of 20 079 / 8 683, about 75 B gzip left, so the next growth of either page needs a new
   decision. The initial bundle and the Uživo phone pay nothing (`lenji-editor`, `lenji-formule`).
 - **Tests:** unit specs next to each file (rules table, tracker with fake timers and a fake `IntersectionObserver`, `UcenjeApi` statuses,
   `dogadjaji-naloga` once per day/storage/concurrency/`appinstalled`, the shell gate in `tabovi.page.spec.ts`, the bell's `prijavljen`,
-  `ObavestenjaApi` and `PushUredjaj` flags, the exact Ja sentence). e2e: `fajlovi-nalog.spec.ts` (the review sends the initial summary, then
-  a cumulative one with `otkriveniTacni` when the student leaves to another tab or on `pagehide`), `nalog-portal.spec.ts` (standalone
+  `ObavestenjaApi` and `PushUredjaj` flags, the exact Ja sentence; the tracker also covers a slide taller than the screen, stopping on 400,
+  401, 403 and 404 alike, and the `DestroyRef` unregister). e2e: `fajlovi-nalog.spec.ts` (the review sends the initial summary, then
+  a cumulative one with `otkriveniTacni` when the student leaves to another tab or on `pagehide`; the HTML material sends its initial
+  `HTML` summary and, after "← Nazad na predmet", one with `ukupnoSekundi >= 3`), `nalog-portal.spec.ts` (standalone
   `matchMedia` -> one `APLIKACIJA` and the storage key, then `appinstalled` after a reload), `service-worker.spec.ts` (browserless, the real
   `sw.js` in a `node:vm` context with a fake `self`: data with and without `vrsta`, exact fetch URL and options, scope under `/gfs/`, teacher
   paths silent, a hanging or failing fetch never delays or rejects the click). Mock: `MockApi.portal.posete` and `.dogadjaji` (both 204); a

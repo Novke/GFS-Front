@@ -2,6 +2,7 @@ import { DestroyRef } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OpcijePracenja, PracenjePosete } from './pracenje-posete';
+import { PRAGOVI_POSMATRACA } from './pracenje-posete.pravila';
 import { SazetakPosete, UcenjeApi } from './ucenje.api';
 
 const SADA = Date.UTC(2026, 11, 10, 9, 0, 0);
@@ -13,6 +14,10 @@ class LazniDestroyRef extends DestroyRef {
   private unisten = false;
   override get destroyed(): boolean {
     return this.unisten;
+  }
+  /** Koliko povratnih poziva je još prijavljeno (merač koji je stao mora da se odjavi). */
+  get brojPovratnih(): number {
+    return this.povratni.length;
   }
   override onDestroy(povratni: () => void): () => void {
     if (this.unisten) {
@@ -29,6 +34,15 @@ class LazniDestroyRef extends DestroyRef {
   }
 }
 
+/**
+ * Deo ekrana koji slajd pokriva: visina preseka i visina korena (`rootBounds`, `null` kao u okviru drugog porekla). Bez njega
+ * slajd je visok 100 px na ekranu od 1 000 px, pa odlučuje samo deo slajda (`odnos`).
+ */
+interface Pokrivenost {
+  visinaPreseka: number;
+  visinaEkrana: number | null;
+}
+
 /** jsdom nema IntersectionObserver: lažni, test sam javlja koliki deo slajda je na ekranu. */
 class LazniPosmatrac {
   static svi: LazniPosmatrac[] = [];
@@ -41,8 +55,12 @@ class LazniPosmatrac {
   unobserve(el: Element): void { this.posmatrani.delete(el); }
   disconnect(): void { this.posmatrani.clear(); this.iskljucen = true; }
   takeRecords(): IntersectionObserverEntry[] { return []; }
-  javi(el: Element, odnos: number): void {
-    const unos = { target: el, isIntersecting: odnos > 0, intersectionRatio: odnos } as IntersectionObserverEntry;
+  javi(el: Element, odnos: number, p: Pokrivenost = { visinaPreseka: odnos * 100, visinaEkrana: 1_000 }): void {
+    const unos = {
+      target: el, isIntersecting: odnos > 0, intersectionRatio: odnos,
+      intersectionRect: { height: p.visinaPreseka } as DOMRectReadOnly,
+      rootBounds: p.visinaEkrana === null ? null : { height: p.visinaEkrana } as DOMRectReadOnly,
+    } as IntersectionObserverEntry;
     this.povratni([unos], this as unknown as IntersectionObserver);
   }
 }
@@ -183,7 +201,7 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
       const [s1, s2, s3] = Array.from(ol.children);
       m.posmatrajSlajdove(ol);
       const io = LazniPosmatrac.svi.at(-1)!;
-      expect(io.opcije?.threshold).toBe(0.5);
+      expect(io.opcije?.threshold).toEqual(PRAGOVI_POSMATRACA);
       expect(io.posmatrani.size).toBe(3);
 
       io.javi(s1, 0.6);
@@ -213,6 +231,30 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
       await pomeri(0);
       expect(poslato.at(-1)).toMatchObject({ vidjeniSlajdovi: [31, 32, 33], najdaljiSlajd: 3, otkriveniTacni: [31, 33] });
       expect(io.iskljucen).toBe(true);
+    });
+
+    it('visok slajd: viđen kad 2 s pokriva bar pola ekrana, iako mu je na ekranu manje od pola; bez rootBounds visina prozora', async () => {
+      vi.stubGlobal('innerHeight', 1_000);
+      const m = napravi(prezentacija());
+      const ol = document.createElement('ol');
+      ol.innerHTML = '<li data-slajd="41"></li><li data-slajd="42"></li><li data-slajd="43"></li>';
+      const [s1, s2, s3] = Array.from(ol.children);
+      m.posmatrajSlajdove(ol);
+      const io = LazniPosmatrac.svi.at(-1)!;
+      // 41: 3 000 px visok na ekranu od 800 px, vidi se 600 px = 20 % slajda, 75 % ekrana
+      io.javi(s1, 0.2, { visinaPreseka: 600, visinaEkrana: 800 });
+      await pomeri(2_000);
+      io.javi(s1, 0, { visinaPreseka: 0, visinaEkrana: 800 });
+      // 42: manje od pola slajda i manje od pola ekrana (399 od 800 px)
+      io.javi(s2, 0.1, { visinaPreseka: 399, visinaEkrana: 800 });
+      await pomeri(3_000);
+      io.javi(s2, 0, { visinaPreseka: 0, visinaEkrana: 800 });
+      // 43: rootBounds null, pa visina prozora (1 000 px): 500 px je tačno pola ekrana
+      io.javi(s3, 0.1, { visinaPreseka: 500, visinaEkrana: null });
+      await pomeri(2_000);
+      m.zavrsi();
+      await pomeri(0);
+      expect(poslato.at(-1)).toMatchObject({ vidjeniSlajdovi: [41, 43], najdaljiSlajd: 3 });
     });
 
     it('slajd na ekranu dok je kartica skrivena se ne broji; posle povratka treba opet 2 s', async () => {
@@ -483,7 +525,7 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
       expect(poslato.length).toBe(1);
     });
 
-    it.each([401, 403])('pravi UcenjeApi, %s: merač ćuti, bez greške u konzoli i bez odbijenog obećanja', async status => {
+    it.each([400, 401, 403, 404])('pravi UcenjeApi, %s: merač ćuti, bez greške u konzoli i bez odbijenog obećanja', async status => {
       const lazniFetch = vi.fn(async () => ({ status, ok: false }) as Response);
       vi.stubGlobal('fetch', lazniFetch);
       const greske = vi.spyOn(console, 'error');
@@ -656,6 +698,26 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
       m.zavrsi();
       await pomeri(0);
       expect(poslato.length).toBe(2);
+    });
+
+    it('merač koji stane (zavrsi, server kaže stani) se odjavljuje sa DestroyRef-a: strana koja pravi nove merače ne drži stare', async () => {
+      const prvi = napravi(prezentacija());
+      expect(ref.brojPovratnih).toBe(1);
+      prvi.zavrsi();
+      expect(ref.brojPovratnih).toBe(0);
+
+      odgovorApija = false;
+      napravi(prezentacija());
+      expect(ref.brojPovratnih).toBe(1);
+      await pomeri(0);
+      expect(ref.brojPovratnih, 'posle "stani" servera').toBe(0);
+
+      odgovorApija = true;
+      napravi(prezentacija());
+      await pomeri(30_000);
+      ref.unisti();
+      await pomeri(0);
+      expect(brojevi().at(-1), 'živ merač i dalje šalje sažetak pri uništenju strane').toEqual([30, 30]);
     });
 
     it('zavrsi bez promene od poslednjeg sažetka ne šalje ništa; drugi poziv ne radi ništa', async () => {
