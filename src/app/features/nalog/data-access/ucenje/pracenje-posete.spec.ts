@@ -267,6 +267,33 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
       expect(LazniPosmatrac.svi.at(-1)!.posmatrani.size).toBe(1);
     });
 
+    it('ponovno posmatranje (lista ponovo nacrtana) ne gubi slajd koji je upravo prešao 2 s', async () => {
+      const m = napravi(prezentacija());
+      const ol = document.createElement('ol');
+      ol.innerHTML = '<li data-slajd="31"></li>';
+      m.posmatrajSlajdove(ol);
+      await pomeri(500);
+      LazniPosmatrac.svi.at(-1)!.javi(ol.children[0], 1);
+      // Tikovi na 1 s i 2 s vide slajd 0,5 s i 1,5 s; ponovno posmatranje je na 2,1 s.
+      await pomeri(2_100);
+      m.posmatrajSlajdove(ol);
+      m.zavrsi();
+      await pomeri(0);
+      expect(poslato.at(-1)).toMatchObject({ vidjeniSlajdovi: [31], najdaljiSlajd: 1 });
+    });
+
+    it('redni broj slajda broji samo prihvaćene [data-slajd] (neispravan id između ne pomera najdaljiSlajd)', async () => {
+      const m = napravi(prezentacija());
+      const ol = document.createElement('ol');
+      ol.innerHTML = '<li data-slajd="31"></li><li data-slajd="x"></li><li data-slajd="33"></li>';
+      m.posmatrajSlajdove(ol);
+      LazniPosmatrac.svi.at(-1)!.javi(ol.children[2], 1);
+      await pomeri(2_000);
+      m.zavrsi();
+      await pomeri(0);
+      expect(poslato.at(-1)).toMatchObject({ vidjeniSlajdovi: [33], najdaljiSlajd: 2 });
+    });
+
     it('bez IntersectionObserver-a posmatranje slajdova ne radi ništa, sažeci idu dalje', async () => {
       vi.stubGlobal('IntersectionObserver', undefined);
       const m = napravi(prezentacija());
@@ -285,9 +312,22 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
       sakrij();
       await pomeri(10 * MIN);
       prikazi();
+      dodir();
       await pomeri(60_000);
       expect(brojevi()).toEqual([[0, 0], [10, 10], [70, 670]]);
       expect(new Set(poslato.map(p => p.poseta)).size).toBe(1);
+    });
+
+    it('povratak na karticu nije znak: alt-tab nazad bez unosa, aktivno ne raste', async () => {
+      const m = napravi(prezentacija());
+      await pomeri(3 * MIN);
+      sakrij();
+      await pomeri(MIN);
+      prikazi();
+      await pomeri(2 * MIN);
+      m.zavrsi();
+      await pomeri(0);
+      expect(brojevi()).toEqual([[0, 0], [60, 60], [120, 120], [120, 180], [120, 360]]);
     });
 
     it('skrivenoPreko30MinNoviId: telefon zaključan preko noći, ujutru nova poseta; ukupno stare ne prelazi trenutak zaključavanja', async () => {
@@ -347,7 +387,35 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
       preskociVreme(9 * SAT);
       window.dispatchEvent(new Event('pagehide'));
       await pomeri(0);
-      expect(Math.max(...poslato.filter(p => p.poseta === stara).map(p => p.ukupnoSekundi))).toBe(30);
+      expect(brojevi()).toEqual([[0, 0], [30, 30]]);
+      expect(new Set(poslato.map(p => p.poseta))).toEqual(new Set([stara]));
+      // Strana je ostala živa (bfcache): prvi sledeći tik tek otvara novu posetu.
+      await pomeri(1_000);
+      expect(poslato.length).toBe(3);
+      expect(poslato[2]).toMatchObject({ aktivnoSekundi: 0, ukupnoSekundi: 0 });
+      expect(poslato[2].poseta).not.toBe(stara);
+    });
+
+    it('san preko 30 min pa zavrsi pre prvog tika: stara poseta je zatvorena, nova se ne otvara (nema praznog 0/0)', async () => {
+      const m = napravi(prezentacija());
+      await pomeri(30_000);
+      preskociVreme(9 * SAT);
+      m.zavrsi();
+      await pomeri(0);
+      expect(brojevi()).toEqual([[0, 0], [30, 30]]);
+      expect(new Set(poslato.map(p => p.poseta)).size).toBe(1);
+    });
+
+    it('skriveno preko 30 min, povratak bez visibilitychange pa zavrsi: nova poseta se ne otvara', async () => {
+      const m = napravi(prezentacija());
+      await pomeri(10_000);
+      sakrij();
+      await pomeri(31 * MIN);
+      vidljivost = 'visible';
+      m.zavrsi();
+      await pomeri(0);
+      expect(brojevi()).toEqual([[0, 0], [10, 10]]);
+      expect(new Set(poslato.map(p => p.poseta)).size).toBe(1);
     });
 
     it('kratak san (10 min) bez visibilitychange: ista poseta, a slajd sa ekrana ne postaje viđen dok sistem spava', async () => {
@@ -469,37 +537,66 @@ describe('PracenjePosete (merač posete, spec podataka o učenju 4.2)', () => {
   });
 
   describe('HTML materijal, režim i telo po vrsti', () => {
-    it('HTML: fokus u okviru je znak dok traje, pa još 2 min; telo bez slajdova', async () => {
+    it('HTML: ulazak fokusa u okvir (blur prozora, aktivan je okvir) je znak, pa još 2 min; neprekidan fokus nije; telo bez slajdova', async () => {
       const okvir = document.createElement('iframe');
       document.body.appendChild(okvir);
       vi.spyOn(document, 'hasFocus').mockReturnValue(true);
       const m = napravi({ vrsta: 'HTML', objekatId: 12, okvir: () => okvir });
+      await pomeri(5 * MIN);
       okvir.focus();
       expect(document.activeElement).toBe(okvir);
-      await pomeri(5 * MIN);
-      const nazad = document.createElement('button');
-      document.body.appendChild(nazad);
-      nazad.focus();
-      expect(document.activeElement).toBe(nazad);
+      window.dispatchEvent(new Event('blur'));
       await pomeri(5 * MIN);
       m.zavrsi();
       await pomeri(0);
       expect(poslato.at(-1)).toEqual({
-        poseta: expect.any(String), vrsta: 'HTML', objekatId: 12, aktivnoSekundi: 420, ukupnoSekundi: 600, rezim: 'PREGLEDAC',
+        poseta: expect.any(String), vrsta: 'HTML', objekatId: 12, aktivnoSekundi: 240, ukupnoSekundi: 600, rezim: 'PREGLEDAC',
       });
       expect(Object.keys(poslato[0]).sort()).toEqual(['aktivnoSekundi', 'objekatId', 'poseta', 'rezim', 'ukupnoSekundi', 'vrsta']);
     });
 
-    it('HTML: fokus u okviru ne važi kad prozor nema fokus', async () => {
+    it('HTML: pregledač pomeri fokus u okvir tek posle blur-a: provera još jednom odmah posle', async () => {
       const okvir = document.createElement('iframe');
       document.body.appendChild(okvir);
-      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
       const m = napravi({ vrsta: 'HTML', objekatId: 12, okvir: () => okvir });
+      await pomeri(5 * MIN);
+      window.dispatchEvent(new Event('blur'));
       okvir.focus();
       await pomeri(5 * MIN);
       m.zavrsi();
       await pomeri(0);
-      expect(poslato.at(-1)).toMatchObject({ aktivnoSekundi: 120, ukupnoSekundi: 300 });
+      expect(poslato.at(-1)).toMatchObject({ aktivnoSekundi: 240, ukupnoSekundi: 600 });
+    });
+
+    it('HTML: blur kad prozor nema fokus (druga aplikacija) ili fokus nije u okviru nije znak', async () => {
+      const okvir = document.createElement('iframe');
+      document.body.appendChild(okvir);
+      const fokus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      const m = napravi({ vrsta: 'HTML', objekatId: 12, okvir: () => okvir });
+      await pomeri(5 * MIN);
+      window.dispatchEvent(new Event('blur'));
+      okvir.focus();
+      fokus.mockReturnValue(false);
+      window.dispatchEvent(new Event('blur'));
+      await pomeri(5 * MIN);
+      m.zavrsi();
+      await pomeri(0);
+      expect(poslato.at(-1)).toMatchObject({ aktivnoSekundi: 120, ukupnoSekundi: 600 });
+    });
+
+    it('HTML: okvir() koji baci ne ruši merač i ne piše u konzolu', async () => {
+      const greska = vi.spyOn(console, 'error');
+      const m = napravi({ vrsta: 'HTML', objekatId: 12, okvir: () => { throw new Error('nema okvira'); } });
+      window.dispatchEvent(new Event('blur'));
+      await pomeri(60_000);
+      dodir();
+      window.dispatchEvent(new Event('blur'));
+      await pomeri(60_000);
+      m.zavrsi();
+      await pomeri(0);
+      expect(brojevi()).toEqual([[0, 0], [60, 60], [120, 120]]);
+      expect(greska).not.toHaveBeenCalled();
     });
 
     it.each(['VEZBANJE', 'REZULTAT_TESTA'] as const)('%s: telo bez slajdova', async vrsta => {

@@ -3,7 +3,7 @@
  * (osim `crypto` za id posete). Merač (`pracenje-posete.ts`) ih zove na svaki tik i događaj.
  */
 
-/** Posle poslednjeg znaka aktivnosti (dodir, klik, taster, skrol, točkić; na HTML materijalu i fokus u okviru) sekunda se još 2 minuta računa kao aktivna. */
+/** Posle poslednjeg znaka aktivnosti (dodir, klik, taster, skrol, točkić; na HTML materijalu i ulazak fokusa u okvir) sekunda se još 2 minuta računa kao aktivna. */
 export const AKTIVNOST_MS = 120_000;
 /** Strana skrivena duže od ovoga (telefon zaključan, druga aplikacija): kad se vrati, počinje nova poseta. */
 export const NOVA_POSETA_MS = 1_800_000;
@@ -19,22 +19,19 @@ export const PREKID_TIKOVA_MS = 30_000;
 /** Najviše id-jeva u listi sažetka (server odbija listu dužu od 200). */
 export const NAJVISE_ID = 200;
 
-/** Stanje za jednu sekundu: vidljivost kartice, poslednji znak aktivnosti i (samo HTML materijal) fokus u okviru materijala. */
+/** Stanje za jednu sekundu: vidljivost kartice i trenutak poslednjeg znaka aktivnosti. */
 export interface StanjeSekunde {
   vidljivo: boolean;
   poslednjiZnakMs: number;
-  fokusUOkviru?: boolean;
 }
 
 /**
- * Aktivna sekunda = kartica vidljiva **i** znak aktivnosti u poslednjih 120 s (granica uključena). Fokus u okviru HTML materijala je
- * znak dok traje (klikovi unutra se iz naloga ne vide); merač posle njegovog odlaska broji još 2 minuta od poslednje sekunde sa fokusom.
+ * Aktivna sekunda = kartica vidljiva **i** znak aktivnosti u poslednjih 120 s (granica uključena). Na HTML materijalu je znak trenutak
+ * kad fokus **uđe** u okvir (klikovi unutra se iz naloga ne vide), ne trajanje fokusa; zato dug rad unutar materijala broji samo 120 s
+ * posle svakog ulaska fokusa (`ukupno` ipak pokazuje vreme).
  */
 export function aktivnaSekunda(s: StanjeSekunde, sadaMs: number): boolean {
-  if (!s.vidljivo) {
-    return false;
-  }
-  return s.fokusUOkviru === true || sadaMs - s.poslednjiZnakMs <= AKTIVNOST_MS;
+  return s.vidljivo && sadaMs - s.poslednjiZnakMs <= AKTIVNOST_MS;
 }
 
 /** Strana skrivena duže od 30 minuta (strogo) počinje novu posetu kad se vrati; `null` = nije skrivena. */

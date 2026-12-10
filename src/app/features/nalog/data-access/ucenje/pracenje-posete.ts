@@ -12,7 +12,7 @@ export interface OpcijePracenja {
   objekatId: number;
   /** Samo `PREZENTACIJA`: koliko slajdova strana prikazuje. */
   slajdovaUkupno?: number;
-  /** Samo `HTML`: trenutni okvir materijala; fokus u njemu je znak aktivnosti (klikovi unutra se iz naloga ne vide). */
+  /** Samo `HTML`: trenutni okvir materijala; ulazak fokusa u njega je znak aktivnosti (klikovi unutra se iz naloga ne vide). */
   okvir?: () => HTMLIFrameElement | null;
 }
 
@@ -26,7 +26,7 @@ const PRAG_NA_EKRANU = 0.5;
 
 interface PosmatraniSlajd {
   id: number;
-  /** Redni broj (od 1) među `[data-slajd]` korena, za `najdaljiSlajd`. */
+  /** Redni broj (od 1) među prihvaćenim `[data-slajd]` korena (ispravan id), za `najdaljiSlajd`. */
   pozicija: number;
   /** Bar 50 % na ekranu po poslednjoj poruci posmatrača. */
   naEkranu: boolean;
@@ -43,14 +43,19 @@ interface PosmatraniSlajd {
  *   this.ucenjeApi, this.destroyRef);
  * ```
  *
- * - Odmah šalje početni sažetak (aktivno 0, ukupno 0), pa server zna stvarno vreme otvaranja; samo otvaranje je znak aktivnosti.
- * - Tik svake sekunde: aktivna sekunda = kartica vidljiva i znak (`pointerdown`, `keydown`, `scroll`, `wheel`, `touchstart`;
- *   na HTML materijalu i fokus u okviru) u poslednjih 120 s. `ukupno` = sat od početka posete do poslednjeg trenutka dok je strana
- *   bila vidljiva (zaključan telefon ga ne produžava).
+ * - Odmah šalje početni sažetak (aktivno 0, ukupno 0), pa server zna stvarno vreme otvaranja. Otvaranje posete je znak aktivnosti;
+ *   povratak na karticu nije (spec 4.2 broji samo dodir, klik, taster, skrol i točkić).
+ * - Tik svake sekunde: aktivna sekunda = kartica vidljiva i znak (`pointerdown`, `keydown`, `scroll`, `wheel`, `touchstart`) u
+ *   poslednjih 120 s. `ukupno` = sat od početka posete do poslednjeg trenutka dok je strana bila vidljiva (zaključan telefon ga ne
+ *   produžava).
+ * - HTML materijal: klikovi i tasteri unutar okvira se iz naloga ne vide, pa je znak trenutak kad fokus **uđe** u okvir (`blur`
+ *   prozora dok je aktivan element okvir iz `okvir()`), ne trajanje fokusa. Poznato potcenjivanje: dug rad unutar materijala broji
+ *   samo 120 s posle svakog ulaska fokusa; `ukupno` ipak pokazuje celo vreme.
  * - Sažetak je uvek zbirni: na 60 s samo dok aktivno raste, i na `visibilitychange` -> hidden, `pagehide` i `zavrsi()` (uništenje
  *   strane) samo kad se nešto promenilo od poslednjeg. Skriveno duže od 30 min -> nova poseta (nov id, sve od nule).
  * - Vidljiva strana bez tika duže od 30 s (sistem je spavao, a `visibilitychange` nije stigao) je skrivena od poslednjeg tika: noć sa
- *   zatvorenim laptopom ne ulazi u `ukupno`, a ujutru počinje nova poseta.
+ *   zatvorenim laptopom ne ulazi u `ukupno`, a ujutru počinje nova poseta. Na izlazu (`pagehide`, `zavrsi()`) se stara poseta zatvori,
+ *   a nova ne otvara (bila bi prazna, 0/0); strana koja ostane živa (bfcache) je otvara na prvom sledećem tiku.
  * - Server kaže stani (`UcenjeApi.posaljiPosetu` -> `false`: 400, 401, 403, 404): merač se gasi do kraja strane, bez poruke.
  * - Van pregledača (bez `window`/`document`) ili sa već uništenim `DestroyRef` ne radi ništa. Slušaoci su obični DOM slušaoci
  *   (pasivni, bez signala), pa ne pokreću detekciju promena.
@@ -62,6 +67,8 @@ export class PracenjePosete {
   private ziv = false;
   private readonly skidanja: (() => void)[] = [];
   private tik: ReturnType<typeof setInterval> | null = null;
+  /** Odložena provera posle `blur`-a: neki pregledači fokus u okvir pomere tek posle događaja. */
+  private proveraOkvira: ReturnType<typeof setTimeout> | null = null;
   private posmatrac: IntersectionObserver | null = null;
   private readonly slajdovi = new Map<Element, PosmatraniSlajd>();
 
@@ -105,27 +112,33 @@ export class PracenjePosete {
     }
     this.slusaj(document, 'visibilitychange', this.naVidljivost, OPCIJE_STRANE);
     this.slusaj(window, 'pagehide', this.naOdlazak, OPCIJE_STRANE);
+    if (opcije.okvir !== undefined) {
+      this.slusaj(window, 'blur', this.naBlurProzora, OPCIJE_STRANE);
+    }
     this.tik = setInterval(this.naTik, TIK_MS);
     this.posalji(sada);
   }
 
   /**
    * Posmatra `[data-slajd]` elemente pod `koren` (atribut = id slajda); slajd je viđen posle 2 s neprekidno na bar 50 % ekrana dok je
-   * kartica vidljiva. Ponovni poziv (lista ponovo nacrtana) zamenjuje posmatrane elemente; viđeni slajdovi posete ostaju.
-   * Bez `IntersectionObserver`-a ne radi ništa.
+   * kartica vidljiva. Ponovni poziv (lista ponovo nacrtana) zamenjuje posmatrane elemente; viđeni slajdovi posete ostaju, a slajd koji
+   * je upravo prešao 2 s se pre zamene zabeleži. Bez `IntersectionObserver`-a ne radi ništa.
    */
   posmatrajSlajdove(koren: HTMLElement): void {
     if (!this.ziv || typeof IntersectionObserver !== 'function') {
       return;
     }
+    this.uskladiIZabelezi(Date.now());
     this.posmatrac?.disconnect();
     this.slajdovi.clear();
     const posmatrac = new IntersectionObserver(this.naPresek, { threshold: PRAG_NA_EKRANU });
     this.posmatrac = posmatrac;
-    koren.querySelectorAll('[data-slajd]').forEach((el, i) => {
+    let pozicija = 0;
+    koren.querySelectorAll('[data-slajd]').forEach(el => {
       const id = idSlajda(el.getAttribute('data-slajd'));
       if (id !== null) {
-        this.slajdovi.set(el, { id, pozicija: i + 1, naEkranu: false, vidljivOdMs: null });
+        pozicija++;
+        this.slajdovi.set(el, { id, pozicija, naEkranu: false, vidljivOdMs: null });
         posmatrac.observe(el);
       }
     });
@@ -143,12 +156,7 @@ export class PracenjePosete {
     if (!this.ziv) {
       return;
     }
-    const sada = Date.now();
-    this.uskladiVidljivost(sada);
-    if (this.skrivenoOdMs === null) {
-      this.zabeleziTrenutak(sada);
-    }
-    this.posalji(sada);
+    this.sazetakNaIzlazu(Date.now());
     this.ugasi();
   }
 
@@ -162,12 +170,21 @@ export class PracenjePosete {
 
   /** `pagehide`: zatvaranje kartice, odlazak sa sajta ili bfcache. Merač ostaje živ (strana može da se vrati iz bfcache-a). */
   private readonly naOdlazak = (): void => {
-    const sada = Date.now();
-    this.uskladiVidljivost(sada);
-    if (this.skrivenoOdMs === null) {
-      this.zabeleziTrenutak(sada);
+    this.sazetakNaIzlazu(Date.now());
+  };
+
+  /** `blur` prozora: fokus je možda ušao u okvir HTML materijala; neki pregledači ga pomere tek posle događaja, pa još jedna provera. */
+  private readonly naBlurProzora = (): void => {
+    if (!this.ziv || this.proveriUlazakUOkvir()) {
+      return;
     }
-    this.posalji(sada);
+    if (this.proveraOkvira !== null) {
+      clearTimeout(this.proveraOkvira);
+    }
+    this.proveraOkvira = setTimeout(() => {
+      this.proveraOkvira = null;
+      this.proveriUlazakUOkvir();
+    }, 0);
   };
 
   private readonly naTik = (): void => {
@@ -177,11 +194,7 @@ export class PracenjePosete {
       return;
     }
     this.poslednjiTikMs = sada;
-    const fokus = this.fokusUOkviru();
-    if (fokus) {
-      this.poslednjiZnakMs = sada;
-    }
-    if (aktivnaSekunda({ vidljivo: true, poslednjiZnakMs: this.poslednjiZnakMs, fokusUOkviru: fokus }, sada)) {
+    if (aktivnaSekunda({ vidljivo: true, poslednjiZnakMs: this.poslednjiZnakMs }, sada)) {
       this.aktivnoSekundi++;
     }
     this.zabeleziTrenutak(sada);
@@ -217,10 +230,10 @@ export class PracenjePosete {
   /**
    * Prelaz vidljivosti, i kad događaj nije stigao (tik i posmatrač ga proveravaju). Skrivanje: slajdovi dovršeni do sada se
    * računaju, njihovo vreme na ekranu se prekida, sažetak. Vidljiva strana bez tika duže od 30 s je skrivena od poslednjeg tika
-   * (sistem je spavao). Povratak: posle više od 30 min nova poseta (početni sažetak), inače je povratak znak aktivnosti; slajdovi na
-   * ekranu kreću od nule.
+   * (sistem je spavao). Povratak: posle više od 30 min nova poseta (početni sažetak; na izlazu se ne otvara, strana ostaje skrivena),
+   * inače ista poseta; povratak sam nije znak aktivnosti. Slajdovi na ekranu kreću od nule.
    */
-  private uskladiVidljivost(sada: number): void {
+  private uskladiVidljivost(sada: number, naIzlazu = false): void {
     if (!this.ziv) {
       return;
     }
@@ -232,11 +245,13 @@ export class PracenjePosete {
       this.sakrij(sada, sada);
     } else if (vidi && this.skrivenoOdMs !== null) {
       const nova = novaPoseta(this.skrivenoOdMs, sada);
+      if (nova && naIzlazu) {
+        return;
+      }
       this.skrivenoOdMs = null;
       if (nova) {
         this.zapocniPosetu(sada);
       }
-      this.poslednjiZnakMs = sada;
       this.poslednjaProveraMs = sada;
       this.poslednjiTikMs = sada;
       for (const s of this.slajdovi.values()) {
@@ -246,6 +261,20 @@ export class PracenjePosete {
         this.posalji(sada);
       }
     }
+  }
+
+  /** Usklađuje vidljivost; ako je strana (i dalje) vidljiva, `sada` je njen poslednji trenutak (kraj `ukupno`, viđeni slajdovi). */
+  private uskladiIZabelezi(sada: number, naIzlazu = false): void {
+    this.uskladiVidljivost(sada, naIzlazu);
+    if (this.ziv && this.skrivenoOdMs === null) {
+      this.zabeleziTrenutak(sada);
+    }
+  }
+
+  /** Izlaz (`pagehide`, `zavrsi()`): poslednji vidljiv trenutak i sažetak; nova poseta se ovde ne otvara. */
+  private sazetakNaIzlazu(sada: number): void {
+    this.uskladiIZabelezi(sada, true);
+    this.posalji(sada);
   }
 
   /** Strana je skrivena od `od` (sada, ili poslednji tik kad je sistem spavao): tu se završava `ukupno`, slajdovi staju, sažetak. */
@@ -290,9 +319,23 @@ export class PracenjePosete {
     this.najdaljiSlajd = Math.max(this.najdaljiSlajd, s.pozicija);
   }
 
+  /** Fokus je upravo u okviru HTML materijala (i prozor ima fokus): to je znak aktivnosti u tom trenutku. */
+  private proveriUlazakUOkvir(): boolean {
+    if (!this.ziv || !this.fokusUOkviru()) {
+      return false;
+    }
+    this.poslednjiZnakMs = Date.now();
+    return true;
+  }
+
+  /** `okvir()` strane može da baci (okvir uklonjen, greška u strani): tada fokus nije u okviru, bez poruke. */
   private fokusUOkviru(): boolean {
-    const okvir = this.opcije.okvir?.() ?? null;
-    return okvir !== null && document.activeElement === okvir && document.hasFocus();
+    try {
+      const okvir = this.opcije.okvir?.() ?? null;
+      return okvir !== null && document.activeElement === okvir && document.hasFocus();
+    } catch {
+      return false;
+    }
   }
 
   private sazetak(): SazetakPosete {
@@ -352,6 +395,10 @@ export class PracenjePosete {
     if (this.tik !== null) {
       clearInterval(this.tik);
       this.tik = null;
+    }
+    if (this.proveraOkvira !== null) {
+      clearTimeout(this.proveraOkvira);
+      this.proveraOkvira = null;
     }
     this.posmatrac?.disconnect();
     this.posmatrac = null;

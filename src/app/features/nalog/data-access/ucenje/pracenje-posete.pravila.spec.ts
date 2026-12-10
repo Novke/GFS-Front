@@ -29,12 +29,9 @@ describe('aktivnaSekunda (spec podataka o učenju 4.2: vidljivo i znak u posledn
     expect(aktivnaSekunda({ vidljivo: false, poslednjiZnakMs: SADA }, SADA)).toBe(false);
   });
 
-  it('HTML materijal: fokus u okviru je znak i posle 2 minuta bez drugog znaka', () => {
-    expect(aktivnaSekunda({ vidljivo: true, poslednjiZnakMs: SADA - 10 * 60 * S, fokusUOkviru: true }, SADA)).toBe(true);
-  });
-
-  it('HTML materijal: fokus u okviru ne važi dok je kartica skrivena', () => {
-    expect(aktivnaSekunda({ vidljivo: false, poslednjiZnakMs: SADA, fokusUOkviru: true }, SADA)).toBe(false);
+  it('HTML materijal: neprekidan fokus u okviru nije znak (znak je samo ulazak fokusa, kao svaki drugi poslednjiZnakMs)', () => {
+    // @ts-expect-error fokusUOkviru više nije ulaz: spec 4.2 broji trenutak ulaska fokusa, ne trajanje
+    expect(aktivnaSekunda({ vidljivo: true, poslednjiZnakMs: SADA - 10 * 60 * S, fokusUOkviru: true }, SADA)).toBe(false);
   });
 
   it('telefon zaključan preko noći: nijedna sekunda noći nije aktivna', () => {
