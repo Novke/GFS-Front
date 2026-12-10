@@ -49,6 +49,22 @@ describe('PortalApi', () => {
     req.flush(null);
   });
 
+  it('noviZadatak šalje razlog PRVI/NIVO/NOVI (spec podataka o učenju 4.3)', () => {
+    const tela: unknown[] = [];
+    api.noviZadatak(5, null, false, 'PRVI').subscribe();
+    api.noviZadatak(5, 2, false, 'NIVO').subscribe();
+    api.noviZadatak(5, 2, true, 'NOVI').subscribe();
+    for (const req of http.match('api/public/nalog/vezbanje')) {
+      tela.push(req.request.body);
+      req.flush(null);
+    }
+    expect(tela).toEqual([
+      { tipId: 5, nivo: null, razlog: 'PRVI' },
+      { tipId: 5, nivo: 2, razlog: 'NIVO' },
+      { tipId: 5, nivo: 2, novi: true, razlog: 'NOVI' },
+    ]);
+  });
+
   it('fajlovi: 404 (stari backend) je prazan spisak, ostale greške idu dalje', () => {
     let rezultat: unknown = 'nije stiglo';
     api.fajlovi(3).subscribe(r => (rezultat = r));

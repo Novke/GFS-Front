@@ -260,6 +260,8 @@ export class MockPortal {
   readonly poslatiFajlovi: number[] = [];
   /** `reason` za 429 na „Pošalji mi na mejl”; `null` = uspeh (202 sa maskom). */
   mejlGreska: string | null = null;
+  /** Sažeci merača posete (`POST public/nalog/poseta`, podaci o učenju 4.2), redom; server odgovara 204. */
+  readonly posete: unknown[] = [];
   /** Stanje panela „Za vežbanje“ po čvoru banke (nastavnik); bez unosa: podrazumevano za predmet čvora. */
   readonly otvoreno = new Map<number, OtvorenoZaGrupu[]>();
   private sledeci = 500;
@@ -357,6 +359,12 @@ export class MockPortal {
       return { status: 204 };
     }));
     post('public/nalog/push/proba', student(() => (this.pushPretplacen ? { status: 204 } : greska(409, 'Push nije uključen na ovom uređaju.'))));
+
+    // podaci o učenju (spec 4.2): merač posete strana naloga; server samo beleži
+    post('public/nalog/poseta', student(z => {
+      this.posete.push(z.telo);
+      return { status: 204 };
+    }));
 
     post('public/nalog/vezbanje', student(z => {
       const telo = z.telo as { tipId?: unknown; nivo?: unknown; novi?: unknown } | null;

@@ -2,9 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PregledPrezentacije, SlajdPregleda } from '../data-access/portal.models';
+import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
+import { SazetakPosete, UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { PregledPrezentacijePage, tacanTekst } from './pregled-prezentacije.page';
 
 const URL = 'api/public/nalog/prezentacije/4';
@@ -35,6 +37,8 @@ const PREGLED: PregledPrezentacije = {
 describe('PregledPrezentacijePage', () => {
   let fixture: ComponentFixture<PregledPrezentacijePage>;
   let http: HttpTestingController;
+  /** Sažeci koje je merač poslao (lažni `UcenjeApi`: nikad mreža). */
+  let posete: SazetakPosete[];
 
   const el = () => fixture.nativeElement as HTMLElement;
 
@@ -51,8 +55,13 @@ describe('PregledPrezentacijePage', () => {
   }
 
   beforeEach(() => {
+    posete = [];
+    const ucenje: Pick<UcenjeApi, 'posaljiPosetu' | 'javiDogadjaj'> = {
+      posaljiPosetu: async t => { posete.push(structuredClone(t)); return true; },
+      javiDogadjaj: async () => true,
+    };
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: UcenjeApi, useValue: ucenje }],
       deferBlockBehavior: DeferBlockBehavior.Manual,
     });
     http = TestBed.inject(HttpTestingController);
@@ -61,6 +70,8 @@ describe('PregledPrezentacijePage', () => {
   afterEach(() => {
     http.verify();
     fixture?.destroy();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('slajdovi redom; renderer tek kad slajd uđe u vidno polje (placeholder do tada)', async () => {
@@ -144,11 +155,84 @@ describe('PregledPrezentacijePage', () => {
     expect(z.querySelector('app-zadatak-prikaz')).toBeNull();
   });
 
-  it('404 (tuđa ili neodržana prezentacija): "Prezentacija nije pronađena."', async () => {
+  it('404 (tuđa ili neodržana prezentacija): "Prezentacija nije pronađena.", bez merača', async () => {
     await otvori();
     http.expectOne(URL).flush({ reason: 'Nije pronađeno.' }, { status: 404, statusText: 'Not Found' });
     await stabilno();
     expect(el().querySelector('[data-nema]')).not.toBeNull();
+    expect(posete).toEqual([]);
+  });
+
+  describe('podaci o učenju (spec 4.2): merač posete', () => {
+    it('pregled prezentacije pravi merač i javlja otkriven tačan samo pri otkrivanju', async () => {
+      const otkriven = vi.spyOn(PracenjePosete.prototype, 'otkrivenTacan');
+      await otvori();
+      expect(posete).toEqual([]); // ne pre nego što je server zabeležio otvaranje
+      http.expectOne(URL).flush(PREGLED);
+      await stabilno();
+      expect(posete).toHaveLength(1);
+      expect(posete[0]).toMatchObject({
+        vrsta: 'PREZENTACIJA', objekatId: 4, slajdovaUkupno: 3, aktivnoSekundi: 0, ukupnoSekundi: 0, otkriveniTacni: [],
+      });
+
+      const dugme = el().querySelector<HTMLButtonElement>('[data-tacan]')!;
+      dugme.click(); // otkriva
+      fixture.detectChanges();
+      dugme.click(); // skriva: ne javlja
+      fixture.detectChanges();
+      expect(otkriven.mock.calls).toEqual([[31]]);
+      dugme.click(); // otkriva ponovo
+      fixture.detectChanges();
+      expect(otkriven.mock.calls).toEqual([[31], [31]]);
+
+      fixture.destroy();
+      expect(posete.at(-1)).toMatchObject({ poseta: posete[0].poseta, otkriveniTacni: [31] });
+    });
+
+    it('posmatra karticu svakog slajda ([data-slajd]), ne ceo red liste; jednom po učitavanju', async () => {
+      const posmatrani: Element[] = [];
+      vi.stubGlobal('IntersectionObserver', class {
+        observe(e: Element) { posmatrani.push(e); }
+        unobserve() { /* lažni */ }
+        disconnect() { /* lažni */ }
+        takeRecords() { return []; }
+      });
+      const posmatraj = vi.spyOn(PracenjePosete.prototype, 'posmatrajSlajdove');
+      await otvori();
+      http.expectOne(URL).flush(PREGLED);
+      await stabilno();
+      expect(posmatraj).toHaveBeenCalledTimes(1);
+      expect(posmatraj.mock.calls[0][0]).toBe(el().querySelector('ol.slajdovi'));
+      expect(posmatrani.map(e => e.getAttribute('data-slajd'))).toEqual(['30', '31', '32']);
+      // kartica slajda, ne `li` (ispod nje su "Tvoj odgovor" i tačan odgovor); ZADATAK: njegova sekcija
+      expect(posmatrani.every(e => e.tagName !== 'LI')).toBe(true);
+      expect(el().querySelectorAll('[data-slajd]').length).toBe(3);
+      expect(posmatrani[1].contains(el().querySelector('[data-tacan]'))).toBe(false);
+      expect(posmatrani[2].classList.contains('zadatak-slajd')).toBe(true);
+      // kartica obuhvata i mesto pre renderera i sam renderer (isti element posle @defer)
+      const blokovi = await fixture.getDeferBlocks();
+      await blokovi[0].render(DeferBlockState.Complete);
+      fixture.detectChanges();
+      expect(posmatrani[0].querySelector('app-slajd-prikaz')).not.toBeNull();
+      expect(posmatrani[0].isConnected).toBe(true);
+    });
+
+    it('druga prezentacija u istoj strani (promena :id): stari merač se završi pre nego što nastane nov', async () => {
+      const zavrsi = vi.spyOn(PracenjePosete.prototype, 'zavrsi');
+      await otvori();
+      http.expectOne(URL).flush(PREGLED);
+      await stabilno();
+      expect(zavrsi).not.toHaveBeenCalled();
+      fixture.componentRef.setInput('id', '5');
+      fixture.detectChanges();
+      await stabilno();
+      expect(zavrsi).toHaveBeenCalledTimes(1);
+      const pre = posete.length;
+      http.expectOne('api/public/nalog/prezentacije/5').flush({ ...PREGLED, id: 5 });
+      await stabilno();
+      expect(posete.slice(pre)).toEqual([expect.objectContaining({ vrsta: 'PREZENTACIJA', objekatId: 5 })]);
+      expect(posete.at(-1)!.poseta).not.toBe(posete[0].poseta);
+    });
   });
 
   it('tačan odgovor BROJ i KRATAK_TEKST kao tekst', () => {

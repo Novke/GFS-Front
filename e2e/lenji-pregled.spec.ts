@@ -37,7 +37,6 @@ const REZERVA_2026_11_20_GZIP = 300;
  * lenja stranica materijala deli `nalog.pravila`, pa ih esbuild izdvaja: +66). Rezerva 300 B, kao 2026-11-20.
  */
 const REZERVA_2026_12_05_GZIP = 300;
-const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1);
 /**
  * Online testovi (faze 1 i 2), izmereno 2026-11-28: sopstveno zatvorenje 96 670 -> 96 720 B (34 027 -> 34 077 B gzip). Stranica
  * pregleda se nije menjala: nove javne rute `/r` i `nalog/test/:id` uvoze iste `nalog.pravila`, pa ih rollup izdvaja u zaseban
@@ -45,7 +44,19 @@ const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1);
  * Rast je samo za ovu izmenu, uz malo prostora; nije nova opšta rezerva.
  */
 const RAST_ONLINE_TESTOVA_GZIP = 100;
-const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + REZERVA_2026_12_05_GZIP + RAST_ONLINE_TESTOVA_GZIP;
+/**
+ * Podaci o učenju (spec 2026-12-04, 4.2; plan, Task 9 „merenje na stranama naloga”), izmereno 2026-12-10 na istom buildu pre i
+ * posle izmene: merač posete (`data-access/ucenje/`: `PracenjePosete`, njegova pravila i `UcenjeApi`) je jedan deljeni lenji
+ * chunk od 6 938 B (2 612 B gzip), isti za pregled prezentacije, HTML materijal, vežbanje i rezultat testa, plus poziv u strani
+ * i zaglavlja chunkova. Pregled 98 241 -> 106 018 B (34 706 -> 37 655 B gzip), materijal 11 770 -> 19 215 B (5 453 -> 8 223 B
+ * gzip). Rast je samo za merač (ista granica za obe strane, ~300 B gzip prostora za promenu heševa), nije nova opšta rezerva;
+ * početni paket i telefon u Uživo ne plaćaju ništa (`lenji-editor`, `lenji-formule`).
+ */
+const RAST_MERACA_POSETE = 7_800;
+const RAST_MERACA_POSETE_GZIP = 3_200;
+const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1) + RAST_MERACA_POSETE;
+const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + REZERVA_2026_12_05_GZIP + RAST_ONLINE_TESTOVA_GZIP
+  + RAST_MERACA_POSETE_GZIP;
 
 function zapisi(opis: string, bajtova: number, gzip?: number): void {
   const vrednost = gzip === undefined ? `${bajtova} B` : `${bajtova} B (${gzip} B gzip)`;
@@ -84,13 +95,14 @@ test.describe('pregled prezentacije na nalogu: lenji chunk u budžetu, bez edito
  * HTML materijal na nalogu (`/nalog/predmet/:predmetId/materijal/:fajlId`, spec HTML materijala 2026-12-05): zasebna lenja
  * stranica van početnog paketa i van ljuske tabova, bez editora i celog mathlive-a. Niz `NIZ_MATERIJALA` postoji samo u
  * šablonu stranice. Izmereno 2026-12-05: sopstveno zatvorenje posle početnog paketa 11 436 B (5 349 B gzip, 7 fajlova: stranica
- * ~5,3 kB, `PortalApi`, pravila naloga, `shared/util/fajlovi`). Granica: izmereno + 10 %.
+ * ~5,3 kB, `PortalApi`, pravila naloga, `shared/util/fajlovi`). Granica: izmereno + 10 %, plus merač posete
+ * (`RAST_MERACA_POSETE`, gore) od podataka o učenju.
  */
 const NIZ_MATERIJALA = 'pokušao da otvori drugu stranu';
 const IZMERENO_MATERIJAL = 11_436;
 const IZMERENO_MATERIJAL_GZIP = 5_349;
-const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1);
-const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1);
+const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1) + RAST_MERACA_POSETE;
+const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1) + RAST_MERACA_POSETE_GZIP;
 
 test.describe('HTML materijal na nalogu: lenja stranica, van početnog paketa (produkcioni build)', () => {
   const js = jsFajlovi();

@@ -15,7 +15,7 @@ import { PREDMET, PREDMET_OCENA, PREZENTACIJA, TACNO, TIP } from './mock-portal'
  * banke i statistika vežbanja.
  */
 
-const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
+const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas|poseta)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
 
 async function posleAnimacija(page: Page): Promise<void> {
   await expect
@@ -103,7 +103,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     await ocekuj(page.locator('[data-nivo="3"]')).toBeDisabled();
     const izvucen = mock.zahteviZa('public/nalog/vezbanje', 'POST');
     ocekuj(izvucen).toHaveLength(1);
-    ocekuj(izvucen[0].telo).toEqual({ tipId: TIP, nivo: null });
+    ocekuj(izvucen[0].telo).toEqual({ tipId: TIP, nivo: null, razlog: 'PRVI' }); // podaci o učenju 4.3: zašto se izvlači
 
     const unos = page.locator('input[data-polje="a"]');
     await unos.fill('11');
@@ -121,11 +121,11 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
     await page.locator('[data-nivo="2"]').click();
     await ocekuj(page).toHaveURL(/\?nivo=2$/);
-    await ocekuj.poll(() => mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2 });
+    await ocekuj.poll(() => mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2, razlog: 'NIVO' });
     await ocekuj(page.locator('input[data-polje="a"]')).toHaveValue('');
     await page.locator('[data-sledeci]').click();
     await ocekuj.poll(() => mock.zahteviZa('public/nalog/vezbanje', 'POST').length).toBe(3);
-    ocekuj(mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2, novi: true });
+    ocekuj(mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2, novi: true, razlog: 'NOVI' });
 
     // javna ruta: samo API naloga i slike zadataka, bez 401 i bez koda editora (teardown proverava isto, ovde ne sme biti prazno)
     ocekuj(javnaMreza.api.filter(z => z.startsWith('POST /api/public/nalog/vezbanje')).length).toBeGreaterThanOrEqual(5);

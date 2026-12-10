@@ -6,12 +6,17 @@ import { porukaGreske } from '../data-access/nalog.pravila';
 import { putanjaPrijave, status } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
+import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
+import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 
 /**
  * Rezultat testa (`nalog/test/:id/rezultat`, u ljusci tabova; spec online testova 14 i 24.4): zbir (do objave „privremeno“), a kad
  * server dozvoli poeni po zadatku i ✓ / ✗ po polju; tačne vrednosti i slika rešenja samo uz objavu sa „Pokaži tačne odgovore“.
  * Test na papiru: samo ukupni poeni. 404 dok rezultat nije dozvoljen.
+ *
+ * Podaci o učenju (spec 4.2): strana traži rezultat sa `?pregled=1` (server beleži da je student otvorio rezultat; zahtev posle
+ * predaje na strani testa ga ne šalje) i posle uspeha pravi merač posete `REZULTAT_TESTA` (objekat = test).
  */
 @Component({
   selector: 'app-rezultat-testa-page',
@@ -39,18 +44,27 @@ export class RezultatTestaPage {
 
   private readonly api = inject(TestoviStudentaApi);
   private readonly router = inject(Router);
+  private readonly ucenjeApi = inject(UcenjeApi);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly r = signal<RezultatTestaStudenta | null>(null);
   protected readonly greska = signal<string | null>(null);
   private zahtev?: Subscription;
+  /** Merač posete prikazanog rezultata; najviše jedan živ (drugi test u istoj strani prvo završi stari). */
+  private merac: PracenjePosete | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.zahtev?.unsubscribe());
+    this.destroyRef.onDestroy(() => this.zahtev?.unsubscribe());
     effect(() => {
       const id = this.id();
       untracked(() => {
         this.zahtev?.unsubscribe();
-        this.zahtev = this.api.rezultat(id).subscribe({
-          next: r => this.r.set(r),
+        this.merac?.zavrsi();
+        this.merac = null;
+        this.zahtev = this.api.rezultat(id, true).subscribe({
+          next: r => {
+            this.r.set(r);
+            this.merac = new PracenjePosete({ vrsta: 'REZULTAT_TESTA', objekatId: id }, this.ucenjeApi, this.destroyRef);
+          },
           error: (e: unknown) => {
             if (status(e) === 401) {
               void this.router.navigateByUrl(putanjaPrijave(this.router.url));
