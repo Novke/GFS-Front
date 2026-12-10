@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { VRSTA_UREDJAJA } from '../../../shared/util/vrsta-uredjaja';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { TestNaNalogu } from '../data-access/testovi-studenta.models';
@@ -12,13 +13,19 @@ import { SkenerQr } from './skener-qr.component';
 /**
  * Kartica „Test je otvoren · Uđi“ na Početnoj i tabu Čas (online testovi, plan 6): sama pita `GET api/public/nalog/testovi`
  * na 20 s dok je strana vidljiva (i odmah kad se vrati u prvi plan). Bez otvorenog testa ne crta ništa; greške ćute (sledeći
- * upit redovno). Test „samo na računaru“ (spec 24.2) na uređaju koji nije prijavljen računar nema dugme za ulaz, nego uputstvo
- * „Radi se na računaru: otvori gfs.trif.rs/r i skeniraj kod“ i dugme „Skeniraj QR sa računara“ (skener u aplikaciji, režim
- * `racunar`: prihvata samo QR sa `/r` i vodi na `nalog/racunar/<token>`, pa se broj potvrđuje u aplikaciji umesto u browseru u
- * koji bi odvela kamera telefona); predat test i dalje ima „Pogledaj“ (rezultat se čita odasvud).
+ * upit redovno). Test „samo na računaru“ (spec 24.2) na uređaju koji nije prijavljen računar nema dugme za ulaz:
+ * - na **telefonu** (`VRSTA_UREDJAJA`) uputstvo „Radi se na računaru: otvori gfs.trif.rs/test i skeniraj kod“ i dugme „Skeniraj
+ *   QR sa računara“ (skener u aplikaciji, režim `racunar`: prihvata samo QR sa `/test` i vodi na `nalog/racunar/<token>`, pa se
+ *   broj potvrđuje u aplikaciji umesto u browseru u koji bi odvela kamera telefona);
+ * - na **računaru** (T21, spec 5.4) samo tekst „Test se radi na računaru prijavljenom preko gfs.trif.rs/test.“, bez dugmeta i
+ *   skenera (računar u učionici nema kameru): dugme do QR-a daje kartica „Radiš test u učionici?” u ljusci naloga, koja je
+ *   na računaru uvek iznad, pa nema dva ista dugmeta.
+ *
+ * Predat test i dalje ima „Pogledaj“ (rezultat se čita odasvud).
  *
  * Više testova „samo na računaru“ odjednom (npr. zadaci i teorija, 9.12.2026): **jedna** kartica „Testovi na računaru“ sa
- * spiskom i jednim dugmetom za skeniranje, jer QR sa `/r` prijavljuje računar, a ne test (računar zatim sam bira test).
+ * spiskom i jednim dugmetom za skeniranje (na računaru jednim tekstom), jer QR sa `/test` prijavljuje računar, a ne test
+ * (računar zatim sam bira test).
  */
 @Component({
   selector: 'app-test-kartica',
@@ -40,8 +47,14 @@ import { SkenerQr } from './skener-qr.component';
             }
           </ul>
         }
-        <p class="tk-racunar" data-test-racunar>Radi se na računaru: otvori <strong>{{ adresaR }}</strong> i skeniraj kod.@if (rac.length > 1) { Jedna prijava je za sve testove.}</p>
-        <div class="tk-skener" data-test-skener><app-skener-qr rezim="racunar" /></div>
+        @if (telefon) {
+          <p class="tk-racunar" data-test-racunar>Radi se na računaru: otvori <strong>{{ adresaTesta }}</strong> i skeniraj kod.@if (rac.length > 1) { Jedna prijava je za sve testove.}</p>
+          <div class="tk-skener" data-test-skener><app-skener-qr rezim="racunar" /></div>
+        } @else if (rac.length === 1) {
+          <p class="tk-racunar" data-samo-racunar-tekst>Test se radi na računaru prijavljenom preko {{ adresaTesta }}.</p>
+        } @else {
+          <p class="tk-racunar" data-samo-racunar-tekst>Testovi se rade na računaru prijavljenom preko {{ adresaTesta }}. Jedna prijava je za sve testove.</p>
+        }
       </section>
     }
     @for (t of ostali(); track t.testId) {
@@ -76,15 +89,20 @@ export class TestKarticaComponent {
   private readonly api = inject(TestoviStudentaApi);
   private readonly dokument = inject(DOCUMENT);
   protected readonly sesija = inject(SesijaStudenta);
-  /** `gfs.trif.rs/r` na produ, `gfs.dev.trif.rs/r` na stejdžingu: adresa iz ovog prozora, bez šeme. */
-  protected readonly adresaR = new URL('r', this.dokument.baseURI).href.replace(/^https?:\/\//, '');
+  /** Telefon dobija uputstvo i skener; računar samo tekst (T21, spec 5.4). */
+  protected readonly telefon = inject(VRSTA_UREDJAJA) === 'telefon';
+  /** `gfs.trif.rs/test` na produ, `gfs.dev.trif.rs/test` na stejdžingu: adresa iz ovog prozora, bez šeme. */
+  protected readonly adresaTesta = new URL('test', this.dokument.baseURI).href.replace(/^https?:\/\//u, '');
   protected readonly testovi = signal<TestNaNalogu[]>([]);
   protected readonly opis = (t: TestNaNalogu) => (t.faza === 'ULAZ' ? 'Test je otvoren' : opisFaze(t.faza));
   protected readonly nazivi = (l: readonly TestNaNalogu[]) => l.map(t => t.naziv).join(', ');
-  /** Testovi koje ovaj uređaj ne otvara jer se rade na računaru: jedna kartica, jedno skeniranje. */
-  protected readonly naRacunaru = computed(() => this.testovi().filter(t => this.saSkenerom(t)));
-  protected readonly ostali = computed(() => this.testovi().filter(t => !this.saSkenerom(t)));
-  private saSkenerom(t: TestNaNalogu): boolean {
+  /**
+   * Testovi koje ovaj uređaj ne otvara jer se rade na računaru prijavljenom preko `/test`: jedna kartica, na telefonu sa jednim
+   * skeniranjem, na računaru samo tekst (isti uslov, razlikuje se samo sadržaj kartice).
+   */
+  protected readonly naRacunaru = computed(() => this.testovi().filter(t => this.seRadiNaRacunaru(t)));
+  protected readonly ostali = computed(() => this.testovi().filter(t => !this.seRadiNaRacunaru(t)));
+  private seRadiNaRacunaru(t: TestNaNalogu): boolean {
     return t.samoRacunar && t.faza !== 'PREDATO' && !this.sesija.racunar();
   }
   private zahtev: Subscription | null = null;

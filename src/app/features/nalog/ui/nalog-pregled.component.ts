@@ -4,6 +4,7 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 import { DatumPipe } from '../../../shared/util/datum.pipe';
 import { StudentJa } from '../data-access/nalog.models';
+import { oznakaUredjaja } from '../data-access/nalog.pravila';
 
 /**
  * Tab Ja (spec prijave 5.1 tačka 5, spec studentskog dela 12.5): ime, indeks, grupa i generacija, maska mejla, Moodle,
@@ -41,7 +42,7 @@ import { StudentJa } from '../data-access/nalog.models';
               <span class="cip">Ovaj uređaj</span>
             }
             <span class="detalj">
-              {{ u.nacin === 'LTI' ? 'Moodle' : 'Kod na mejl' }} · prvi put {{ u.prviUlaz | datum: 'sa-vremenom' }} ·
+              {{ oznaka(u) }} · prvi put {{ u.prviUlaz | datum: 'sa-vremenom' }} ·
               poslednji put {{ u.poslednjiUlaz | datum: 'sa-vremenom' }}
             </span>
           </li>
@@ -91,4 +92,6 @@ export class NalogPregled {
   readonly odjavi = output<void>();
   readonly odjaviSvuda = output<void>();
   readonly nastavi = output<void>();
+  /** Moodle, računar u učionici, kratka KOD prijava sa vremenom isteka ili kod na mejl (T21, spec 5.8). */
+  protected readonly oznaka = oznakaUredjaja;
 }

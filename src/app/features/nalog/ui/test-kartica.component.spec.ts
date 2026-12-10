@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { VRSTA_UREDJAJA, VrstaUredjaja } from '../../../shared/util/vrsta-uredjaja';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestNaNalogu } from '../data-access/testovi-studenta.models';
 import { TestKarticaComponent } from './test-kartica.component';
@@ -15,12 +16,21 @@ function test(izmena: Partial<TestNaNalogu> = {}): TestNaNalogu {
     samoRacunar: true, ...izmena };
 }
 
-/** Kartica testa: test „samo na računaru“ na telefonu ima uputstvo za `/r` i skener QR-a sa računara, bez ulaza. */
+/** `gfs.trif.rs/test` na produ: adresa strane `/test` iz `baseURI` testa, bez šeme. */
+const ADRESA_TESTA = new URL('test', document.baseURI).href.replace(/^https?:\/\//u, '');
+
+/**
+ * Kartica testa: test „samo na računaru“ na telefonu ima uputstvo za `/test` i skener QR-a sa računara, bez ulaza; na računaru
+ * (T21, spec 5.4) samo tekst, jer dugme do QR-a daje kartica „Radiš test u učionici?” u ljusci.
+ */
 describe('TestKarticaComponent', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  function napravi(testovi: TestNaNalogu[], racunar = false) {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+  /** `vrsta`: plan 3.5, podrazumevano telefon (jsdom bez zamene bio bi računar). */
+  function napravi(testovi: TestNaNalogu[], racunar = false, vrsta: VrstaUredjaja = 'telefon') {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: VRSTA_UREDJAJA, useValue: vrsta }],
+    });
     if (racunar) {
       TestBed.inject(SesijaStudenta).ja.set({ nacin: 'RACUNAR' } as never);
     }
@@ -33,7 +43,10 @@ describe('TestKarticaComponent', () => {
 
   it('samo na računaru, na telefonu: uputstvo ostaje, pored njega „Skeniraj QR sa računara“, nema „Uđi“', () => {
     const el = napravi([test()]);
-    expect(el.querySelector('[data-test-racunar]')?.textContent).toContain('/r i skeniraj kod.');
+    expect(el.querySelector('[data-test-racunar]')?.textContent).toContain('/test i skeniraj kod.');
+    expect(el.querySelector('[data-test-racunar] strong')?.textContent).toBe(ADRESA_TESTA);
+    expect(el.querySelector('app-skener-qr')?.getAttribute('rezim')).toBe('racunar');
+    expect(el.querySelector('[data-samo-racunar-tekst]')).toBeNull();
     expect(el.querySelector('[data-test-skener] [data-skeniraj]')?.textContent?.trim()).toBe('Skeniraj QR sa računara');
     expect(el.querySelector('[data-test-udji]')).toBeNull();
   });
@@ -67,5 +80,31 @@ describe('TestKarticaComponent', () => {
     const el = napravi([test({ faza: 'PREDATO' })]);
     expect(el.querySelector('[data-test-udji]')?.textContent?.trim()).toBe('Pogledaj');
     expect(el.querySelector('[data-test-skener]')).toBeNull();
+  });
+
+  it('samo na računaru, na računaru: samo tekst sa adresom /test, bez skenera i bez dugmeta', () => {
+    const el = napravi([test()], false, 'racunar');
+    expect(el.querySelector('[data-samo-racunar-tekst]')?.textContent?.trim())
+      .toBe(`Test se radi na računaru prijavljenom preko ${ADRESA_TESTA}.`);
+    expect(el.querySelector('app-skener-qr')).toBeNull();
+    expect(el.querySelector('[data-test-skener]')).toBeNull();
+    expect(el.querySelector('[data-test-racunar]')).toBeNull();
+    expect(el.querySelector('button, a')).toBeNull();
+    expect(el.querySelector('[data-test-kartica] h2')?.textContent).toContain('Kolokvijum 1');
+  });
+
+  it('dva testa na računaru, na računaru: jedna kartica sa oba naziva, samo tekst', () => {
+    const el = napravi([test({ testId: 7, naziv: 'Zadaci' }), test({ testId: 8, naziv: 'Teorija', faza: 'U_TOKU' })], false, 'racunar');
+    expect(el.querySelectorAll('[data-test-kartica]')).toHaveLength(1);
+    expect(el.querySelector('[data-test-racunar-kartica] h2')?.textContent).toContain('Zadaci, Teorija');
+    expect(el.querySelector('[data-samo-racunar-tekst]')?.textContent).toContain(ADRESA_TESTA);
+    expect(el.querySelector('app-skener-qr')).toBeNull();
+    expect(el.querySelector('button, a')).toBeNull();
+  });
+
+  it('običan i predat test na računaru: ulaz kao i ranije', () => {
+    const el = napravi([test({ testId: 7, samoRacunar: false }), test({ testId: 8, faza: 'PREDATO' })], false, 'racunar');
+    expect(el.querySelectorAll('[data-test-udji]')).toHaveLength(2);
+    expect(el.querySelector('[data-samo-racunar-tekst]')).toBeNull();
   });
 });

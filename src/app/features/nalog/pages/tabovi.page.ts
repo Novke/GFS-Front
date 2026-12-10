@@ -5,9 +5,13 @@ import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router
 import { filter, Subscription } from 'rxjs';
 
 import { postaviManifest } from '../../../core/pwa/manifest';
+import { TestUTokuKartica } from '../../../shared/ui/test-u-toku-kartica.component';
+import { VRSTA_UREDJAJA } from '../../../shared/util/vrsta-uredjaja';
 import { AnketeStudentaStore } from '../data-access/ankete-studenta.store';
 import { CasApi } from '../data-access/cas.api';
 import { NalogApi } from '../data-access/nalog.api';
+import { opisSesije } from '../data-access/nalog.pravila';
+import { PrelazNaRacunar } from '../data-access/prelaz-na-racunar';
 import { NA_TEST_RACUNARA } from '../data-access/racunar.guard';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { CasIzvodjenje, CasUToku } from '../data-access/cas.models';
@@ -51,17 +55,33 @@ export function tabIzUrla(url: string): TabNaloga {
  *
  * **Računar u učionici** (sesija RACUNAR, 9.12.2026): samo ime, „Odjavi“ i strana, bez tabova, zvona, traka i anketa i bez
  * upita; čuvar `samoTestNaRacunaru` (ruta) ga ionako šalje na `nalog/test`, ovo je druga linija.
+ *
+ * **Prijava na računaru** (T21, spec 5.2 i 5.7), na vrhu ljuske, iznad svega ostalog:
+ * - kartica „Radiš test u učionici?” (`TestUTokuKartica`, `uNalogu`) za svaku sesiju osim RACUNAR: sama pita `test-u-toku` na
+ *   30 s, samo na računaru; njeno dugme je u nalogu na računaru jedino „Prijavi ovaj računar” (`PrelazNaRacunar.pokreni()`:
+ *   odjava samo ovog pregledača, pa `/test`), jer pregledač u učionici može da drži tuđu zaostalu sesiju;
+ * - ispod nje traka „Prijavljen: Ime · <opis>” sa „Odjavi se” (`opisSesije`): na računaru za svaku sesiju osim RACUNAR, na
+ *   telefonu samo za kratku sesiju. Bez `role="status"`: sadržaj je stalan, a ne vest.
  */
 @Component({
   selector: 'app-nalog-tabovi',
-  imports: [AnketaListComponent, MatButton, RouterLink, RouterOutlet, ZvonoNaloga],
+  imports: [AnketaListComponent, MatButton, RouterLink, RouterOutlet, TestUTokuKartica, ZvonoNaloga],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.racunar-ljuska]': 'sesija.racunar()' },
   template: `
+    @if (sesija.ja() && !sesija.racunar()) {
+      <app-test-u-toku-kartica [uNalogu]="true" (prijavi)="prelaz.pokreni()" />
+    }
     @if (sesija.racunar()) {
       <div class="racunar" role="status" data-racunar-traka>
         <span class="traka-tekst">Prijavljen: <strong>{{ sesija.ja()?.ime }} {{ sesija.ja()?.prezime }}</strong> · Nisi ti?</span>
         <button type="button" mat-stroked-button class="traka-dugme" [disabled]="odjavljuje()" (click)="odjaviRacunar()" data-racunar-odjavi>Odjavi</button>
+      </div>
+    }
+    @if (opis(); as o) {
+      <div class="odjava-traka" data-odjava-traka>
+        <span class="traka-tekst">Prijavljen: <strong>{{ sesija.ja()?.ime }} {{ sesija.ja()?.prezime }}</strong> · {{ o }}</span>
+        <button type="button" mat-stroked-button class="traka-dugme" (click)="prelaz.odjavi()" data-odjavi-se>Odjavi se</button>
       </div>
     }
     @if (sesija.racunar()) {
@@ -113,7 +133,8 @@ export function tabIzUrla(url: string): TabNaloga {
       padding: 10px 12px 10px 16px; border: 1px solid var(--ok); border-radius: var(--radius-sm); background: var(--ok-soft);
       color: var(--ink); box-shadow: var(--shadow);
     }
-    .racunar { display: flex; align-items: center; gap: 12px; max-width: 480px; margin: 0 auto 12px; padding: 8px 12px 8px 16px;
+    /* traka RACUNAR sesije i traka „Odjavi se” (T21): isti oblik, ispod kartice testa, iznad sadržaja */
+    .racunar, .odjava-traka { display: flex; align-items: center; gap: 12px; max-width: 480px; margin: 0 auto 12px; padding: 8px 12px 8px 16px;
       border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
     .traka.u-toku { border-color: var(--warn); background: var(--warn-soft); }
     .traka-tekst { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -147,6 +168,10 @@ export class NalogTabovi {
   private readonly api = inject(CasApi);
   private readonly nalog = inject(NalogApi);
   protected readonly sesija = inject(SesijaStudenta);
+  protected readonly prelaz = inject(PrelazNaRacunar);
+  private readonly vrsta = inject(VRSTA_UREDJAJA);
+  /** Opis sesije u traci „Odjavi se” (T21, spec 5.7), ili `null` kad trake nema (RACUNAR, telefon sa dugom sesijom). */
+  protected readonly opis = computed(() => opisSesije(this.sesija.ja(), this.vrsta));
   protected readonly odjavljuje = signal(false);
   private readonly ankete = inject(AnketeStudentaStore);
   private readonly router = inject(Router);
@@ -211,7 +236,7 @@ export class NalogTabovi {
     }
   }
 
-  /** RACUNAR sesija: „Nisi ti? Odjavi“ odjavljuje ovaj računar i vraća na `/r` za sledećeg studenta. */
+  /** RACUNAR sesija: „Nisi ti? Odjavi“ odjavljuje ovaj računar i vraća na `/test` za sledećeg studenta. */
   protected odjaviRacunar(): void {
     if (this.odjavljuje()) {
       return;
@@ -220,7 +245,7 @@ export class NalogTabovi {
     const kraj = () => {
       this.sesija.ja.set(null);
       this.sesija.oznaciRacunar(false);
-      void this.router.navigateByUrl('r', { replaceUrl: true });
+      void this.router.navigateByUrl('test', { replaceUrl: true });
     };
     this.nalog.odjavi().subscribe({ next: kraj, error: kraj });
   }

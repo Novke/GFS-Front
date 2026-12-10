@@ -6,13 +6,17 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { VRSTA_UREDJAJA, VrstaUredjaja } from '../../../shared/util/vrsta-uredjaja';
+import { PrelazNaRacunar } from '../data-access/prelaz-na-racunar';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
-import type { StudentJa } from '../data-access/nalog.models';
+import type { NacinPrijave, StudentJa } from '../data-access/nalog.models';
 import { NalogTabovi, tabIzUrla } from './tabovi.page';
 
 const CAS = 'api/public/nalog/cas';
 /** Zvono u zaglavlju (`ZvonoNaloga`, svoj spec) pita samo za sebe; ovde se prazno odgovara na kraju testa. */
 const ZVONO = 'api/public/nalog/obavestenja';
+/** Kartica „Radiš test u učionici?” u ljusci (T21, spec 5.2): pita samo na računaru, za sesiju koja nije RACUNAR. */
+const TEST_U_TOKU = 'api/public/nalog/test-u-toku';
 
 @Component({ template: '<h2>strana</h2>' })
 class Strana {}
@@ -27,6 +31,9 @@ const NA_CASU = {
 describe('NalogTabovi', () => {
   let harness: RouterTestingHarness;
   let http: HttpTestingController;
+  /** Vrsta uređaja za `VRSTA_UREDJAJA` (plan 3.5: podrazumevano telefon); fabrika se zove tek pri pravljenju ljuske. */
+  let vrsta: VrstaUredjaja;
+  let prelaz: { pokreni: ReturnType<typeof vi.fn>; odjavi: ReturnType<typeof vi.fn> };
 
   const el = () => harness.routeNativeElement!.closest('app-nalog-tabovi') ?? document.querySelector('app-nalog-tabovi')!;
   const traka = () => document.querySelector('[data-traka]');
@@ -35,10 +42,14 @@ describe('NalogTabovi', () => {
   const aktivan = () => document.querySelector('nav.tabovi a[aria-current="page"]')?.getAttribute('data-tab');
 
   beforeEach(async () => {
+    vrsta = 'telefon';
+    prelaz = { pokreni: vi.fn(), odjavi: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: VRSTA_UREDJAJA, useFactory: () => vrsta },
+        { provide: PrelazNaRacunar, useValue: prelaz },
         provideRouter([
           {
             path: 'nalog',
@@ -209,5 +220,128 @@ describe('NalogTabovi', () => {
     expect(TestBed.inject(Router).url).toBe('/nalog/test');
     expect(TestBed.inject(SesijaStudenta).racunarUPregledacu()).toBe(true);
     localStorage.clear();
+  });
+
+  /** Student u ljusci (T21): sesija ovog pregledača sa datim načinom i (ne)kratkom KOD prijavom. */
+  const student = (nacin: NacinPrijave | undefined, kratkaSesija = false): StudentJa => ({
+    indeks: 'GD5', ime: 'Ana', prezime: 'Kovač', maskaMejla: null, uredjaji: [], moodlePovezan: false,
+    ...(nacin ? { nacin } : {}), kratkaSesija,
+  });
+  const odjavaTraka = () => document.querySelector<HTMLElement>('[data-odjava-traka]');
+  const kartica = () => document.querySelector<HTMLElement>('[data-test-u-toku]');
+  /** `a` je u DOM-u pre `b`. */
+  const pre = (a: Element | null, b: Element | null) => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  /** Otvara Početnu sa sesijom; odgovara na upit časa i, na računaru, na `test-u-toku`. */
+  async function pocetna(ja: StudentJa, naRacunaru: boolean | null = null): Promise<void> {
+    TestBed.inject(SesijaStudenta).ja.set(ja);
+    await harness.navigateByUrl('/nalog/pocetna');
+    http.expectOne(CAS).flush({});
+    if (naRacunaru !== null) {
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru });
+    }
+    harness.detectChanges();
+  }
+
+  describe('traka „Odjavi se” (T21, spec 5.7)', () => {
+    it.each(['telefon', 'racunar'] as const)('kratkaSesijaTraka: %s, „Prijavljen: Ime Prezime · do zatvaranja pregledača”', async v => {
+      vrsta = v;
+      await pocetna(student('KOD', true), v === 'racunar' ? false : null);
+      const t = odjavaTraka();
+      expect(t?.textContent).toContain('Prijavljen:');
+      expect(t?.querySelector('strong')?.textContent?.trim()).toBe('Ana Kovač');
+      expect(t?.textContent).toContain('· do zatvaranja pregledača');
+      expect(t?.getAttribute('role')).toBeNull();
+      expect(t?.getAttribute('aria-live')).toBeNull();
+      expect(t?.querySelector('[data-odjavi-se]')?.textContent?.trim()).toBe('Odjavi se');
+    });
+
+    it('ltiNaRacunaru: „preko Moodle-a (odjavljuje se posle 12 sati bez korišćenja)”', async () => {
+      vrsta = 'racunar';
+      await pocetna(student('LTI'), false);
+      expect(odjavaTraka()?.textContent).toContain('· preko Moodle-a (odjavljuje se posle 12 sati bez korišćenja)');
+    });
+
+    it.each([['KOD'], [undefined]] as const)('dugKodNaRacunaru (%s): „zapamćen na ovom računaru”', async nacin => {
+      vrsta = 'racunar';
+      await pocetna(student(nacin), false);
+      expect(odjavaTraka()?.textContent).toContain('· zapamćen na ovom računaru');
+    });
+
+    it.each(['KOD', 'LTI'] as const)('telefon sa dugom %s sesijom: nema trake (odjava je u tabu Ja)', async nacin => {
+      await pocetna(student(nacin));
+      expect(odjavaTraka()).toBeNull();
+      expect(document.querySelector('nav.tabovi')).not.toBeNull();
+    });
+
+    it('RACUNAR sesija: nema trake „Odjavi se” (ima svoju traku)', async () => {
+      vrsta = 'racunar';
+      TestBed.inject(SesijaStudenta).ja.set(student('RACUNAR'));
+      await harness.navigateByUrl('/nalog/predmeti');
+      expect(odjavaTraka()).toBeNull();
+      expect(document.querySelector('[data-racunar-traka]')).not.toBeNull();
+      await harness.fixture.whenStable();
+      localStorage.clear();
+    });
+
+    it('klik na „Odjavi se” zove PrelazNaRacunar.odjavi()', async () => {
+      vrsta = 'racunar';
+      await pocetna(student('KOD', true), false);
+      odjavaTraka()!.querySelector<HTMLButtonElement>('[data-odjavi-se]')!.click();
+      expect(prelaz.odjavi).toHaveBeenCalledOnce();
+      expect(prelaz.pokreni).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('karticaULjusci (T21, spec 5.2)', () => {
+    it.each(['KOD', 'LTI'] as const)('računar sa %s sesijom i testom u toku: kartica iznad trake i iznad tabova', async nacin => {
+      vrsta = 'racunar';
+      await pocetna(student(nacin), true);
+      expect(kartica()).not.toBeNull();
+      expect(kartica()?.querySelector('button[data-test-u-toku-dugme]')?.textContent?.trim()).toBe('Prijavi ovaj računar za test');
+      expect(kartica()?.textContent).toContain('Odjavljuje se samo ovaj pregledač; telefon ostaje prijavljen.');
+      expect(pre(kartica(), odjavaTraka())).toBe(true);
+      expect(pre(kartica(), document.querySelector('nav.tabovi'))).toBe(true);
+      expect(pre(kartica(), document.querySelector('.sadrzaj'))).toBe(true);
+    });
+
+    it('telefon: nema zahteva test-u-toku i nema kartice', async () => {
+      await pocetna(student('KOD', true));
+      http.expectNone(TEST_U_TOKU);
+      expect(kartica()).toBeNull();
+    });
+
+    it('RACUNAR sesija: nema kartice ni zahteva', async () => {
+      vrsta = 'racunar';
+      TestBed.inject(SesijaStudenta).ja.set(student('RACUNAR'));
+      await harness.navigateByUrl('/nalog/predmeti');
+      http.expectNone(TEST_U_TOKU);
+      expect(document.querySelector('app-test-u-toku-kartica')).toBeNull();
+      await harness.fixture.whenStable();
+      localStorage.clear();
+    });
+
+    it('bez studenta (ja još nije poznat): nema kartice ni zahteva', async () => {
+      vrsta = 'racunar';
+      await harness.navigateByUrl('/nalog/predmeti');
+      http.expectOne(CAS).flush({});
+      http.expectNone(TEST_U_TOKU);
+      expect(document.querySelector('app-test-u-toku-kartica')).toBeNull();
+    });
+
+    it('naRacunaru false: nema kartice', async () => {
+      vrsta = 'racunar';
+      await pocetna(student('KOD'), false);
+      expect(kartica()).toBeNull();
+      expect(odjavaTraka()).not.toBeNull();
+    });
+
+    it('klik na „Prijavi ovaj računar za test” zove PrelazNaRacunar.pokreni()', async () => {
+      vrsta = 'racunar';
+      await pocetna(student('KOD'), true);
+      kartica()!.querySelector<HTMLButtonElement>('[data-test-u-toku-dugme]')!.click();
+      expect(prelaz.pokreni).toHaveBeenCalledOnce();
+      expect(prelaz.odjavi).not.toHaveBeenCalled();
+    });
   });
 });
