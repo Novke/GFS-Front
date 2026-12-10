@@ -1,3 +1,4 @@
+import type { UcionicaInfo } from '../../../../core/api/ucionice.models';
 import { KonzolaTesta, MestoInfo, SmenaTesta, StudentKonzole } from '../../data-access/online.models';
 import { KarticaPodaci, slovaTestova } from '../kartica-mesta/tekstovi-kartice';
 import { StudentUcionice, karticaPodaci, kratakNaziv, kratkiNazivi, mestaUcionice, pocetakSmene, spojiPoStudentu } from './ucionica-uzivo.model';
@@ -26,6 +27,11 @@ export function mestoInfo(ucionicaId: number, red: number, kolona: number, posta
   return {
     ucionicaId, ucionica: ucionicaId === 1 ? 'Glavna učionica' : `Učionica ${ucionicaId}`, red, kolona, postavio: 'NASTAVNIK', postavljeno, ...o,
   };
+}
+
+/** Učionica kakvu prikaz zna (`GET ucionice`); id 1 je glavna, nazivi kao u `mestoInfo`, podrazumevano 10 × 10 (najveća). */
+export function ucionicaInfo(id: number, redovi = 10, kolone = 10, o: Partial<UcionicaInfo> = {}): UcionicaInfo {
+  return { id, naziv: id === 1 ? 'Glavna učionica' : `Učionica ${id}`, redovi, kolone, glavna: id === 1, racunara: 0, ...o };
 }
 
 /** Smena sa početkom (`pokrenuta`) i, po želji, zatvaranjem. */
@@ -94,7 +100,7 @@ export function najgoraKartica(n: 1 | 2 | 3 | 4): NajgoraKartica {
   const slova = slovaTestova(sPocetkom);
   const studenti = spojiPoStudentu(testovi.map(t => ({ testId: t.testId, kratak: oznake.get(t.testId) ?? t.kratak })), konzole);
   const student = studenti.find(s => s.studentId === 1)!;
-  const jos = mestaUcionice(studenti, 1).get('10-10')?.ostali.length ?? 0;
+  const jos = mestaUcionice(studenti, ucionicaInfo(1)).get('10-10')?.ostali.length ?? 0;
   return {
     testovi, konzole, studenti, student, mesto, sadaMs: SADA_NAJGORE, oznake, slova,
     podaci: karticaPodaci(student, { red: 10, kolona: 10 }, jos, oznake, slova, SADA_NAJGORE),

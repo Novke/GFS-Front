@@ -2,7 +2,7 @@ import type { StanjeOnlineTesta, TestListItem } from '../../../../core/api/testo
 import type { KonzolaTesta, MestoInfo, NacinPredaje, StanjeOnline, StudentKonzole } from '../../data-access/online.models';
 import { PRAG_IZLASKA_S, formatPoena, formatSata, jeVanTestaSada, vremeIzIso } from '../../data-access/online.pravila';
 import { KarticaPodaci, redKartice, slovaTestova } from '../kartica-mesta/tekstovi-kartice';
-import { indeksCeka, jeUsao, kljucMesta, nazivMesta, skladiste } from '../ucionica/ucionica.model';
+import { GraniceUcionice, indeksCeka, jeUsao, kljucMesta, mestoUUcionici, nazivMesta, skladiste } from '../ucionica/ucionica.model';
 
 /*
  * Čista pravila strane „Učionica uživo“ (`/testovi/ucionica`): koji online testovi se prate, spajanje konzola više testova po
@@ -286,15 +286,15 @@ export interface NaMestu {
 }
 
 /**
- * Mesta jedne učionice (ključ `kljucMesta`): samo studenti čiji je vodeći primerak u njoj (spec 8.3). Sukob na istom mestu: prikazan je
- * onaj sa najnovijim `postavljeno` među studentima čiji vodeći test nije završen; ako takvih nema, najnovije `postavljeno` uopšte; isto
- * vreme: manji id primerka. Ostali su istim redom. Veličinu učionice ne proverava: mreža crta samo svoje ćelije.
+ * Mesta jedne učionice (ključ `kljucMesta`): samo studenti čiji je vodeći primerak u njoj, unutar veličine koju prikaz zna (spec 8.3; van
+ * nje je student „bez mesta“, `bezMesta`). Sukob na istom mestu: prikazan je onaj sa najnovijim `postavljeno` među studentima čiji vodeći
+ * test nije završen; ako takvih nema, najnovije `postavljeno` uopšte; isto vreme: manji id primerka. Ostali su istim redom.
  */
-export function mestaUcionice(studenti: readonly StudentUcionice[], ucionicaId: number): Map<string, NaMestu> {
+export function mestaUcionice(studenti: readonly StudentUcionice[], ucionica: GraniceUcionice): Map<string, NaMestu> {
   const poMestu = new Map<string, { st: StudentUcionice; r: RedTesta & { mesto: MestoInfo } }[]>();
   for (const st of studenti) {
     const r = vodeciRed(st);
-    if (!r?.mesto || r.mesto.ucionicaId !== ucionicaId) continue;
+    if (!r?.mesto || !mestoUUcionici(r.mesto, ucionica)) continue;
     const kljuc = kljucMesta(r.mesto.red, r.mesto.kolona);
     const lista = poMestu.get(kljuc) ?? [];
     lista.push({ st, r: r as RedTesta & { mesto: MestoInfo } });
@@ -309,12 +309,22 @@ export function mestaUcionice(studenti: readonly StudentUcionice[], ucionicaId: 
   return ishod;
 }
 
+/** Mesto vodećeg primerka je u izabranoj učionici, ali van veličine koju prikaz zna (prikaz ga vodi kao „bez mesta“, spec 8.2). */
+function vanVelicine(m: MestoInfo, ucionica: GraniceUcionice): boolean {
+  return m.ucionicaId === ucionica.id && !mestoUUcionici(m, ucionica);
+}
+
 /**
- * Traka „Nisu raspoređeni“ i ponuda „Gde sedi?“ (spec 8.3): ušli studenti čiji vodeći primerak nema mesto ni u jednoj učionici. Ko
- * sedi u drugoj učionici nije ovde (`uDrugojUcionici`).
+ * Traka „Nisu raspoređeni“ i ponuda „Gde sedi?“ (spec 8.3): ušli studenti čiji vodeći primerak nema mesto ni u jednoj učionici, ili ga ima
+ * u izabranoj učionici van njene veličine (spec 8.2: npr. drugi uređaj je povećao učionicu, a ovaj još zna staru veličinu). Ko sedi u
+ * drugoj učionici nije ovde (`uDrugojUcionici`); veličina druge učionice se ovde ne proverava.
  */
-export function bezMesta(studenti: readonly StudentUcionice[]): StudentUcionice[] {
-  return studenti.filter(st => st.usao && mestoStudenta(st) === null);
+export function bezMesta(studenti: readonly StudentUcionice[], ucionica: GraniceUcionice): StudentUcionice[] {
+  return studenti.filter(st => {
+    if (!st.usao) return false;
+    const m = mestoStudenta(st);
+    return m === null || vanVelicine(m, ucionica);
+  });
 }
 
 /** Studenti čiji vodeći primerak sedi u nekoj drugoj učionici, po id-u učionice (za „U učionici „{naziv}“: {N}“ ispod trake). */
@@ -340,19 +350,20 @@ const poImenu = (a: StudentUcionice, b: StudentUcionice): number =>
   a.prezime.localeCompare(b.prezime, 'sr') || a.ime.localeCompare(b.ime, 'sr') || a.studentId - b.studentId;
 
 /**
- * Kandidati za prazno mesto učionice `ucionicaId`: samo ušli studenti; ko već sedi u ovoj učionici nije kandidat (on je na svojoj
- * kartici). `redPonude`: `studentId` redom ponude „Gde sedi?“ (oni idu prvi među studentima bez mesta).
+ * Kandidati za prazno mesto učionice `ucionica`: samo ušli studenti; ko već sedi u ovoj učionici nije kandidat (on je na svojoj kartici),
+ * a ko je u njoj van veličine koju prikaz zna je među studentima bez mesta (`bezMesta`). `redPonude`: `studentId` redom ponude „Gde sedi?“
+ * (oni idu prvi među studentima bez mesta).
  */
-export function kandidatiZaMesto(studenti: readonly StudentUcionice[], ucionicaId: number, redPonude: readonly number[]): KandidatiZaMesto {
+export function kandidatiZaMesto(studenti: readonly StudentUcionice[], ucionica: GraniceUcionice, redPonude: readonly number[]): KandidatiZaMesto {
   const mestoUPonudi = (st: StudentUcionice) => {
     const i = redPonude.indexOf(st.studentId);
     return i < 0 ? Number.MAX_SAFE_INTEGER : i;
   };
-  const bez = bezMesta(studenti).sort((a, b) => mestoUPonudi(a) - mestoUPonudi(b) || poImenu(a, b));
+  const bez = bezMesta(studenti, ucionica).sort((a, b) => mestoUPonudi(a) - mestoUPonudi(b) || poImenu(a, b));
   const druga = studenti
     .filter(st => st.usao)
     .map(st => ({ student: st, mesto: mestoStudenta(st) }))
-    .filter((x): x is { student: StudentUcionice; mesto: MestoInfo } => !!x.mesto && x.mesto.ucionicaId !== ucionicaId)
+    .filter((x): x is { student: StudentUcionice; mesto: MestoInfo } => !!x.mesto && x.mesto.ucionicaId !== ucionica.id)
     .sort((a, b) => poImenu(a.student, b.student))
     .map(x => ({ student: x.student, ucionica: x.mesto.ucionica }));
   return { bezMesta: bez, drugaUcionica: druga };
@@ -407,7 +418,8 @@ export function imaRadnji(r: RedTesta): boolean {
  * Podaci kompaktne kartice (most između modela i `kartica-mesta`, spec 8.4). `jos` = broj ostalih na istom mestu (`NaMestu.ostali`);
  * `oznake` i `slova` po testu (test bez njih: kratak naziv reda i njegovo prvo slovo); `sadaMs` je sat servera (vreme do roka, koliko
  * je sada napolju). Identitet: `ceka` kad bar jedan test čeka potvrdu (`ciljeviPotvrde`); `potvrdjen` kad je indeks potvrđen na bar
- * jednom testu koji traži potvrdu (sa najranijim vremenom potvrde); inače `nista`.
+ * jednom testu koji traži potvrdu i na kome je student ušao (sa najranijim vremenom potvrde; poništen primerak se ne računa, kao u
+ * `stanjeIndeksa`); inače `nista`.
  */
 export function karticaPodaci(
   st: StudentUcionice,
@@ -417,7 +429,8 @@ export function karticaPodaci(
   slova: ReadonlyMap<number, string>,
   sadaMs: number,
 ): KarticaPodaci {
-  const potvrde = st.redovi.filter(r => r.potvrdaIdentiteta && r.s.identitetPotvrdjen).map(r => r.s.identitetPotvrdjen as string).sort();
+  const potvrde = st.redovi.filter(r => r.potvrdaIdentiteta && jeUsao(r.s) && r.s.identitetPotvrdjen)
+    .map(r => r.s.identitetPotvrdjen as string).sort();
   const identitet = ciljeviPotvrde(st).length ? 'ceka' : potvrde.length ? 'potvrdjen' : 'nista';
   const redovi = st.redovi.map(r => {
     const napolju = r.s.napoljuOdMs != null ? formatSata(sadaMs - r.s.napoljuOdMs) : null;

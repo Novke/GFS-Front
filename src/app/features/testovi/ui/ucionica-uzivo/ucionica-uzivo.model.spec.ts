@@ -7,7 +7,7 @@ import {
   kandidatiZaMesto, karticaPodaci, kratakNaziv, kratkiNazivi, mestaUcionice, mestoStudenta, napoljuUkupno, pocetakSmene, porukaPotvrde, prati,
   sacuvajIzbor, spojiPoStudentu, stanjeIndeksa, uDrugojUcionici, ucitajIzbor, vanSada, vodeciRed,
 } from './ucionica-uzivo.model';
-import { SADA_NAJGORE, konzolaTesta, mestoInfo, najgoraKartica, smena, stKonzole } from './ucionica-uzivo.testing';
+import { SADA_NAJGORE, konzolaTesta, mestoInfo, najgoraKartica, smena, stKonzole, ucionicaInfo } from './ucionica-uzivo.testing';
 
 const DANAS = '2026-12-09';
 
@@ -169,6 +169,9 @@ const zatvoren = (zatvorena: string): Partial<KonzolaTesta> => ({ stanje: 'ZAVRS
 const u = (red: number, kolona: number, vreme: string, ucionicaId = 1) => mestoInfo(ucionicaId, red, kolona, `${DAN}${vreme}`);
 /** Jedan student na jednom testu (za spisak studenata u jednoj konzoli). */
 const st = (id: number, primerakId: number, o: Partial<StudentKonzole> = {}) => stKonzole(id, { primerakId, ...o });
+/** Učionice 1 i 2 kakve prikaz zna (10 × 10, pa sva mesta iz testova staju). */
+const U1 = ucionicaInfo(1);
+const U2 = ucionicaInfo(2);
 
 describe('Učionica uživo: red testa sa servera', () => {
   it('red nosi mesto, zatvaranje i početak smene, primerak, način predaje i da li je test završen', () => {
@@ -228,7 +231,7 @@ describe('Učionica uživo: vodeći primerak', () => {
       { testId: 2, studenti: [st(1, 12, { stanje: 'PREDAO', mesto: u(2, 2, '10:40:00') })], k: zatvoren('11:00:00') },
     );
     expect(mestoStudenta(studenti[0])).toMatchObject({ red: 1, kolona: 1 });
-    const mesta = mestaUcionice(studenti, 1);
+    const mesta = mestaUcionice(studenti, U1);
     expect([...mesta.keys()]).toEqual(['1-1']);
     expect(mesta.get('1-1')?.prikazan.studentId).toBe(1);
   });
@@ -251,14 +254,45 @@ describe('Učionica uživo: druga učionica', () => {
       },
       { testId: 2, studenti: [st(1, 12, { prezime: 'Kiš', ime: 'Ana', stanje: 'PREDAO', mesto: u(1, 1, '09:00:00') })], k: zatvoren('10:00:00') },
     );
-    expect([...mestaUcionice(studenti, 1).entries()].map(([k, m]) => [k, m.prikazan.studentId])).toEqual([['2-2', 3]]);
-    expect([...mestaUcionice(studenti, 2).entries()].map(([k, m]) => [k, m.prikazan.studentId])).toEqual([['3-1', 1]]);
-    expect(bezMesta(studenti).map(s => s.studentId)).toEqual([2]);
+    expect([...mestaUcionice(studenti, U1).entries()].map(([k, m]) => [k, m.prikazan.studentId])).toEqual([['2-2', 3]]);
+    expect([...mestaUcionice(studenti, U2).entries()].map(([k, m]) => [k, m.prikazan.studentId])).toEqual([['3-1', 1]]);
+    expect(bezMesta(studenti, U1).map(s => s.studentId)).toEqual([2]);
+    expect(bezMesta(studenti, U2).map(s => s.studentId)).toEqual([2]);
     expect([...uDrugojUcionici(studenti, 1).entries()].map(([id, l]) => [id, l.map(s => s.studentId)])).toEqual([[2, [1]]]);
     expect([...uDrugojUcionici(studenti, 2).entries()].map(([id, l]) => [id, l.map(s => s.studentId)])).toEqual([[1, [3]]]);
-    expect(kandidatiZaMesto(studenti, 1, [])).toEqual({
+    expect(kandidatiZaMesto(studenti, U1, [])).toEqual({
       bezMesta: [studenti.find(s => s.studentId === 2)], drugaUcionica: [{ student: studenti.find(s => s.studentId === 1), ucionica: 'Učionica 2' }],
     });
+  });
+});
+
+describe('Učionica uživo: mesto van veličine učionice', () => {
+  it('mestoVanVelicineJeBezMesta: mesto u izabranoj učionici van redova × kolona koje prikaz zna vodi se kao bez mesta (spec 8.2)', () => {
+    // drugi uređaj je povećao učionicu 1 na 6 × 3 i postavio Anu na Klupa 6 · 1; ovaj prikaz još zna 5 × 3
+    const studenti = spoji({
+      testId: 1, studenti: [
+        st(1, 11, { prezime: 'Kiš', ime: 'Ana', mesto: u(6, 1, '10:30:00') }),
+        st(2, 21, { prezime: 'Babić', ime: 'Bora', mesto: u(2, 2, '10:20:00') }),
+        st(3, 31, { prezime: 'Cvetić', ime: 'Ceca', mesto: u(1, 4, '10:25:00') }),
+        st(4, 41, { prezime: 'Dejanović', ime: 'Dejan', mesto: u(6, 1, '10:00:00', 2) }),
+        st(5, 51, { prezime: 'Ilić', ime: 'Ema' }),
+      ],
+    });
+    const mala = ucionicaInfo(1, 5, 3);
+    expect([...mestaUcionice(studenti, mala).entries()].map(([k, m]) => [k, m.prikazan.studentId])).toEqual([['2-2', 2]]);
+    expect(bezMesta(studenti, mala).map(s => s.studentId)).toEqual([3, 5, 1]);
+    expect([...uDrugojUcionici(studenti, mala.id).entries()].map(([id, l]) => [id, l.map(s => s.studentId)])).toEqual([[2, [4]]]);
+    const k = kandidatiZaMesto(studenti, mala, []);
+    expect(k.bezMesta.map(s => s.studentId)).toEqual([3, 5, 1]);
+    expect(k.drugaUcionica.map(x => x.student.studentId)).toEqual([4]);
+    // posle osvežavanja spiska (6 × 3) Ana je na svojoj kartici
+    const veca = ucionicaInfo(1, 6, 3);
+    expect([...mestaUcionice(studenti, veca).keys()].sort()).toEqual(['2-2', '6-1']);
+    expect(bezMesta(studenti, veca).map(s => s.studentId)).toEqual([3, 5]);
+    // proverava se samo izabrana učionica: iz učionice 2 (5 × 3) Dejan je bez mesta, a Ana i Ceca se vode pod učionicom 1
+    const druga = ucionicaInfo(2, 5, 3);
+    expect(bezMesta(studenti, druga).map(s => s.studentId)).toEqual([4, 5]);
+    expect([...uDrugojUcionici(studenti, druga.id).entries()].map(([id, l]) => [id, l.map(s => s.studentId)])).toEqual([[1, [2, 3, 1]]]);
   });
 });
 
@@ -271,7 +305,7 @@ describe('Učionica uživo: sukob na istom mestu', () => {
       // isto vreme kao student 1, manji id primerka
       { testId: 3, studenti: [st(3, 7, { mesto: u(1, 1, '10:00:00') })] },
     );
-    const m = mestaUcionice(studenti, 1).get('1-1')!;
+    const m = mestaUcionice(studenti, U1).get('1-1')!;
     expect(m.prikazan.studentId).toBe(3);
     expect(m.ostali.map(s => s.studentId)).toEqual([1, 2]);
     expect(m.ostali.length).toBe(2);
@@ -282,7 +316,7 @@ describe('Učionica uživo: sukob na istom mestu', () => {
       { testId: 2, studenti: [st(2, 22, { stanje: 'PREDAO', mesto: u(1, 1, '11:00:00') })], k: zatvoren('11:10:00') },
       { testId: 4, studenti: [st(4, 44, { stanje: 'PREDAO', mesto: u(1, 1, '10:30:00') })], k: zatvoren('11:20:00') },
     );
-    const m = mestaUcionice(studenti, 1).get('1-1')!;
+    const m = mestaUcionice(studenti, U1).get('1-1')!;
     expect([m.prikazan.studentId, m.ostali.map(s => s.studentId)]).toEqual([2, [4]]);
   });
 });
@@ -345,10 +379,10 @@ describe('Učionica uživo: kandidati za „Dodaj ko je ovde“', () => {
         st(8, 81, { prezime: 'Babić', ime: 'Hana', stanje: 'PONISTEN' }),
       ],
     });
-    const k = kandidatiZaMesto(studenti, 1, [1, 99]);
+    const k = kandidatiZaMesto(studenti, U1, [1, 99]);
     expect(k.bezMesta.map(s => s.studentId)).toEqual([1, 3, 2]);
     expect(k.drugaUcionica.map(x => [x.student.studentId, x.ucionica])).toEqual([[5, 'Učionica 3'], [4, 'Učionica 2']]);
-    expect(kandidatiZaMesto(studenti, 2, []).drugaUcionica.map(x => x.student.studentId)).toEqual([5, 6]);
+    expect(kandidatiZaMesto(studenti, U2, []).drugaUcionica.map(x => x.student.studentId)).toEqual([5, 6]);
   });
 });
 
@@ -405,6 +439,16 @@ describe('Učionica uživo: podaci kartice', () => {
     expect(karticaPodaci(nista, { red: 1, kolona: 1 }, 0, oznake, slova, sada)).toMatchObject({ identitet: 'nista', potvrdjenU: null });
     const nijeUsao = spoji({ testId: 1, studenti: [st(1, 11, { stanje: 'NIJE_USAO' })] })[0];
     expect(karticaPodaci(nijeUsao, { red: 1, kolona: 1 }, 0, oznake, slova, sada).identitet).toBe('nista');
+    // poništen se ne računa kao ušao: potvrda sa poništenog primerka se ne prikazuje (kao `stanjeIndeksa`)
+    const ponisten = spoji({ testId: 1, studenti: [st(1, 11, { stanje: 'PONISTEN', identitetPotvrdjen: `${DAN}10:14:00` })] })[0];
+    expect(karticaPodaci(ponisten, { red: 1, kolona: 1 }, 0, oznake, slova, sada)).toMatchObject({ identitet: 'nista', potvrdjenU: null });
+    expect(stanjeIndeksa(ponisten)).toBeNull();
+    // ni njegovo ranije vreme ne ulazi u „najranije“
+    const iPonisten = spoji(
+      { testId: 1, studenti: [st(1, 11, { stanje: 'PONISTEN', identitetPotvrdjen: `${DAN}09:00:00` })] },
+      { testId: 2, studenti: [st(1, 12, { identitetPotvrdjen: `${DAN}10:14:00` })] },
+    )[0];
+    expect(karticaPodaci(iPonisten, { red: 1, kolona: 1 }, 0, oznake, slova, sada)).toMatchObject({ identitet: 'potvrdjen', potvrdjenU: '10:14' });
   });
 });
 
@@ -423,7 +467,7 @@ describe('Učionica uživo: najgora kartica (spec 8.4)', () => {
     expect(podaci.redovi[0].nivoi.map(t => t.znaci)).toEqual([['● napolju 0:42 · 12×', 'prepisivao'], ['● 0:42 · 12×', 'P'], ['● 0:42', 'P'], ['12×', 'P']]);
     if (n > 1) expect(podaci.redovi[1].nivoi[0].znaci).toEqual(['izašao 12× (125 s)', 'prepisivao']);
     // kartica pokazuje najgoreg studenta; druga dva su u „Na ovom mestu je i“
-    const m = mestaUcionice(studenti, 1).get('10-10')!;
+    const m = mestaUcionice(studenti, U1).get('10-10')!;
     expect([m.prikazan.prezime, m.ostali.map(s => s.prezime)]).toEqual(['Radovanović-Stojković', ['Babić', 'Kiš']]);
   });
 });

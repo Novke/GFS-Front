@@ -227,6 +227,18 @@ export function sacuvajTablu(ucionicaId: number, o: Orijentacija, s: Storage | n
   }
 }
 
+/** Učionica koliko je prikaz zna (id i veličina; `UcionicaInfo` je takva). */
+export type GraniceUcionice = Pick<UcionicaInfo, 'id' | 'redovi' | 'kolone'>;
+
+/**
+ * Mesto je u učionici `u` i unutar njene veličine (redovi × kolone koje prikaz zna). Mesto van veličine ne bi trebalo da postoji (smanjenje
+ * ga briše), ali ga drugi uređaj može upisati u učionicu koju je upravo povećao dok ovaj prikaz zna staru veličinu: tada se vodi kao „bez
+ * mesta“ (spec 8.2), a ne pod ključem koji mreža ne crta.
+ */
+export function mestoUUcionici(m: Pick<MestoInfo, 'ucionicaId' | 'red' | 'kolona'> | null | undefined, u: GraniceUcionice): boolean {
+  return !!m && m.ucionicaId === u.id && m.red >= 1 && m.red <= u.redovi && m.kolona >= 1 && m.kolona <= u.kolone;
+}
+
 /**
  * Mreža učionice `u` iz mesta studenata sa servera: samo mesta u toj učionici i unutar njene veličine; svi ostali (bez mesta, u drugoj
  * učionici, van veličine, starija konzola bez polja `mesto`) su za ovu mrežu „bez mesta“ (`nerasporedjeni`). Dva studenta na istom
@@ -238,7 +250,7 @@ export function rasporedIzServera(
   const mesta: Record<string, number> = {};
   const kad = new Map<string, string>();
   for (const { studentId, mesto: m } of studenti) {
-    if (!m || m.ucionicaId !== u.id || m.red < 1 || m.red > u.redovi || m.kolona < 1 || m.kolona > u.kolone) continue;
+    if (!m || !mestoUUcionici(m, u)) continue;
     const k = kljucMesta(m.red, m.kolona);
     const pre = mesta[k];
     const novije = pre === undefined || m.postavljeno > kad.get(k)! || (m.postavljeno === kad.get(k) && studentId < pre);
