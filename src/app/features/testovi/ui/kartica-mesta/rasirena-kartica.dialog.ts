@@ -499,12 +499,15 @@ export class RasirenaKarticaDialog {
     if (!z.closed) this.zahtevi.set(pid, z);
   }
 
-  /** Centar panela što bliže centru mesta (desktop). */
+  /**
+   * Centar panela što bliže centru mesta (desktop). Mera panela je `offsetWidth`/`offsetHeight` (bez transformacije): prva mera
+   * ResizeObserver-a stiže usred FLIP ulaza, kad je `getBoundingClientRect` panela umanjen na mesto, pa bi panel ostao u uglu mesta.
+   */
   postavi(): void {
     const pane = this.panel();
     const izvor = this.izvor();
     if (this.p.donjiList || !pane || !izvor) return;
-    const panel = pane.getBoundingClientRect();
+    const panel = { width: pane.offsetWidth, height: pane.offsetHeight };
     if (!panel.width || !panel.height) return;
     const { left, top } = polozajPanela(izvor, panel, { width: window.innerWidth, height: window.innerHeight });
     this.ref.updatePosition({ left: `${left}px`, top: `${top}px` });

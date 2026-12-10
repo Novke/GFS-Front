@@ -222,12 +222,20 @@ describe('RasirenaKarticaDialog: otvaranje kroz MatDialog', () => {
     vi.fn<(k: Keyframe[], o?: KeyframeAnimationOptions) => unknown>(() => ({ cancel: vi.fn(), finished: Promise.resolve() }));
   const medija = (pogodi: (q: string) => boolean) =>
     ((q: string) => ({ matches: pogodi(q), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never;
-  /** Panel ima meru (jsdom daje nule), pa FLIP i pomeranje panela zavise samo od uslova koda, ne od jsdom-a. */
-  const merePanela = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    return (this.classList.contains('cdk-overlay-pane')
-      ? { left: 272, top: 184, width: 480, height: 400, right: 752, bottom: 584, x: 272, y: 184 }
-      : { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 }) as DOMRect;
-  });
+  /**
+   * Panel ima meru (jsdom daje nule), pa FLIP i pomeranje panela zavise samo od uslova koda, ne od jsdom-a. `okvir` je ono što
+   * `getBoundingClientRect` vrati za panel (sa transformacijom, npr. usred FLIP ulaza), a `offsetWidth`/`offsetHeight` su uvek 480 × 400.
+   */
+  const merePanela = (okvir = { left: 272, top: 184, width: 480, height: 400 }) => {
+    const pane = (el: Element) => el.classList.contains('cdk-overlay-pane');
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return pane(this) ? 480 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return pane(this) ? 400 : 0; });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (pane(this)
+        ? { ...okvir, right: okvir.left + okvir.width, bottom: okvir.top + okvir.height, x: okvir.left, y: okvir.top }
+        : { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 }) as DOMRect;
+    });
+  };
 
   afterEach(() => {
     TestBed.inject(MatDialog).closeAll();
@@ -302,6 +310,18 @@ describe('RasirenaKarticaDialog: otvaranje kroz MatDialog', () => {
     expect(animate.mock.calls[1][1]).toMatchObject({ duration: 200, fill: 'forwards' });
     expect(animate.mock.calls[1][0].at(0)).toMatchObject({ transform: 'none', opacity: 1 });
     expect(animate.mock.calls[1][0].at(-1)).toMatchObject({ opacity: 0 });
+  });
+
+  it('položaj računa iz mere panela bez transformacije: usred FLIP ulaza (panel umanjen na mesto) ne ostaje u uglu mesta', async () => {
+    provajderi();
+    const animate = lazniAnimate();
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true });
+    // FLIP ulaz: panel je skaliran na pravougaonik mesta, a prva mera ResizeObserver-a stiže baš tada
+    merePanela({ left: 500, top: 300, width: 120, height: 80 });
+    await otvori(podaci(signal(ana()), { izvorFlip: { left: 500, top: 300, width: 120, height: 80 } }));
+    const pane = document.querySelector<HTMLElement>('.cdk-overlay-pane')!;
+    await vi.waitFor(() => expect(pane.style.marginLeft).toBe('320px'));
+    expect(pane.style.marginTop).toBe('140px');
   });
 
   it('uz smanjeno kretanje nema FLIP-a', async () => {
