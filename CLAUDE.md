@@ -232,7 +232,9 @@ the front only routes and shows.
   (no imports; a rule test keeps it import-free); never `core/state`,
   `core/auth`, teacher API clients or `features/studenti`. `data-access/`: `nalog.api.ts` (only `api/public/nalog/*`, all
   `LOCAL_ERRORS`; bodies carry `{indeks, godina}`), `nalog.models.ts` (DTOs as on the server), `nalog.pravila.ts` (code digits,
-  `porukaGreske`; `javnoNazad` now lives in `shared/util/nazad.ts`). `ui/`: presentational steps with inputs/outputs and no HTTP, reused by `nalog/moodle` (F5):
+  `porukaGreske`; `javnoNazad` now lives in `shared/util/nazad.ts`), `uredjaj.pravila.ts` (T21: `oznakaUredjaja` for the Ja tab and
+  `opisSesije` for the "Odjavi se" strip; kept out of `nalog.pravila` because the presentation review page imports that file too, so
+  these texts would only grow its lazy chunk, `e2e/lenji-pregled.spec.ts`). `ui/`: presentational steps with inputs/outputs and no HTTP, reused by `nalog/moodle` (F5):
   `IndeksKorak` (`posaljiKod`, `imamKod`: "Imam kod od nastavnika" goes to the code step **without** sending a mail, plan C), `KodKorak`
   (`odNastavnika` = dictated code: label "Kod od nastavnika", no mask, no "Ne stiže mi kod", the resend button is "Pošalji kod na mejl";
   `prijavi`, `posaljiPonovo`, `neStize`, `promeniIndeks`; `slanjeBroj` restarts the
