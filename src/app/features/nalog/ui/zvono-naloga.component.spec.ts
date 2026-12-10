@@ -86,6 +86,34 @@ describe('ZvonoNaloga', () => {
     expect(el.querySelector('[data-zvono-spisak]')).toBeNull();
   });
 
+  it('prijavljen: javlja se jednom, posle prvog uspešnog učitavanja (podaci o učenju: aplikacija se beleži samo prijavljenom)', async () => {
+    const f = TestBed.createComponent(ZvonoNaloga);
+    const prijavljen = vi.fn();
+    f.componentInstance.prijavljen.subscribe(prijavljen);
+    f.detectChanges();
+    await f.whenStable();
+    expect(prijavljen).not.toHaveBeenCalled();
+    http.expectOne(ZVONO).flush({ novo: false, stavke: [] });
+    await f.whenStable();
+    expect(prijavljen).toHaveBeenCalledTimes(1);
+    // sledeće osvežavanje (otvaranje zvona) ne javlja ponovo
+    (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-zvono]')!.click();
+    await f.whenStable();
+    http.expectOne(ZVONO).flush({ novo: false, stavke: [] });
+    await f.whenStable();
+    expect(prijavljen).toHaveBeenCalledTimes(1);
+  });
+
+  it('prijavljen: 401 (student nije prijavljen) ne javlja ništa', async () => {
+    const f = TestBed.createComponent(ZvonoNaloga);
+    const prijavljen = vi.fn();
+    f.componentInstance.prijavljen.subscribe(prijavljen);
+    f.detectChanges();
+    http.expectOne(ZVONO).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
+    await f.whenStable();
+    expect(prijavljen).not.toHaveBeenCalled();
+  });
+
   it('prazno zvono kaže šta tu stiže; Escape zatvara', async () => {
     const { f, el } = napravi();
     http.expectOne(ZVONO).flush({ novo: false, stavke: [] });

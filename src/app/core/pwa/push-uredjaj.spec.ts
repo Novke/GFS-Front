@@ -1,7 +1,7 @@
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { izBase64Url, PushApi, PushUredjaj } from './push-uredjaj';
+import { izBase64Url, PushApi, PushPretplataCmd, PushUredjaj } from './push-uredjaj';
 import { zaboraviRegistracijuZaTest } from './service-worker';
 
 // 65 bajtova (nekompresovan P-256 ključ), base64url bez dopune
@@ -66,8 +66,8 @@ function okruzenje(o: Partial<Okruzenje> = {}): Okruzenje {
 function api(pretplacen: boolean, proba: () => ReturnType<PushApi['proba']> = () => of(undefined)) {
   return {
     stanje: vi.fn(() => of({ javniKljuc: KLJUC, pretplacen })),
-    pretplati: vi.fn(() => of(undefined)),
-    odjavi: vi.fn(() => of(undefined)),
+    pretplati: vi.fn<(cmd: PushPretplataCmd, sinhronizacija?: boolean) => Observable<void>>(() => of(undefined)),
+    odjavi: vi.fn<(sinhronizacija?: boolean) => Observable<void>>(() => of(undefined)),
     proba: vi.fn(proba),
   } satisfies PushApi;
 }
@@ -99,12 +99,15 @@ describe('PushUredjaj', () => {
     expect(a.stanje).not.toHaveBeenCalled();
   });
 
-  it('dozvoljeno, browser ima pretplatu a server ne (nova sesija): tiho PUT, uključeno', async () => {
+  it('dozvoljeno, browser ima pretplatu a server ne (nova sesija): tiho PUT sa oznakom sinhronizacije, uključeno', async () => {
     okruzenje({ dozvola: 'granted', pretplata: pretplata() });
     const a = api(false);
     const u = new PushUredjaj(a, document, poruka);
     await u.ucitaj();
-    expect(a.pretplati).toHaveBeenCalledWith({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: 'P256', auth: 'AUTH' });
+    // podaci o učenju (spec 4.1): tiho usklađivanje se ne broji kao studentovo uključivanje
+    expect(a.pretplati.mock.calls).toEqual([
+      [{ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: 'P256', auth: 'AUTH' }, true],
+    ]);
     expect(u.stanje()).toBe('ukljuceno');
   });
 
@@ -115,7 +118,7 @@ describe('PushUredjaj', () => {
     const u = new PushUredjaj(a, document, poruka);
     await u.ucitaj();
     expect(stara.unsubscribe).toHaveBeenCalled();
-    expect(a.odjavi).toHaveBeenCalled();
+    expect(a.odjavi.mock.calls).toEqual([[true]]);
     expect(a.pretplati).not.toHaveBeenCalled();
     expect(u.stanje()).toBe('iskljuceno');
   });
@@ -129,8 +132,20 @@ describe('PushUredjaj', () => {
     await u.ukljuci();
     expect(env.requestPermission).toHaveBeenCalled();
     expect(env.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: izBase64Url(KLJUC) });
-    expect(a.pretplati).toHaveBeenCalledTimes(1);
+    // studentov dodir: bez oznake sinhronizacije (server ga beleži kao uključivanje)
+    expect(a.pretplati.mock.calls).toEqual([[{ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: 'P256', auth: 'AUTH' }]]);
     expect(u.stanje()).toBe('ukljuceno');
+  });
+
+  it('isključi na dodir: DELETE bez oznake sinhronizacije', async () => {
+    okruzenje({ dozvola: 'granted', pretplata: pretplata() });
+    const a = api(true);
+    const u = new PushUredjaj(a, document, poruka);
+    await u.ucitaj();
+    expect(a.odjavi).not.toHaveBeenCalled();
+    await u.iskljuci();
+    expect(a.odjavi.mock.calls).toEqual([[]]);
+    expect(u.stanje()).toBe('iskljuceno');
   });
 
   it('uključi: odbijena dozvola je „blokirano“, bez pretplate', async () => {

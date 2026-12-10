@@ -76,6 +76,42 @@ test.describe('fajlovi uz prezentaciju: nalog studenta (telefon)', () => {
     expect(javnaMreza.odgovori401).toEqual([]);
   });
 
+  test('pregled prezentacije šalje posetu pri odlasku: početni sažetak, pa zbirni sa otkrivenim tačnim kad student ode na drugi tab', async ({ page, mock, javnaMreza }) => {
+    mock.studentPrijavljen = true;
+    await page.goto(`nalog/prezentacija/${PREZENTACIJA}`);
+    // podaci o učenju (spec 4.2): odmah početni sažetak (0/0), pa server zna vreme otvaranja
+    await expect.poll(() => mock.portal.posete.length).toBeGreaterThan(0);
+    const prvi = mock.portal.posete[0] as { poseta: string; vrsta: string; objekatId: number; aktivnoSekundi: number; ukupnoSekundi: number };
+    expect(prvi).toMatchObject({ vrsta: 'PREZENTACIJA', objekatId: PREZENTACIJA, aktivnoSekundi: 0, ukupnoSekundi: 0 });
+    expect(prvi.poseta).toMatch(/^[A-Za-z0-9_-]{8,40}$/);
+
+    await page.locator('[data-tacan]').click();
+    await expect(page.locator('[data-tacan]')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('navigation', { name: 'Nalog' }).getByRole('link', { name: 'Predmeti' }).click();
+    await expect(page).toHaveURL(/\/nalog\/predmeti$/);
+    await expect.poll(() => mock.portal.posete.filter(
+      p => (p as { poseta: string }).poseta === prvi.poseta && ((p as { otkriveniTacni?: number[] }).otkriveniTacni ?? []).includes(72),
+    ).length).toBe(1);
+    expect(javnaMreza.api).toContain('POST /api/public/nalog/poseta');
+    expect(javnaMreza.api.filter(z => !API_NALOGA.test(z))).toEqual([]);
+    expect(javnaMreza.odgovori401).toEqual([]);
+  });
+
+  test('pregled prezentacije šalje posetu na pagehide (zatvaranje kartice, odlazak sa sajta)', async ({ page, mock, javnaMreza }) => {
+    mock.studentPrijavljen = true;
+    await page.goto(`nalog/prezentacija/${PREZENTACIJA}`);
+    await expect.poll(() => mock.portal.posete.length).toBeGreaterThan(0);
+    const poseta = (mock.portal.posete[0] as { poseta: string }).poseta;
+    await page.locator('[data-tacan]').click();
+    await expect(page.locator('[data-tacan]')).toHaveAttribute('aria-pressed', 'true');
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
+    await expect.poll(() => mock.portal.posete.filter(
+      p => (p as { poseta: string }).poseta === poseta && ((p as { otkriveniTacni?: number[] }).otkriveniTacni ?? []).includes(72),
+    ).length).toBe(1);
+    expect(javnaMreza.api.filter(z => !API_NALOGA.test(z))).toEqual([]);
+    expect(javnaMreza.odgovori401).toEqual([]);
+  });
+
   test('HTML materijal: „Otvori” vodi na ceo ekran sa okvirom samo allow-scripts; koraci na klik; peskovnik bez kolačića, skladišta, stranice i mreže', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
     await page.goto(`nalog/predmet/${PREDMET}`);

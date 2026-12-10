@@ -17,11 +17,15 @@ export interface PushPretplataCmd {
   readonly auth: string;
 }
 
-/** Studentski (`api/public/nalog/push`) i nastavnički (`api/push`) API imaju isti oblik. */
+/**
+ * Studentski (`api/public/nalog/push`) i nastavnički (`api/push`) API imaju isti oblik. `sinhronizacija` = tiho usklađivanje
+ * pri učitavanju, ne korisnikov dodir: studentski API ga šalje kao `?sinhronizacija=1`, pa server ne broji „uključio” ili
+ * „isključio” obaveštenja (podaci o učenju 4.1); nastavnički ga zanemaruje (nastavnik se ne beleži).
+ */
 export interface PushApi {
   stanje(): Observable<StanjePushServera>;
-  pretplati(cmd: PushPretplataCmd): Observable<void>;
-  odjavi(): Observable<void>;
+  pretplati(cmd: PushPretplataCmd, sinhronizacija?: boolean): Observable<void>;
+  odjavi(sinhronizacija?: boolean): Observable<void>;
   proba(): Observable<void>;
 }
 
@@ -74,7 +78,8 @@ export function uKomandu(p: PushSubscription): PushPretplataCmd | null {
  * pre ijednog `await`-a, jer Safari inače odbija zahtev bez korisnikovog dodira.
  *
  * Usklađivanje pri učitavanju: browser ima pretplatu a server ne (nova sesija na istom uređaju) → tiho `PUT`; server
- * ima a browser ne (obrisani podaci browsera) → tiho `DELETE`; pretplata na stari VAPID ključ se odjavljuje.
+ * ima a browser ne (obrisani podaci browsera) → tiho `DELETE`; pretplata na stari VAPID ključ se odjavljuje. Oba tiha
+ * zahteva nose oznaku `sinhronizacija` (nisu korisnikov dodir); „Uključi” i „Isključi” je ne nose.
  */
 export class PushUredjaj {
   readonly stanje = signal<StanjePusha>('ucitavanje');
@@ -111,9 +116,9 @@ export class PushUredjaj {
       }
       const cmd = pretplata ? uKomandu(pretplata) : null;
       if (cmd && !server.pretplacen) {
-        await firstValueFrom(this.api.pretplati(cmd));
+        await firstValueFrom(this.api.pretplati(cmd, true));
       } else if (!cmd && server.pretplacen) {
-        await firstValueFrom(this.api.odjavi()).catch(() => undefined);
+        await firstValueFrom(this.api.odjavi(true)).catch(() => undefined);
       }
       this.stanje.set(cmd ? 'ukljuceno' : 'iskljuceno');
     } catch (e) {

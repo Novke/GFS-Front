@@ -262,6 +262,8 @@ export class MockPortal {
   mejlGreska: string | null = null;
   /** Sažeci merača posete (`POST public/nalog/poseta`, podaci o učenju 4.2), redom; server odgovara 204. */
   readonly posete: unknown[] = [];
+  /** Događaji fronta (`POST public/nalog/dogadjaj`, podaci o učenju 4.1: aplikacija, instalacija), redom; server odgovara 204. */
+  readonly dogadjaji: unknown[] = [];
   /** Stanje panela „Za vežbanje“ po čvoru banke (nastavnik); bez unosa: podrazumevano za predmet čvora. */
   readonly otvoreno = new Map<number, OtvorenoZaGrupu[]>();
   private sledeci = 500;
@@ -363,6 +365,11 @@ export class MockPortal {
     // podaci o učenju (spec 4.2): merač posete strana naloga; server samo beleži
     post('public/nalog/poseta', student(z => {
       this.posete.push(z.telo);
+      return { status: 204 };
+    }));
+    // podaci o učenju (spec 4.1): aplikacija i dodir na obaveštenje (front javlja samo ove tri vrste); server samo beleži
+    post('public/nalog/dogadjaj', student(z => {
+      this.dogadjaji.push(z.telo);
       return { status: 204 };
     }));
 

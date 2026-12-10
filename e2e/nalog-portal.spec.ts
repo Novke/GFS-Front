@@ -237,6 +237,35 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     ocekuj(opseg).toBe('/');
   });
 
+  test.describe('podaci o učenju: instalirana aplikacija (spec 4.1)', () => {
+    // samo ovde sme `dogadjaj`: u običnoj kartici pregledača (svi ostali testovi) svaki takav poziv obara test
+    test.use({ dozvoljeniApi: new RegExp(`${API_PORTALA.source}|^POST \\/api\\/public\\/nalog\\/dogadjaj$`) });
+
+    test('APLIKACIJA jednom dnevno po uređaju (ne i posle ponovnog učitavanja), APLIKACIJA_INSTALIRANA na appinstalled', async ({ page, mock, javnaMreza }) => {
+      // `display-mode: standalone` = nalog otvoren sa ikonice aplikacije
+      await page.addInitScript(() => {
+        const izvorni = window.matchMedia.bind(window);
+        const nista = () => undefined;
+        window.matchMedia = (upit: string) => (upit === '(display-mode: standalone)'
+          ? { matches: true, media: upit, onchange: null, addEventListener: nista, removeEventListener: nista, addListener: nista,
+            removeListener: nista, dispatchEvent: () => false } as unknown as MediaQueryList
+          : izvorni(upit));
+      });
+      mock.studentPrijavljen = true;
+      await page.goto('nalog/pocetna');
+      await ocekuj(page.getByRole('button', { name: /^Obaveštenja/ })).toBeVisible();
+      await ocekuj.poll(() => mock.portal.dogadjaji).toEqual([{ vrsta: 'APLIKACIJA' }]);
+      ocekuj(await page.evaluate(() => localStorage.getItem('gfs-aplikacija-dan'))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+      await page.reload();
+      await ocekuj(page.getByRole('button', { name: /^Obaveštenja/ })).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+      await ocekuj.poll(() => mock.portal.dogadjaji.length).toBeGreaterThan(1);
+      ocekuj(mock.portal.dogadjaji).toEqual([{ vrsta: 'APLIKACIJA' }, { vrsta: 'APLIKACIJA_INSTALIRANA' }]);
+      ocekuj(javnaMreza.odgovori401).toEqual([]);
+    });
+  });
+
   test('Ja: prekidači telefona i zvona po vrsti; otkazan čas je u zvonu uvek, podsetnik nikad', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     await page.goto('nalog/ja');
