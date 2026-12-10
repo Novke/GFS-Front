@@ -452,21 +452,6 @@ export class MockApi {
     predmet: id => this.predmet(id)?.naziv ?? '?',
     grupa: id => this.grupa(id)?.naziv ?? '?',
     tipTesta: id => this.podaci.tipoviTesta.find(x => x.id === id)?.naziv ?? '?',
-    tipTestaPoNazivu: naziv => {
-      const postojeci = this.podaci.tipoviTesta.find(x => x.naziv === naziv);
-      if (postojeci) return postojeci.id;
-      const id = Math.max(0, ...this.podaci.tipoviTesta.map(x => x.id)) + 1;
-      this.podaci.tipoviTesta.push({ id, naziv, predmetId: 1, aktivan: true });
-      return id;
-    },
-    dodajStudenta: s => {
-      const id = Math.max(0, ...this.podaci.studenti.map(x => x.id)) + 1;
-      this.podaci.studenti.push({
-        id, ime: s.ime, prezime: s.prezime, indeks: s.indeks, godina: null, email: null, brojTelefona: null, grupaId: s.grupaId,
-        datumRodjenja: null, opstina: null,
-      });
-      return id;
-    },
     dodajTest: t => this.podaci.testovi.push({
       id: t.id, datum: t.datum, tipTestaId: t.tipTestaId, predmetId: t.predmetId, grupaId: t.grupaId, maxPoena: 5, pragProlaza: null,
       pregledan: false, grupe: [], nacin: 'ONLINE', stanjeOnline: 'PRIPREMA', objavljeno: null, objavaTacni: false,

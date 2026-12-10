@@ -2,13 +2,14 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixture';
-import { NOVA_PODESAVANJA } from './mock-online-testovi';
+import { NOVA_PODESAVANJA, studentiNajgoreKartice, tipoviKolokvijuma } from './mock-online-testovi';
 
 /*
  * Učionica uživo (`/testovi/ucionica`): više online testova istog dana na jednom ekranu, mesta sa servera (paket A). Dva testa u toku
  * („Kolokvijum 1“ i „Kolokvijum 2“), Ana na oba: jedna kartica sa dva reda, smeštanje ide na ciljni primerak (`PUT …/mesto`) i server ga
  * prenosi na drugi test istog dana (spec 5.1 korak 7), „Potvrdi indeks (na 2 testa)“ šalje po jedan zahtev za svaki test. Dva uređaja
- * (dve stranice nad istim mokom) vide isto mesto; „Proširi“ i axe u dan i noć režimu; najgora kartica (spec 8.4) nad četiri testa.
+ * (dve stranice nad istim mokom) vide isto mesto, a istovremena izmena iste smene je 409 bez lokalne promene; „Proširi“ i axe u dan i
+ * noć režimu; najgora kartica (spec 8.4) nad četiri testa.
  */
 
 const MESTO = /^test\/\d+\/online\/primerci\/\d+\/mesto$/;
@@ -76,7 +77,7 @@ test.describe('online testovi: Učionica uživo', () => {
     await expect(page.locator('[data-nerasp]')).toHaveCount(0);
   });
 
-  test('dva uređaja: postavljanje u Učionici uživo posle osvežavanja vidi i konzola drugog testa', async ({ page, mock }) => {
+  test('dva uređaja: postavljanje u Učionici uživo vidi i konzola drugog testa; istovremena izmena je 409 bez lokalne promene', async ({ page, mock }) => {
     test.slow();
     const zadaci = mock.online.napravi('U_TOKU', { tipTestaId: 1 }, NOVA_PODESAVANJA);
     const teorija = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, NOVA_PODESAVANJA);
@@ -85,6 +86,9 @@ test.describe('online testovi: Učionica uživo', () => {
 
     // drugi uređaj: konzola testa „Kolokvijum 2“, prikaz Učionica; Ana je ušla bez mesta
     const druga = await page.context().newPage();
+    // fikstura `greskeStranice` prati samo `page`
+    const greskeDruge: string[] = [];
+    druga.on('pageerror', e => greskeDruge.push(`${e.name}: ${e.message}`));
     await mock.instaliraj(druga);
     await druga.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
     await druga.goto(`testovi/${teorija}`);
@@ -108,6 +112,31 @@ test.describe('online testovi: Učionica uživo', () => {
     await expect(druga.locator('[data-mesto="2-3"][data-student="1"]')).toBeVisible({ timeout: 10_000 });
     await expect(druga.locator('[data-nerasp]')).toHaveCount(0);
     expect(mock.online.mestoStudenta(teorija)).toMatchObject({ ucionicaId: 1, red: 2, kolona: 3, postavio: 'NASTAVNIK' });
+    expect(mock.zahteviZa(MESTO, 'PUT')).toHaveLength(1);
+
+    // oba uređaja menjaju istu smenu u isto vreme (spec 5.1 korak 3): Bojan je ušao („Gde sedi?“), drugi uređaj ga smešta na 1 · 1
+    // dok smenu drži prvi, koji ga upravo smešta na 1 · 2 -> 409; front ne zadržava svoje stanje, a sledeća konzola donosi stanje servera
+    mock.online.usaoNaTest(teorija, 2);
+    await expect(druga.locator('[data-nerasp="2"][data-novo]')).toBeVisible({ timeout: 10_000 });
+    await expect(druga.locator('[data-ponuda] [role="status"]')).toContainText('Gde sedi?');
+    mock.online.sukobMesta = 1;
+    await druga.locator('[data-cilj][data-mesto="1-1"]').click();
+    await expect(druga.locator('.snackbar-greska')).toContainText('Mesto se upravo menja; pokušaj ponovo.');
+    const put2 = mock.zahteviZa(MESTO, 'PUT');
+    expect(put2).toHaveLength(2);
+    expect(put2[1].putanja.startsWith(`test/${teorija}/`)).toBe(true);
+    expect(put2[1].telo).toEqual({ ucionicaId: 1, red: 1, kolona: 1, potvrdi: false });
+    expect(mock.online.mestoStudenta(teorija, 2)).toBeNull();
+    // mreža ostaje kakvu je dala poslednja konzola: 1 · 1 prazno, Bojan nije raspoređen
+    await expect(druga.locator('[data-mesto="1-1"][data-student]')).toHaveCount(0);
+    await expect(druga.locator('[data-nerasp="2"]')).toBeVisible();
+    mock.online.postaviMesto(teorija, 2, 1, 2);
+    await expect(druga.locator('[data-mesto="1-2"][data-student="2"]')).toBeVisible({ timeout: 10_000 });
+    await expect(druga.locator('[data-mesto="1-1"][data-student]')).toHaveCount(0);
+    await expect(druga.locator('[data-nerasp]')).toHaveCount(0);
+    await expect(druga.locator('[data-cilj]')).toHaveCount(0);
+    expect(mock.zahteviZa(MESTO, 'PUT')).toHaveLength(2);
+    expect(greskeDruge).toEqual([]);
     await druga.close();
   });
 
@@ -183,7 +212,7 @@ test.describe('online testovi: Učionica uživo', () => {
 
   test('najgora kartica: četiri testa istog dana, „+2“ na istom mestu, izlasci sa svim krajevima iz …/detalji', async ({ page, mock }) => {
     test.slow();
-    const n = mock.online.najgoraKartica();
+    const n = mock.online.najgoraKartica({ ...tipoviKolokvijuma(mock.podaci), ...studentiNajgoreKartice(mock.podaci) });
     // završeni testovi (Zadaci 10:10 i 11:40) se prate samo kad ih nastavnik uključi
     await page.addInitScript(ids => localStorage.setItem('gfs.ucionica-uzivo.testovi.v1', JSON.stringify(Object.fromEntries(ids.map(id => [id, true])))),
       [n.teorija1010, n.teorija1140, n.zadaci1010, n.zadaci1140]);

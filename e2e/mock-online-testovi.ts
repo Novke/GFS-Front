@@ -5,6 +5,8 @@ import type {
 } from '../src/app/features/testovi/data-access/online.models';
 import type { CuvanjeCmd, DogadjajCmd, FazaTesta, UlazCmd } from '../src/app/features/nalog/data-access/testovi-studenta.models';
 
+import type { Podaci } from './mock-api';
+
 /*
  * Mok online testova (plan online testova, faze 1 i 2, odeljci 4 i 5): šabloni, pravljenje, priprema, tok, konzola, rezultati,
  * ispravke i objava (nastavnik, `api/sabloni-testa*`, `api/test/online*`, `api/test/:id/online/*`, `api/test/:id/objava`), i
@@ -48,10 +50,49 @@ export interface OkruzenjeOnline {
   /** Red u `podaci.testovi` (lista i detalj testa), da online test ima isti id i u spisku. */
   dodajTest(t: { id: number; datum: string; tipTestaId: number; predmetId: number; grupaId: number; studentIds: number[] }): void;
   azurirajTest(id: number, izmena: { stanjeOnline?: StanjeOnline; objavljeno?: string | null; objavaTacni?: boolean; pregledan?: boolean }): void;
-  /** Id tipa testa predmeta 1 sa tim nazivom (pravi ga ako ga nema): „1. kolokvijum – teorija“ za oznake Učionice uživo. */
-  tipTestaPoNazivu(naziv: string): number;
-  /** Nov student u `studenti` (najgora kartica, spec 8.4); vraća id. */
-  dodajStudenta(s: { ime: string; prezime: string; indeks: string; grupaId: number }): number;
+}
+
+/*
+ * Podaci ostatka moka koje traže {@link MockOnlineTestovi.cetiriTesta} i {@link MockOnlineTestovi.najgoraKartica}. Scenario ih upisuje
+ * sam u `mock.podaci` ovim pomoćnicima i predaje id-jeve: `mock-api.ts` (i `OkruzenjeOnline` koje on puni) menja samo paket B (spec A,
+ * 15.), pa paket A tamo ne dodaje ništa.
+ */
+
+/** Tipovi testa „1. kolokvijum – teorija“ i „1. kolokvijum – zadaci“ (oznake Učionice uživo). */
+export interface TipoviKolokvijuma { tipTeorija: number; tipZadaci: number }
+/** Tri studenta najgore kartice (spec 8.4). */
+export interface StudentiNajgoreKartice { aleksandra: number; anaKis: number; boraBabic: number }
+
+/** Id tipa testa predmeta 1 sa tim nazivom; pravi ga u `tipoviTesta` ako ga nema. */
+function tipTestaPoNazivu(podaci: Pick<Podaci, 'tipoviTesta'>, naziv: string): number {
+  const postojeci = podaci.tipoviTesta.find(x => x.naziv === naziv);
+  if (postojeci) return postojeci.id;
+  const id = Math.max(0, ...podaci.tipoviTesta.map(x => x.id)) + 1;
+  podaci.tipoviTesta.push({ id, naziv, predmetId: 1, aktivan: true });
+  return id;
+}
+
+/** Nov student grupe 1 u `studenti`; vraća id. */
+function dodajStudenta(podaci: Pick<Podaci, 'studenti'>, s: { ime: string; prezime: string; indeks: string }): number {
+  const id = Math.max(0, ...podaci.studenti.map(x => x.id)) + 1;
+  podaci.studenti.push({
+    id, ime: s.ime, prezime: s.prezime, indeks: s.indeks, godina: null, email: null, brojTelefona: null, grupaId: 1, datumRodjenja: null, opstina: null,
+  });
+  return id;
+}
+
+/** Tipovi testa za {@link MockOnlineTestovi.cetiriTesta} u `mock.podaci` (postojeći istog naziva se koristi). */
+export function tipoviKolokvijuma(podaci: Pick<Podaci, 'tipoviTesta'>): TipoviKolokvijuma {
+  return { tipTeorija: tipTestaPoNazivu(podaci, '1. kolokvijum – teorija'), tipZadaci: tipTestaPoNazivu(podaci, '1. kolokvijum – zadaci') };
+}
+
+/** Studenti najgore kartice u `mock.podaci` (grupa 1): Radovanović-Stojković Aleksandra (GD123), Kiš Ana (GD124), Babić Bora (GD125). */
+export function studentiNajgoreKartice(podaci: Pick<Podaci, 'studenti'>): StudentiNajgoreKartice {
+  return {
+    aleksandra: dodajStudenta(podaci, { ime: 'Aleksandra', prezime: 'Radovanović-Stojković', indeks: 'GD123' }),
+    anaKis: dodajStudenta(podaci, { ime: 'Ana', prezime: 'Kiš', indeks: 'GD124' }),
+    boraBabic: dodajStudenta(podaci, { ime: 'Bora', prezime: 'Babić', indeks: 'GD125' }),
+  };
 }
 
 /** Učionica moka (`GET ucionice`): glavna je ona sa najmanjim `id`. */
@@ -329,14 +370,14 @@ export class MockOnlineTestovi {
    * Četiri online testa istog dana iste grupe (spec 5.3 i 8.): „1. kolokvijum – teorija“ i „1. kolokvijum – zadaci“ u terminu 10:10 i
    * u terminu 11:40 (`pokrenuta` danas u to vreme, rok od sada), sa novim pravilima (potvrda indeksa). Termin 10:10 dobija `termin1010`,
    * 11:40 `termin1140` (podrazumevano prva dva i druga dva studenta grupe 1), pa student jednog termina nema primerak na drugom. Sva
-   * četiri su u toku; scenario dalje menja stanja (`usaoNaTest`, `zavrsiTest`).
+   * četiri su u toku; scenario dalje menja stanja (`usaoNaTest`, `zavrsiTest`). Tipove daje {@link tipoviKolokvijuma}`(mock.podaci)`.
    */
-  cetiriTesta(opcije: { termin1010?: number[]; termin1140?: number[] } = {}): CetiriTesta {
+  cetiriTesta(opcije: TipoviKolokvijuma & { termin1010?: number[]; termin1140?: number[] }): CetiriTesta {
     const grupa = this.o.studentiGrupe(1);
     const termin1010 = opcije.termin1010 ?? grupa.slice(0, 2);
     const termin1140 = opcije.termin1140 ?? grupa.slice(2, 4);
-    const teorija = this.o.tipTestaPoNazivu('1. kolokvijum – teorija');
-    const zadaci = this.o.tipTestaPoNazivu('1. kolokvijum – zadaci');
+    const teorija = opcije.tipTeorija;
+    const zadaci = opcije.tipZadaci;
     const jedan = (tipTestaId: number, studentIds: number[], vreme: string) => {
       const t = this.novTest({ sablonId: 1, grupaId: 1, tipTestaId, datum: danas(), trajanjeMin: 45, rezim: 'GRUPE', brojGrupa: 2, studentIds,
         ...NOVA_PODESAVANJA }, 1);
@@ -361,18 +402,17 @@ export class MockOnlineTestovi {
    * „Zadaci 11:40“ zatvoren (12/20, smene zatvorene u 11:45 i 11:50, bez mesta), svaki 7/13 polja, 12 izlazaka (125 s) i „prepisivao“.
    * Na istom mestu su Ana Kiš (Zadaci 10:10) i Bora Babić (Zadaci 11:40), predali i potvrđeni: kartica nosi „+2“. Događaji svakog
    * primerka (`…/detalji`) imaju sve krajeve izlaska: vratio se, prešao na drugi uređaj, „kraj nije zabeležen“, test završen, a na
-   * „Teorija 10:10“ poslednji izlazak traje sada.
+   * „Teorija 10:10“ poslednji izlazak traje sada. Tipove i studente daju {@link tipoviKolokvijuma} i {@link studentiNajgoreKartice}
+   * (`mock.podaci`).
    */
-  najgoraKartica(opcije: { n?: 1 | 2 | 3 | 4; red?: number; kolona?: number } = {}): NajgoraKartica {
+  najgoraKartica(opcije: TipoviKolokvijuma & StudentiNajgoreKartice & { n?: 1 | 2 | 3 | 4; red?: number; kolona?: number }): NajgoraKartica {
     const n = opcije.n ?? 4;
     const g = this.glavna();
     const red = opcije.red ?? g.redovi;
     const kolona = opcije.kolona ?? g.kolone;
-    const aleksandra = this.o.dodajStudenta({ ime: 'Aleksandra', prezime: 'Radovanović-Stojković', indeks: 'GD123', grupaId: 1 });
-    const anaKis = this.o.dodajStudenta({ ime: 'Ana', prezime: 'Kiš', indeks: 'GD124', grupaId: 1 });
-    const boraBabic = this.o.dodajStudenta({ ime: 'Bora', prezime: 'Babić', indeks: 'GD125', grupaId: 1 });
+    const { aleksandra, anaKis, boraBabic } = opcije;
     const prvih = (i: number) => (i < n ? [aleksandra] : []);
-    const c = this.cetiriTesta({ termin1010: [], termin1140: [] });
+    const c = this.cetiriTesta({ tipTeorija: opcije.tipTeorija, tipZadaci: opcije.tipZadaci, termin1010: [], termin1140: [] });
     const redom = [c.teorija1010, c.teorija1140, c.zadaci1010, c.zadaci1140];
     redom.forEach((id, i) => {
       const t = this.testovi.get(id)!;
