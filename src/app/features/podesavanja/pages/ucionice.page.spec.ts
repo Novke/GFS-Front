@@ -70,12 +70,19 @@ describe('UcionicePage', () => {
     return http.expectOne(r => r.url === url && r.method === metod);
   }
 
+  /** „Sačuvaj“ prvo čita sveže stanje (`GET ucionice`, greška u globalnom snackbaru); odgovor su novi objekti, kao iz JSON-a. */
+  function sveze(lista: UcionicaInfo[] = [GLAVNA, LAB]): void {
+    const s = zahtev(SPISAK);
+    expect(s.request.context.get(LOCAL_ERRORS)).toBe(false);
+    s.flush(structuredClone(lista));
+  }
+
   async function otvoriStranu(lista: UcionicaInfo[] = [GLAVNA, LAB], racunari: Record<number, RacunarInfo[]> = { 1: [R23, R51] }): Promise<void> {
     fixture = TestBed.createComponent(UcionicePage);
     fixture.detectChanges();
     const s = zahtev(SPISAK);
     expect(s.request.context.get(LOCAL_ERRORS)).toBe(true);
-    s.flush(lista);
+    s.flush(structuredClone(lista));
     await stabilno();
     for (const u of lista) {
       const r = zahtev(racunariUrl(u.id));
@@ -183,6 +190,7 @@ describe('UcionicePage', () => {
     await otvoriStranu();
     await upisi(1, 'naziv', '  Lab A  ');
     await sacuvaj(1);
+    sveze();
     expect(otvori).not.toHaveBeenCalled();
     const put = zahtev('api/ucionice/1', 'PUT');
     expect(put.request.body).toEqual({ naziv: 'Lab A', redovi: 5, kolone: 3 });
@@ -222,6 +230,7 @@ describe('UcionicePage', () => {
     await otvoriStranu();
     await upisi(2, 'redovi', '8');
     await sacuvaj(2);
+    sveze();
     expect(otvori).not.toHaveBeenCalled();
     zahtev('api/ucionice/2', 'PUT').flush({ ...LAB, redovi: 8 });
     await stabilno();
@@ -235,6 +244,7 @@ describe('UcionicePage', () => {
     odgovorDijaloga.set(ConfirmDialog, true);
     await upisi(1, 'redovi', '4');
     await sacuvaj(1);
+    sveze();
     zahtev(racunariUrl(1)).flush([R23, R51]);
     await stabilno();
     expect(potvrde()).toEqual([{
@@ -259,6 +269,7 @@ describe('UcionicePage', () => {
     odgovorDijaloga.set(ConfirmDialog, true);
     await upisi(2, 'kolone', '5');
     await sacuvaj(2);
+    sveze();
     zahtev(racunariUrl(2)).flush([]);
     await stabilno();
     expect(potvrde()[0].tekst).toBe(MESTA_VAN);
@@ -275,6 +286,7 @@ describe('UcionicePage', () => {
     await upisi(1, 'redovi', '3');
     await upisi(1, 'kolone', '2');
     await sacuvaj(1);
+    sveze();
     zahtev(racunariUrl(1)).flush([R23, R51]);
     await stabilno();
     expect(potvrde()).toHaveLength(1);
@@ -288,7 +300,9 @@ describe('UcionicePage', () => {
     await otvoriStranu();
     await upisi(2, 'naziv', 'Glavna učionica');
     await sacuvaj(2);
-    // drugi klik dok zahtev traje ne šalje drugi PUT
+    // drugi klik dok čitanje i zahtev traju ne šalje ništa novo
+    await sacuvaj(2);
+    sveze();
     await sacuvaj(2);
     zahtev('api/ucionice/2', 'PUT').flush({ reason: 'Učionica „Glavna učionica“ već postoji.' }, { status: 409, statusText: 'Conflict' });
     await stabilno();
@@ -422,17 +436,126 @@ describe('UcionicePage', () => {
     expect(otvori).toHaveBeenCalledTimes(1);
   });
 
-  it('upisan, a nesačuvan naziv druge kartice ostaje posle ponovnog učitavanja spiska', async () => {
+  /* Ponovno učitavanje spiska daje nove objekte (kao JSON), zato `structuredClone`: isti objekat ne bi ni promenio ulaz kartice. */
+
+  it('upisane, a nesačuvane vrednosti druge kartice ostaju posle ponovnog učitavanja spiska', async () => {
     await otvoriStranu();
     await upisi(2, 'naziv', 'Lab nova');
-    odgovorDijaloga.set(NovaUcionicaDialog, { id: 7, naziv: 'Lab 7', redovi: 5, kolone: 3, glavna: false, racunara: 0 });
+    await upisi(2, 'redovi', '6');
+    const nova: UcionicaInfo = { id: 7, naziv: 'Lab 7', redovi: 5, kolone: 3, glavna: false, racunara: 0 };
+    odgovorDijaloga.set(NovaUcionicaDialog, nova);
     dugme(el(), 'Nova učionica')!.click();
     await stabilno();
-    zahtev(SPISAK).flush([GLAVNA, LAB, { id: 7, naziv: 'Lab 7', redovi: 5, kolone: 3, glavna: false, racunara: 0 }]);
+    zahtev(SPISAK).flush(structuredClone([GLAVNA, LAB, nova]));
     await stabilno();
     zahtev(racunariUrl(7)).flush([]);
     await stabilno();
     expect(polje(2, 'naziv').value).toBe('Lab nova');
+    expect(polje(2, 'redovi').value).toBe('6');
+    expect(polje(2, 'kolone').value).toBe('6');
+  });
+
+  it('posle brisanja glavne druga kartica postaje „Glavna“ (i broj računara se menja), a upisane vrednosti ostaju', async () => {
+    await otvoriStranu();
+    await upisi(2, 'naziv', 'Lab nova');
+    await upisi(2, 'redovi', '7');
+    await upisi(2, 'kolone', '2');
+    odgovorDijaloga.set(ConfirmDialog, true);
+    dugme(kartica(1), 'Obriši učionicu')!.click();
+    await stabilno();
+    zahtev('api/ucionice/1', 'DELETE').flush(null, { status: 204, statusText: 'No Content' });
+    await stabilno();
+    zahtev(SPISAK).flush([{ ...LAB, glavna: true, racunara: 3 }]);
+    await stabilno();
+    expect(kartica(2).querySelector('[data-glavna]')).not.toBeNull();
+    expect(polje(2, 'naziv').value).toBe('Lab nova');
+    expect(polje(2, 'redovi').value).toBe('7');
+    expect(polje(2, 'kolone').value).toBe('2');
+  });
+
+  it('vrednost koja se na serveru promenila (drugi uređaj) zamenjuje upisanu samo u svom polju', async () => {
+    await otvoriStranu();
+    await upisi(2, 'naziv', 'Lab nova');
+    await upisi(2, 'redovi', '6');
+    odgovorDijaloga.set(NovaUcionicaDialog, { id: 7, naziv: 'Lab 7', redovi: 5, kolone: 3, glavna: false, racunara: 0 });
+    dugme(el(), 'Nova učionica')!.click();
+    await stabilno();
+    zahtev(SPISAK).flush([{ ...GLAVNA }, { ...LAB, naziv: 'Lab B' }, { id: 7, naziv: 'Lab 7', redovi: 5, kolone: 3, glavna: false, racunara: 0 }]);
+    await stabilno();
+    zahtev(racunariUrl(7)).flush([]);
+    await stabilno();
+    expect(tekst(kartica(2).querySelector('h2'))).toContain('Lab B');
+    expect(polje(2, 'naziv').value).toBe('Lab B');
+    expect(polje(2, 'redovi').value).toBe('6');
+  });
+
+  /* Strana spisak ne osvežava sama: „Sačuvaj“ (cela zamena) se oslanja na sveže stanje, ne na ono od otvaranja strane. */
+
+  it('zastarela strana: preimenovanje šalje svežu veličinu (promenjenu na drugom uređaju), bez potvrde', async () => {
+    await otvoriStranu();
+    await upisi(1, 'naziv', 'Lab A');
+    await sacuvaj(1);
+    sveze([{ ...GLAVNA, redovi: 8, kolone: 4 }, LAB]);
+    expect(otvori).not.toHaveBeenCalled();
+    const put = zahtev('api/ucionice/1', 'PUT');
+    expect(put.request.body).toEqual({ naziv: 'Lab A', redovi: 8, kolone: 4 });
+    put.flush({ ...GLAVNA, naziv: 'Lab A', redovi: 8, kolone: 4 });
+    await stabilno();
+    zahtev(racunariUrl(1)).flush([R23, R51]);
+    await stabilno();
+    expect(polje(1, 'redovi').value).toBe('8');
+    expect(polje(1, 'kolone').value).toBe('4');
+  });
+
+  it('zastarela strana: manje od sveže veličine traži potvrdu i kad je više od prikazane; „Odustani“ vraća svežu veličinu', async () => {
+    await otvoriStranu();
+    odgovorDijaloga.set(ConfirmDialog, false);
+    await upisi(1, 'naziv', 'Lab A');
+    await upisi(1, 'redovi', '6');
+    await sacuvaj(1);
+    sveze([{ ...GLAVNA, redovi: 8, kolone: 4 }, LAB]);
+    zahtev(racunariUrl(1)).flush([R23, { ...R51, red: 7, kolona: 4 }]);
+    await stabilno();
+    expect(potvrde()).toEqual([{
+      naslov: 'Smanjiti učionicu?',
+      tekst: `Računari na 1 mesta van nove veličine biće zaboravljeni. ${MESTA_VAN}`,
+      potvrdi: 'Smanji',
+      destruktivno: true,
+    }]);
+    expect(polje(1, 'redovi').value).toBe('8');
+    expect(polje(1, 'kolone').value).toBe('4');
+    expect(polje(1, 'naziv').value).toBe('Lab A');
+    // http.verify(): nijedan PUT
+  });
+
+  it('zastarela strana, „Smanji“: PUT sa upisanom veličinom i svežim nediranim poljem', async () => {
+    await otvoriStranu();
+    odgovorDijaloga.set(ConfirmDialog, true);
+    await upisi(1, 'redovi', '6');
+    await sacuvaj(1);
+    sveze([{ ...GLAVNA, naziv: 'Sala 1', redovi: 8, kolone: 4 }, LAB]);
+    zahtev(racunariUrl(1)).flush([R23]);
+    await stabilno();
+    expect(potvrde()[0].tekst).toBe(MESTA_VAN);
+    const put = zahtev('api/ucionice/1', 'PUT');
+    expect(put.request.body).toEqual({ naziv: 'Sala 1', redovi: 6, kolone: 4 });
+    put.flush({ ...GLAVNA, naziv: 'Sala 1', redovi: 6, kolone: 4 });
+    await stabilno();
+    zahtev(racunariUrl(1)).flush([R23]);
+    await stabilno();
+    expect(poruke.uspeh).toHaveBeenCalledWith('Učionica „Sala 1“ je sačuvana.');
+  });
+
+  it('greška čitanja svežeg stanja: bez potvrde i PUT-a, upisane vrednosti ostaju, dugme opet radi', async () => {
+    await otvoriStranu();
+    await upisi(1, 'redovi', '4');
+    await sacuvaj(1);
+    zahtev(SPISAK).flush({ reason: 'Sistemska greška.' }, { status: 500, statusText: 'Server Error' });
+    await stabilno();
+    expect(otvori).not.toHaveBeenCalled();
+    expect(poruke.uspeh).not.toHaveBeenCalled();
+    expect(polje(1, 'redovi').value).toBe('4');
+    expect(dugme(kartica(1), 'Sačuvaj')!.disabled).toBe(false);
   });
 });
 

@@ -8,7 +8,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
-import { EMPTY, Subscription, filter, finalize, of, switchMap } from 'rxjs';
+import { EMPTY, Subscription, filter, finalize, map, of, switchMap } from 'rxjs';
 
 import { PORUKA_SISTEM, toApiError } from '../../../core/api/api-error';
 import { UcioniceApi } from '../../../core/api/ucionice.api';
@@ -34,16 +34,20 @@ function velicina(t: string): number | null {
   return s !== '' && Number.isInteger(n) && n >= MIN_DIMENZIJA && n <= MAX_DIMENZIJA ? n : null;
 }
 
-/** Isti sadržaj sa servera ne briše ono što je nastavnik upisao, a nije sačuvao (spisak se učitava ponovo posle tuđih izmena). */
-const ista = (a: UcionicaInfo, b: UcionicaInfo): boolean =>
-  a === b || (a.id === b.id && a.naziv === b.naziv && a.redovi === b.redovi && a.kolone === b.kolone
-    && a.glavna === b.glavna && a.racunara === b.racunara);
+/**
+ * Polje koje prati jednu vrednost sa servera: upisano, a nesačuvano ostaje dok se baš ta vrednost na serveru ne promeni (spisak se
+ * učitava ponovo posle nove ili obrisane učionice, pa stižu novi objekti, a brisanje može da promeni „Glavna“ ili broj računara).
+ */
+function poljeSaServera(izvor: () => string) {
+  return linkedSignal<string, string>({ source: izvor, computation: (s, pre) => (pre && pre.source === s ? pre.value : s) });
+}
 
 /**
  * Kartica jedne učionice na strani Podešavanja → Učionice (spec 8.7): „Naziv“, „Redova (klupa)“, „Računara u redu“ i „Sačuvaj“ (cela
- * zamena, `PUT ucionice/{id}`; svako smanjenje prvo traži istu potvrdu kao traka mreže, „Odustani“ vraća veličinu u polja), oznaka
- * „Glavna“, „Računari (N)“ (`GET ucionice/{id}/racunari`, tiho, greška u panelu sa „Pokušaj ponovo“) sa „Zaboravi računar“ i „Obriši
- * učionicu“ (onemogućeno na poslednjoj). Posle svakog poziva prikaz je odgovor servera; greške servera pokazuje globalni snackbar.
+ * zamena, `PUT ucionice/{id}` posle čitanja svežeg stanja; svako smanjenje prvo traži istu potvrdu kao traka mreže, „Odustani“ vraća
+ * veličinu u polja), oznaka „Glavna“, „Računari (N)“ (`GET ucionice/{id}/racunari`, tiho, greška u panelu sa „Pokušaj ponovo“) sa
+ * „Zaboravi računar“ i „Obriši učionicu“ (onemogućeno na poslednjoj). Posle svakog poziva prikaz je odgovor servera; greške servera
+ * pokazuje globalni snackbar.
  */
 @Component({
   selector: 'app-ucionica-kartica',
@@ -169,11 +173,10 @@ export class UcionicaKartica implements OnInit {
   protected readonly MORA_BAR_JEDNA = MORA_BAR_JEDNA;
   protected readonly mesto = (r: Pick<RacunarInfo, 'red' | 'kolona'>) => nazivMesta(r.red, r.kolona);
 
-  private readonly osnova = computed(() => this.ucionica(), { equal: ista });
-  protected readonly id = computed(() => `uc-${this.osnova().id}`);
-  protected readonly naziv = linkedSignal(() => this.osnova().naziv);
-  protected readonly redovi = linkedSignal(() => String(this.osnova().redovi));
-  protected readonly kolone = linkedSignal(() => String(this.osnova().kolone));
+  protected readonly id = computed(() => `uc-${this.ucionica().id}`);
+  protected readonly naziv = poljeSaServera(() => this.ucionica().naziv);
+  protected readonly redovi = poljeSaServera(() => String(this.ucionica().redovi));
+  protected readonly kolone = poljeSaServera(() => String(this.ucionica().kolone));
   protected readonly greske = signal<Greske>({});
   /** izmena koja upravo traje (od potvrde do odgovora servera) */
   protected readonly radi = signal<'cuva' | 'brise' | null>(null);
@@ -208,9 +211,11 @@ export class UcionicaKartica implements OnInit {
   }
 
   /**
-   * „Sačuvaj“: greške polja pre slanja; smanjenje (bilo koja dimenzija manja) prvo traži potvrdu sa brojem računara van nove veličine,
-   * a „Odustani“ vraća staru veličinu u polja (upisan naziv ostaje). Posle uspeha polja su odgovor servera, pa poruka i nov spisak
-   * računara (smanjenje ih je možda zaboravilo).
+   * „Sačuvaj“: greške polja pre slanja. Pošto je `PUT` cela zamena, a strana spisak ne osvežava sama, prvo se čita sveže stanje
+   * (`GET ucionice`; učionicu je možda u međuvremenu promenio drugi uređaj): polje koje nastavnik nije dirao šalje svežu vrednost, a
+   * smanjenje (bilo koja dimenzija manja od sveže) prvo traži potvrdu sa brojem računara van nove veličine; „Odustani“ vraća svežu
+   * veličinu u polja (upisan naziv ostaje). Posle uspeha polja su odgovor servera, pa poruka i nov spisak računara (smanjenje ih je
+   * možda zaboravilo).
    */
   protected sacuvaj(): void {
     if (this.radi()) return;
@@ -227,13 +232,23 @@ export class UcionicaKartica implements OnInit {
       this.greske.set(g);
       return;
     }
-    const cmd: UcionicaCmd = { naziv, redovi, kolone };
     this.radi.set('cuva');
-    (jeSmanjenje(u, cmd) ? potvrdiSmanjenje(this.dialog, this.api, u, cmd) : of(true)).pipe(
-      switchMap(da => {
-        if (da) return this.api.izmeni(u.id, cmd);
-        this.vratiVelicinu();
-        return EMPTY;
+    this.api.spisak().pipe(
+      // obrisana na drugom uređaju: PUT dobija 404 „Učionica ne postoji.“
+      map(lista => lista.find(x => x.id === u.id) ?? u),
+      switchMap(sveza => {
+        const cmd: UcionicaCmd = {
+          naziv: naziv === u.naziv ? sveza.naziv : naziv,
+          redovi: redovi === u.redovi ? sveza.redovi : redovi,
+          kolone: kolone === u.kolone ? sveza.kolone : kolone,
+        };
+        return (jeSmanjenje(sveza, cmd) ? potvrdiSmanjenje(this.dialog, this.api, sveza, cmd) : of(true)).pipe(
+          switchMap(da => {
+            if (da) return this.api.izmeni(u.id, cmd);
+            this.vratiVelicinu(sveza);
+            return EMPTY;
+          }),
+        );
       }),
       finalize(() => this.radi.set(null)),
       takeUntilDestroyed(this.destroyRef),
@@ -246,7 +261,7 @@ export class UcionicaKartica implements OnInit {
         this.sacuvana.emit(nova);
         this.ucitajRacunare();
       },
-      error: () => undefined, // poruku servera (409, 400) daje globalni snackbar; upisane vrednosti ostaju
+      error: () => undefined, // poruku servera (čitanje, 409, 400) daje globalni snackbar; upisane vrednosti ostaju
     });
   }
 
@@ -305,8 +320,7 @@ export class UcionicaKartica implements OnInit {
     });
   }
 
-  private vratiVelicinu(): void {
-    const u = this.ucionica();
+  private vratiVelicinu(u: UcionicaInfo): void {
     this.redovi.set(String(u.redovi));
     this.kolone.set(String(u.kolone));
   }
