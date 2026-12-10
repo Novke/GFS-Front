@@ -1912,6 +1912,105 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   - `ui/test-kartica`: all `samoRacunar` tests that are not PREDATO, on a phone session, are one card `data-test-racunar-kartica`
     („Testovi na računaru", names joined, `li[data-test-stavka]` per test) with one scanner; other tests keep their own cards.
   - The component styles of `test.page` sit right under the 4 kB warning: group shared declarations instead of adding new ones.
+- **Učionice i mesta (paket A, branch `feature/ucionica-racunari`, plan `T20`):** spec `docs/superpowers/specs/2026-12-09-ucionica-racunari-design.md`
+  in `Novke/GFS-deploy` (UI in section 8), plan `docs/superpowers/plans/2026-12-09-ucionica-racunari.md` next to it (contract U1-U6, card
+  algorithm in Dodatak B); backend (V34, rules of seats and computers) in `GFSSystem/CLAUDE.md`. A seat is server data per smena, shared by
+  every device and every online test of the student that day; rooms are server objects; a lab computer learns its seat and places the student
+  by itself. **This replaces** what the two Učionica bullets above say about seats in `localStorage` (`gfs.ucionica-uzivo.v1`,
+  `gfs.ucionica.raspored.v1.<id>`, `…RasporedPoKljucu`), „Isprazni raspored“, the card menu (`mAkcije`, now the raširena kartica) and the
+  card's total row (`data-ukupno-napolju`); the rest of those bullets still holds.
+  - **API:** `core/api/ucionice.{api,models}.ts` (`UcioniceApi`: `spisak`, `napravi`, `izmeni`, `obrisi`, `racunari`, `zaboravi` over
+    `api/ucionice…`; in `core` because `testovi` and `podesavanja` both use it) and three methods of `OnlineTestoviApi`: `postaviMesto`
+    (`PUT test/{id}/online/primerci/{pid}/mesto`, `MestoCmd`, answers `PostavljenoMesto` = the new console plus `potvrda`), `ukloniMesto`
+    (`DELETE`, answers the console), `detaljiPrimerka` (`GET …/detalji`). `StudentKonzole.mesto` and `nacinPredaje` are optional and
+    nullable (an older server omits them): code reading them treats `undefined` as "none". The front never moves a seat ahead of the server:
+    the answer's console replaces the old one; a 409 (`Mesto se upravo menja; pokušaj ponovo.`) is only the snackbar and the grid stays as the
+    last console drew it. `potvrda.greska` (seat written, confirmation failed) is the error snackbar „Mesto je sačuvano; indeks nije potvrđen:
+    {poruka}“.
+  - **Rooms on screen:** `ui/ucionica/ucionice-stanje.ts` (`UcioniceStanje`, `@Injectable()`, in the `providers` of `online-konzola` and
+    `pages/ucionica-uzivo`): `GET ucionice` at start, at once after every own change (a request in flight is dropped) and every
+    `UCIONICE_MS` (30 s) while the page is visible; `izabrana` = `izabranaUcionica` (an unknown or deleted choice falls back to `glavna`).
+    `app-izbor-ucionice` (`izbor-ucionice.ts`): „Učionica: {naziv}“, a menu of `menuitemradio` rooms, „Nova učionica…“
+    (`nova-ucionica.dialog.ts`, also used by Podešavanja) and the link „Učionice i računari“ (`/podesavanja/ucionice`, last item, so the
+    full-screen bar stays one row). The size fields of `uredjivanje-rasporeda.ts` send `PUT ucionice/{id}` on blur or Enter; every reduction
+    first asks „Smanjiti učionicu?“ (computers outside the new size from `GET ucionice/{id}/racunari`) and „Odustani“ puts the old value back.
+    Dragging (`UredjivanjeRasporeda.spusti`) only returns a `PromenaMesta` for the page to send.
+  - **Grid from the console:** `ucionica.model.ts` `rasporedIzServera(u, tabla, studenti)` builds the same `Raspored` shape (so `celijeMreze`,
+    `polozaj`, `nerasporedjeni` stay) from the seats in the chosen room; a seat in another room or outside the size counts as no seat here
+    (`mestoUUcionici`), two students on one seat: newer `postavljeno`, then smaller `studentId`. Under the strip „Nisu raspoređeni“: „U učionici
+    „{naziv}“: N“ with „Prikaži“ (switches the choice). „Gde sedi?“ (`ulasci.ts`, `ponuda-mesta.ts`) reads `mesto == null`; `UcionicaPonuda`
+    has `rezim: 'gde-sedi' | 'premesti'` („Premesti Ana Kiš: klikni slobodno mesto.“ with „Odustani“; taken seats are not offered).
+  - **Browser keys (U6):** `gfs.ucionica.izbor.v1` (room id) and `gfs.ucionica.tabla.v1` (`{"<ucionicaId>": Orijentacija}`; the board side is
+    only a view, per room). Never touched: `gfs.konzola-prikaz.v1`, `gfs.ucionica-uzivo.testovi.v1`, `gfs-racunar`, `gfs-mesto`. Once (spec
+    8.8, on the first room list): `preseliStareRasporede(glavna)` copies the board side from the old keys and, when the main room is still
+    5 × 3 and the old layout had another size, `TrakaStarogRasporeda` offers „Postavi“ (`PUT`) or „Ne“; then `obrisiStareRasporede()` deletes
+    `gfs.ucionica.raspored.v1.*` and `gfs.ucionica-uzivo.v1` (at once when there is no offer). `ucionica.model.ts` and `ucionica-uzivo.model.ts`
+    both export `IZBOR_KLJUC`, `ucitajIzbor` and `sacuvajIzbor` with different meanings (room vs tracked tests): import from the right module.
+  - **Učionica uživo, leading and target primerak** (`ucionica-uzivo.model.ts`): `RedTesta` carries `mesto`, `zatvorena`, `pocetak`,
+    `primerakId`, `nacinPredaje`, `zavrsenTest`. `vodeciRed` (entered with an open smena, then an open smena, then the last closed; inside a
+    level newer `mesto.postavljeno`, no seat last, then smaller `primerakId`) is the student's seat (`mestoStudenta`), so a student is on at
+    most one card, and „Ukloni sa mesta“ goes to it. `ciljniRed` (entered only: open smena + confirmation needed and missing, then open smena,
+    then any) is where `PUT …/mesto` goes (placing, „Premesti…“, „ko je ovde?“); the server carries the seat to the student's other tests of the
+    day. `mestaUcionice` resolves a seat with several students (newest `postavljeno` among those whose leading test is not finished, else the
+    newest at all, tie smaller `primerakId`; the others are „+N“), plus `bezMesta`, `uDrugojUcionici`, `kandidatiZaMesto` and `karticaPodaci`
+    (the bridge to the card). `kratkiNazivi` adds the smena start („Teorija 10:10“) when short names collide, only when every test of that
+    group has a distinct time. After a seat change `UcionicaUzivoStanje.promenaMesta` drops the console requests in flight and reads all
+    tracked consoles at once.
+  - **Compact card** (`ui/kartica-mesta/`): `app-kartica-mesta` draws both grids (head on top, test rows pinned to the bottom); host class
+    `mesto-sadrzaj` carries the CSS variables, inputs `podaci`, `visina`, `sirina`, `nMax` (required), `pun`, `prevlaciva`, outputs `otvori`,
+    `potvrdi`. Its layout is the pure function `izgledKartice(V, Š, kartica, nMax, pun, mera)` (`izgled-kartice.ts`, a port of the prototype's
+    `izgled`): base `b`, sizes, width level N0-N3, corner shape 1-5, height step S0-S6 with „+k“, and the „Potvrdi indeks“ button; it reads no
+    DOM. Texts per level: `tekstovi-kartice.ts` (`redKartice(r, oznaka, slovo, napoljuTekst, vreme)`, `slovaTestova` T/Z/W/E and T1/T2,
+    `cifreUNule`). `mera-teksta.ts` (`MeraTeksta`, root): canvas `measureText` in „IBM Plex Sans“ at 100 px, cache per `tezina|tekst`,
+    0.6 em per character without a canvas (jsdom); it loads all three weights with a latin + latin-ext sample, then empties the cache and
+    raises `verzija`, which the card's `izgled` reads. One `ResizeObserver` per grid gives every card its `visina` and `sirina`. The normal view
+    keeps the earlier seat heights (Učionica uživo `6.5rem + 1.9rem × nMax`, single test `9.5rem`).
+  - **Width table:** `izgled-kartice.spec.ts` („referentna tabela“) checks the 48 cells of spec 8.4 (12 grids × n = 1-4) and the normal-view
+    cases with `MERE_PLEX` (`izgled-kartice.mere.testing.ts`: widths of the worst card measured in headless Chromium with the app's own
+    IBM Plex Sans files, key `tezina|tekst`, digits as zeros); a missing pair throws `Nema mere za „…“ u MERE_PLEX`. **Measure again** (plan
+    FE3 step 2: a throwaway Playwright script outside the repo, `measureText(t).width / 100`) when the card font, the card's texts or parts,
+    or `izgledKartice` change; the constants of the base `clamp(10, min(V / (6,22 + 1,3325 · nMax), Š / 14,3), 34)` change with the parts.
+  - **Markup (U6, also the e2e selectors):** cell `div.mesto[data-mesto="r-k"][data-student]` (`position: relative`) →
+    `app-kartica-mesta.mesto-sadrzaj` → `div.kartica.k{S}.n{N}[role=button][tabindex=0]` (`aria-label` „Klupa 2 · 3: Ana Kiš[, indeks nije
+    potvrđen][, sada van testa]. Otvori detalje“; click, Enter and Space open the raširena kartica; `draggable`) and its **sibling**
+    `button.potvrdi-indeks` (never inside the card: axe `nested-interactive`; only in full screen, on a cell of at least 150 px and at steps
+    S0-S2; afterwards focus goes back to that `.kartica`). Parts: `.ugao` (`.klupa`, `.jos`, `.identitet`), `strong.ime`, `span.indeks-red`,
+    `.testovi › .red-testa` (`.oznaka-testa`, `.znaci › .znak` / `.znak.jak`, `.stanje`); `data-t` on every visible text, plus `data-ime`,
+    `data-red`, `data-stanje`, `data-sporedno`. Empty seat `button.mesto.prazno[data-mesto]` („Klupa 2 · 3: slobodno mesto. Ko je ovde?“).
+    Tests click and focus `[data-mesto="r-k"] .kartica`. The card's styles, the button's included, live in the component (emulated
+    encapsulation would not let the grid style them); `ucionica.stil.ts` keeps the grid in `STIL_UCIONICE`, `STIL_PONUDE` and `STIL_TRAKE`,
+    split to stay under the 4 kB budget per component.
+  - **Raširena kartica** (spec 8.5): a `MatDialog` in `rasirena-kartica.dialog.ts`, its own **lazy chunk** (~23.6 kB). The grids import only
+    `otvori-rasirenu-karticu.ts` (types and one `import()`), never the dialog file statically. `otvoriRasirenuKarticu(dialog, podaci, okidac)`
+    returns `null` while a card is opening or any dialog is open (double click), and rejects when the chunk does not load (the caller shows the
+    snackbar). Focus goes to `h2[tabindex=-1]`, `restoreFocus` returns it to the `.kartica`. Above 600 px the panel is
+    `min(480px, 100vw - 32px)` wide, at most `80vh`, centred on the seat and at least 16 px inside the window (`polozajPanela`, measured
+    without the FLIP transform), FLIP 200 ms unless `smanjenoKretanje()`; up to 600 px a bottom sheet (`85vh`). Content: head, student actions
+    (Potvrdi indeks at least 48 px, Premesti…, Ukloni sa mesta), exits from the window (`izlasci-iz-prozora.ts` `izlasciIzProzora`, newest
+    first, 50 and „Prikaži sve (N)“), a block per test with its actions (at least 44 px; „Pogledaj rad“ opens `PrimerakDialog`), „Na ovom
+    mestu je i“. One `detaljiPrimerka(…, {tiho: true})` per test on opening, again only when that test's signature changes. Actions come
+    out as `RadnjaKartice`; the page runs them and the dialog stays open, except „Premesti…“ and „Ukloni sa mesta“. **Esc in full screen:**
+    `PunEkran` (`pun-ekran.ts`, capture listener, `escZatvaraRezim`) leaves Esc to an open CDK overlay, so Esc closes only the card; Esc with
+    focus on „Potvrdi indeks“ (no overlay) leaves full screen.
+  - **„Dodaj ko je ovde“** (`ui/ucionica/dodaj-ko-je-ovde.dialog.ts`, `otvoriDodajKoJeOvde`, a static import: not lazy): an empty seat opens
+    „Klupa r · k: ko je ovde?“; „Traži“ ignores case, diacritics and spaces (`đ` = `dj`); students without a seat first (order of „Gde
+    sedi?“, then by surname), then those from another room („(sada u „…“)“; placing one evicts whoever sat here, no swap across rooms). A
+    tap is one `PUT` with `potvrdi: true` when `trebaPotvrdaPriSmestanju`, „Bez potvrde“ never confirms. While „Gde sedi?“ or „Premesti…“
+    runs, a tap on an empty seat places that student instead.
+  - **Podešavanja → Učionice** (`features/podesavanja/pages/ucionice.page.ts`, lazy route `podesavanja/ucionice`, side nav item „Učionice“
+    with the icon `computer`): one `ui/ucionica-kartica.ts` per room (own form, list of computers, confirmations, „Zaboravi računar“;
+    „Obriši učionicu“ is disabled on the last room). It reuses `NovaUcionicaDialog` from `features/testovi/ui/ucionica` (another feature's
+    `ui/` is allowed).
+  - **Budget:** after paket A Angular reports the initial bundle at 799.23 kB (limit 800 kB, about 0.8 kB left). Nothing of the Učionica may
+    go into the initial bundle.
+  - **Tests:** unit specs next to every file (`ucionica-uzivo.testing.ts` has `najgoraKartica(n)`). e2e: `e2e/mock-online-testovi.ts` keeps
+    rooms and seats on the "server", shared by every page of one mock: `mock.online.ucionice` (change before `goto`), `racunari` (the mock
+    never learns), `sukobMesta` (the next N `PUT`/`DELETE …/mesto` answer 409), `greskaPotvrdeMesta` (the next `potvrdi: true` writes the seat
+    and returns `potvrda.greska`), `cetiriTesta`, `najgoraKartica({n})`, and `…/detalji` with every way an exit ends. `e2e/kartica-provera.ts`
+    (`proveriKarticu(mesto, n)`, `sacekajIzgled(page, mesto)`: nothing clipped, every `[data-t]` inside the card, no overlaps, state not
+    shortened, button inside the cell). Specs: `online-ucionica.spec.ts`, `online-ucionica-uzivo.spec.ts` (two devices and 409, the 48
+    acceptance cases at 1920 × 1080 and 1280 × 720, 5 × 3 / 8 × 4 / 10 × 10, board left and down, raširena kartica, phone 360 × 740,
+    keyboard, both Esc cases, axe day and night, the 8.8 offer) and `ucionice.spec.ts` (the Podešavanja page, axe day and night).
 
 ## Releases and stale tabs (`core/izdanje`)
 
