@@ -2,13 +2,15 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixture';
-import { NOVA_PODESAVANJA } from './mock-online-testovi';
+import { proveriKarticu, sacekajIzgled } from './kartica-provera';
+import { NOVA_PODESAVANJA, studentiNajgoreKartice, tipoviKolokvijuma } from './mock-online-testovi';
 
 /*
  * Konzola online testa, prikaz „Učionica“ (paket A): prekidač Tabela / Učionica (pamti se u pregledaču), mreža izabrane učionice sa
  * servera (`GET ucionice`, glavna 5 × 3) i mesta sa servera (`konzola.studenti[].mesto`): prazno mesto otvara „ko je ovde?“, kartica
  * raširenu karticu (potvrda indeksa, uklanjanje sa mesta), „Gde sedi?“ smešta jednim klikom. Svaka promena mesta je `PUT …/mesto` ili
  * `DELETE …/mesto`, pa raspored ostaje posle ponovnog učitavanja; strana table je po učionici u pregledaču. Axe u dan i noć režimu.
+ * Prihvatanje kompaktne kartice (spec 11.3): najgora kartica u Učionici jednog testa ima jedan red testa, ćelija ostaje `9.5rem`.
  */
 
 const MESTO = /^test\/\d+\/online\/primerci\/\d+\/mesto$/;
@@ -263,4 +265,27 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     await expect(page.locator('[data-nerasp]')).toHaveCount(0);
     expect(mock.online.mestoStudenta(id)).toMatchObject({ ucionicaId: 1, red: 2, kolona: 1 });
   });
+});
+
+test.describe('online test: Učionica jednog testa, prihvatanje kompaktne kartice', () => {
+  for (const ekran of [{ width: 1280, height: 720 }, { width: 360, height: 740 }] as const) {
+    test(`${ekran.width} × ${ekran.height}: najgora kartica ima jedan red testa, ćelija 9.5rem, ništa odsečeno`, async ({ page, mock }) => {
+      test.slow();
+      await page.setViewportSize(ekran);
+      // Aleksandra ima primerak na sva četiri testa istog dana; konzola jednog testa crta samo njen red tog testa
+      const k = mock.online.najgoraKartica({ ...tipoviKolokvijuma(mock.podaci), ...studentiNajgoreKartice(mock.podaci), n: 4 });
+      await page.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
+      await page.goto(`testovi/${k.teorija1010}`);
+      await page.locator('[data-tab="uzivo"]').click();
+      const mesto = page.locator(`[data-mesto="${k.red}-${k.kolona}"][data-student="${k.aleksandra}"]`);
+      await expect(mesto).toBeVisible();
+      await expect(mesto.locator('[data-red]')).toHaveCount(1);
+      await expect(mesto.locator('.ostali')).toHaveCount(0);
+      await sacekajIzgled(page, mesto);
+      const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+      expect((await mesto.boundingBox())!.height).toBeCloseTo(9.5 * rem, 0);
+      const ishod = await proveriKarticu(mesto, 1);
+      expect(ishod.problemi, `${ishod.klase}, ćelija ${ishod.visina} × ${ishod.sirina}`).toEqual([]);
+    });
+  }
 });

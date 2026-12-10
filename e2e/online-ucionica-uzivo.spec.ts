@@ -2,14 +2,17 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixture';
+import { proveriKarticu, sacekajIzgled } from './kartica-provera';
 import { NOVA_PODESAVANJA, studentiNajgoreKartice, tipoviKolokvijuma } from './mock-online-testovi';
+import type { MockApi } from './mock-api';
 
 /*
  * Učionica uživo (`/testovi/ucionica`): više online testova istog dana na jednom ekranu, mesta sa servera (paket A). Dva testa u toku
  * („Kolokvijum 1“ i „Kolokvijum 2“), Ana na oba: jedna kartica sa dva reda, smeštanje ide na ciljni primerak (`PUT …/mesto`) i server ga
  * prenosi na drugi test istog dana (spec 5.1 korak 7), „Potvrdi indeks (na 2 testa)“ šalje po jedan zahtev za svaki test. Dva uređaja
  * (dve stranice nad istim mokom) vide isto mesto, a istovremena izmena iste smene je 409 bez lokalne promene; „Proširi“ i axe u dan i
- * noć režimu; najgora kartica (spec 8.4) nad četiri testa.
+ * noć režimu; najgora kartica (spec 8.4) nad četiri testa. Prihvatanje kompaktne kartice (spec 8.4 „Prihvatanje“, 11.3): pun ekran u
+ * 48 slučajeva (dva ekrana, tri mreže, dve strane table, n = 1-4 reda testa) i običan prikaz na telefonu i 1280 px (`kartica-provera.ts`).
  */
 
 const MESTO = /^test\/\d+\/online\/primerci\/\d+\/mesto$/;
@@ -234,4 +237,72 @@ test.describe('online testovi: Učionica uživo', () => {
     }
     expect(mock.zahteviZa(/^test\/\d+\/online\/primerci\/\d+\/detalji$/, 'GET').length).toBeGreaterThanOrEqual(4);
   });
+});
+
+/*
+ * Prihvatanje kompaktne kartice (spec 8.4, 11.3) na najgoroj kartici: „Radovanović-Stojković Aleksandra“, „+2“ (Ana Kiš i Bora Babić na
+ * istom mestu), indeks čeka potvrdu, na prvih n od četiri testa istog dana („Teorija 10:10“ radi i sada je van testa, „Teorija 11:40“
+ * predao sa poenima, „Zadaci 10:10“ isteklo, „Zadaci 11:40“ zatvoren; svaki 12 izlazaka i „prepisivao“). Prate se sva četiri testa
+ * (završeni samo kad ih nastavnik uključi), pa je „+2“ na kartici za svako n, a n bira na koliko testova Aleksandra ima primerak.
+ * Tačne vrednosti osnove, koraka i nivoa proverava Vitest nad `izgledKartice`; ovde se gleda samo da ništa nije odsečeno.
+ */
+const EKRANI = [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }] as const;
+const MREZE = [[5, 3], [8, 4], [10, 10]] as const;
+const TABLE = ['levo', 'dole'] as const;
+const REDOVA = [1, 2, 3, 4] as const;
+
+/** Najgora kartica na `n` testova u glavnoj učionici `redovi × kolone`, sva četiri testa praćena, tabla `tabla`; vraća ćeliju kartice. */
+async function najgoraKartica(page: Page, mock: MockApi, n: 1 | 2 | 3 | 4, redovi = 5, kolone = 3, tabla: (typeof TABLE)[number] = 'levo') {
+  Object.assign(mock.online.ucionice[0], { redovi, kolone });
+  const k = mock.online.najgoraKartica({ ...tipoviKolokvijuma(mock.podaci), ...studentiNajgoreKartice(mock.podaci), n });
+  await page.addInitScript(([ids, strana]) => {
+    localStorage.setItem('gfs.ucionica-uzivo.testovi.v1', JSON.stringify(Object.fromEntries(ids.map(id => [id, true]))));
+    localStorage.setItem('gfs.ucionica.tabla.v1', JSON.stringify({ 1: strana }));
+  }, [[k.teorija1010, k.teorija1140, k.zadaci1010, k.zadaci1140], tabla] as const);
+  await page.goto('testovi/ucionica');
+  const mesto = page.locator(`[data-mesto="${k.red}-${k.kolona}"][data-student="${k.aleksandra}"]`);
+  await expect(mesto).toBeVisible();
+  await expect(page.locator('[data-traka-testa]')).toHaveCount(4);
+  await expect(mesto.locator('.kartica')).toContainText('+2');
+  return mesto;
+}
+
+test.describe('online testovi: Učionica uživo, prihvatanje kompaktne kartice', () => {
+  for (const ekran of EKRANI) {
+    for (const [redovi, kolone] of MREZE) {
+      for (const tabla of TABLE) {
+        for (const n of REDOVA) {
+          test(`pun ekran ${ekran.width} × ${ekran.height}, ${redovi} × ${kolone}, tabla ${tabla}, n = ${n}: ništa odsečeno, traka u jednom redu`, async ({ page, mock }) => {
+            test.slow();
+            await page.setViewportSize(ekran);
+            const mesto = await najgoraKartica(page, mock, n, redovi, kolone, tabla);
+            await page.locator('[data-prosiri]').click();
+            const traka = page.locator('[data-traka]');
+            await expect(traka).toBeVisible();
+            await expect(page.locator('[data-mesto]')).toHaveCount(redovi * kolone);
+            await sacekajIzgled(page, mesto);
+            const ishod = await proveriKarticu(mesto, n);
+            expect(ishod.problemi, `${ishod.klase}, ćelija ${ishod.visina} × ${ishod.sirina}`).toEqual([]);
+            expect((await traka.boundingBox())!.height).toBeLessThanOrEqual(40);
+          });
+        }
+      }
+    }
+  }
+
+  for (const ekran of [{ width: 360, height: 740 }, { width: 1280, height: 720 }] as const) {
+    for (const n of REDOVA) {
+      test(`običan prikaz ${ekran.width} × ${ekran.height}, n = ${n}: mesto 6.5rem + 1.9rem × n, ništa odsečeno, ime ≥ 14 px`, async ({ page, mock }) => {
+        test.slow();
+        await page.setViewportSize(ekran);
+        const mesto = await najgoraKartica(page, mock, n);
+        await sacekajIzgled(page, mesto);
+        const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+        expect((await mesto.boundingBox())!.height).toBeCloseTo((6.5 + 1.9 * n) * rem, 0);
+        const ishod = await proveriKarticu(mesto, n);
+        expect(ishod.problemi, `${ishod.klase}, ćelija ${ishod.visina} × ${ishod.sirina}`).toEqual([]);
+        expect(ishod.ime).toBeGreaterThanOrEqual(14);
+      });
+    }
+  }
 });
