@@ -25,7 +25,7 @@ describe('nalog.pravila', () => {
     expect(porukaGreske(new Error('x'))).toBe('Sistemska greška. Pokušaj ponovo.');
   });
 
-  it.each(['uzivo', 'uzivo/ABC123', 'upis/tok_en-1', 'nalog', 'nalog/moodle', 'nalog?x=1', 'uzivo?kod=1'])(
+  it.each(['uzivo', 'uzivo/ABC123', 'upis/tok_en-1', 'nalog', 'nalog/moodle', 'nalog?x=1', 'uzivo?kod=1', 'test', 'test?x=1'])(
     'javnoNazad(%s): javna ruta prolazi',
     v => expect(javnoNazad(v)).toBe(v),
   );
@@ -34,6 +34,8 @@ describe('nalog.pravila', () => {
     'predavanja/3', 'studenti', '', 'prijava?nazad=nalog', 'nalozi', 'uzivox/1', 'upisi', 'uzivo%2F1', '//evil.com', 'https://x',
     '/\\evil', 'javascript:alert(1)', 'nalog/../predavanja',
     'nalog/%2e%2e/x', 'uzivo/%2F%2Fevil', null, undefined,
+    // `test` je samo tačna strana prijave računara (T21): `test/3`, `test/new` su stara nastavnička preusmerenja na `/testovi`
+    'test/3', 'test/new', 'test/', 'testovi', 'testx', 'test%3Fx',
   ])('javnoNazad(%s): nastavnička ili nebezbedna putanja je null (kao da je nema)', v => {
     expect(javnoNazad(v)).toBeNull();
   });

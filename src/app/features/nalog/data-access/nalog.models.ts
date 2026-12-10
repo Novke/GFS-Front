@@ -22,6 +22,11 @@ export interface KodOdgovor {
 /** `GET api/public/nalog/stanje` (anonimno). */
 export interface StanjeNaloga {
   prijavljen: boolean;
+  /**
+   * Zahtev nosi važeću nastavničku sesiju (`gfs_nastavnik`; T21, `NalogStanjeInfo.nastavnik`). Strana `/test` na telefonu tada nudi
+   * „Testovi” umesto studentske prijave. Opciono: stariji backend ga nema (znači `false`).
+   */
+  nastavnik?: boolean;
 }
 
 /** Način prijave uređaja: `KOD` kod na mejl, `LTI` Moodle, `RACUNAR` računar u učionici (QR ili „Imam kod“ na `/test`, 4 h). */

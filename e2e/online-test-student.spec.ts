@@ -749,6 +749,21 @@ test.describe('prijava računara (/test)', () => {
     await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
   });
 
+  test('/test sa sesijom nastavnika (409 „Odjavi se kao nastavnik.”): samo poruka i „Testovi”, bez „Kod je istekao” i „Prikaži novi kod”', async ({ page, mock }) => {
+    // mok ne odbija zahtev računara nastavniku sam (podrazumevano je nastavnik prijavljen u svim specovima): kao server
+    mock.na('POST', 'public/nalog/racunar/zahtev', () => ({ status: 409, telo: { reason: 'Odjavi se kao nastavnik.' } }));
+    await page.goto('test');
+    await expect(page.locator('[data-greska]')).toHaveText('Odjavi se kao nastavnik.');
+    const testovi = page.locator('a[data-nastavnik-testovi]');
+    await expect(testovi).toHaveText('Testovi');
+    await expect(testovi).toHaveAttribute('href', '/testovi');
+    await expect(page.locator('[data-novi-kod]')).toHaveCount(0);
+    await expect(page.locator('[data-imam-kod]')).toHaveCount(0);
+    await expect(page.locator('canvas[data-qr]')).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText('Kod je istekao');
+    expect(mock.zahteviZa('public/nalog/racunar/zahtev', 'POST')).toHaveLength(1);
+  });
+
   test('/test sa KOD sesijom na računaru: „Prijavi ovaj računar za test“ odjavljuje pregledač i daje QR', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     await page.goto('test');
@@ -768,7 +783,8 @@ test.describe('prijava računara (/test)', () => {
    */
   test.describe('telefon (Pixel 7)', () => {
     test.use({ ...TELEFON });
-    test.beforeEach(async ({ page }) => {
+    test.beforeEach(async ({ page, mock }) => {
+      mock.prijavljen = false; // telefon studenta: bez sesije nastavnika (`stanje.nastavnik` false)
       await grubPokazivac(page);
     });
 
@@ -788,11 +804,30 @@ test.describe('prijava računara (/test)', () => {
       expect(mock.zahteviZa('public/nalog/racunar/zahtev', 'POST')).toHaveLength(1);
     });
 
-    test('bez sesije: „Prijavi se“ vodi na /nalog', async ({ page }) => {
+    test('bez sesije: „Prijavi se“ vodi na nalog?nazad=test, a posle prijave kodom nazad na /test sa skenerom', async ({ page, mock }) => {
       await page.goto('test');
       await page.locator('a[data-telefon-prijava]').click();
-      await expect(page).toHaveURL(/\/nalog$/);
-      await expect(page.getByLabel('Broj indeksa')).toBeVisible();
+      await expect(page).toHaveURL(/\/nalog\?nazad=test$/);
+      await page.getByLabel('Broj indeksa').fill('1');
+      await page.getByRole('button', { name: 'Pošalji kod' }).click();
+      await page.getByLabel('Kod iz mejla').fill('246810');
+      await page.getByRole('button', { name: 'Prijavi se' }).click();
+      await expect(page).toHaveURL(/\/test$/);
+      await expect(page.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+      await expect(page.locator('a[data-telefon-prijava]')).toHaveCount(0);
+      expect(mock.zahteviZa('public/nalog/racunar/zahtev', 'POST')).toHaveLength(0);
+    });
+
+    test('nastavnik prijavljen na telefonu (stari obeleživač /test): „Testovi” umesto „Prijavi se”, bez zahteva za QR', async ({ page, mock, javnaMreza }) => {
+      mock.prijavljen = true;
+      await page.goto('test');
+      await expect(page.locator('[data-telefon-uputstvo]')).toBeVisible();
+      const testovi = page.locator('a[data-nastavnik-testovi]');
+      await expect(testovi).toHaveText('Testovi');
+      await expect(testovi).toHaveAttribute('href', '/testovi');
+      await expect(page.locator('a[data-telefon-prijava]')).toHaveCount(0);
+      await page.waitForLoadState('networkidle');
+      expect(javnaMreza.api).toEqual(['GET /api/public/nalog/stanje']);
     });
 
     test('sa sesijom: „Skeniraj QR sa računara“, bez QR-a i bez POST racunar/zahtev', async ({ page, mock, javnaMreza }) => {

@@ -30,7 +30,8 @@ const OBNOVA_PRE_MS = 15_000;
 /** Posle ovoliko obnova bez skeniranja (~10 min) strana staje i nudi „Prikaži novi kod“ (limit 200 zahteva na sat po adresi). */
 const NAJVISE_OBNOVA = 5;
 
-type Korak = 'provera' | 'telefon' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 'kod' | 'gotovo';
+/** `nastavnik`: 409 „Odjavi se kao nastavnik.” na zahtev; samo poruka i „Testovi” (gornji blok greške), bez QR toka. */
+type Korak = 'provera' | 'telefon' | 'prijavljen' | 'qr' | 'stalo' | 'nastavnik' | 'indeks' | 'kod' | 'gotovo';
 
 /**
  * Prijava računara u laboratoriji (`/test`, javna, stari alias `/r`; online testovi faza 2, spec 11 i plan 5.1). QR sa adresom
@@ -41,12 +42,15 @@ type Korak = 'provera' | 'telefon' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 
  *
  * Prijava na računaru (spec „Prijava na računaru” 5.3, T21):
  * - **Telefon** (`VRSTA_UREDJAJA`) dobija korak `telefon`: uputstvo da se adresa otvara na računaru, skener „Skeniraj QR sa
- *   računara” kad je prijavljen ili „Prijavi se” kad nije; šalje samo javni `GET stanje`, nikad `POST racunar/zahtev` ni `GET ja`
- *   (QR na telefonu niko ne skenira, a troši ograničenje zahteva). „Ipak prikaži kod” pokreće današnji tok ({@link proveri}).
+ *   računara” kad je prijavljen ili „Prijavi se” (`nalog?nazad=test`: posle prijave nazad na skener) kad nije; šalje samo javni
+ *   `GET stanje`, nikad `POST racunar/zahtev` ni `GET ja` (QR na telefonu niko ne skenira, a troši ograničenje zahteva). Kad
+ *   `stanje.nastavnik` kaže da je u pregledaču nastavnik (stari obeleživač `/test`), umesto „Prijavi se” stoji „Testovi”: studentska
+ *   prijava bi mu ionako dala 409. „Ipak prikaži kod” pokreće današnji tok ({@link proveri}).
  * - **Već prijavljen na računaru:** sesija `RACUNAR` dobija „Nastavi kao …“ ili „Odjavi i prijavi mene“ kao ranije. Svaka druga
  *   (`KOD`, `LTI`, stari backend bez `nacin`) dobija jedno glavno dugme „Prijavi ovaj računar za test” (odjava samo ovog
  *   pregledača, pa QR; tuđa zaostala sesija se nikad ne nastavlja) i „Nazad na nalog”.
- * - **Nastavnik u istom pregledaču:** uz 409 „Odjavi se kao nastavnik.” stoji link „Testovi” (stari obeleživač `/test`).
+ * - **Nastavnik u istom pregledaču:** 409 „Odjavi se kao nastavnik.” na zahtev je korak `nastavnik`: samo poruka i link „Testovi”
+ *   (stari obeleživač `/test`), bez „Kod je istekao” i „Prikaži novi kod”, koji bi samo ponovo dobili isti 409.
  */
 @Component({
   selector: 'app-racunar-page',
@@ -73,7 +77,11 @@ type Korak = 'provera' | 'telefon' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 
               <app-skener-qr rezim="racunar" />
             }
             @case (false) {
-              <a mat-flat-button class="dugme" routerLink="/nalog" data-telefon-prijava>Prijavi se</a>
+              @if (nastavnikTelefon()) {
+                <a mat-flat-button class="dugme" routerLink="/testovi" data-nastavnik-testovi>Testovi</a>
+              } @else {
+                <a mat-flat-button class="dugme" routerLink="/nalog" [queryParams]="{ nazad: 'test' }" data-telefon-prijava>Prijavi se</a>
+              }
             }
           }
           <button mat-button type="button" class="dugme ipak" (click)="ipakKod()" data-ipak-kod>Ipak prikaži kod</button>
@@ -158,6 +166,8 @@ export class RacunarPage {
   protected readonly korak = signal<Korak>('provera');
   /** Telefon: da li je student prijavljen (`GET stanje`); `null` dok odgovor ne stigne. */
   protected readonly prijavljenTelefon = signal<boolean | null>(null);
+  /** Telefon: u pregledaču je nastavnik (`stanje.nastavnik`); umesto studentske prijave link „Testovi”. */
+  protected readonly nastavnikTelefon = signal(false);
   protected readonly ja = signal<StudentJa | null>(null);
   protected readonly zahtev = signal<ZahtevRacunara | null>(null);
   protected readonly greska = signal<string | null>(null);
@@ -217,7 +227,10 @@ export class RacunarPage {
   private telefon(): void {
     this.korak.set('telefon');
     this.stanjeSub = this.nalog.stanje().subscribe({
-      next: st => this.prijavljenTelefon.set(st.prijavljen),
+      next: st => {
+        this.nastavnikTelefon.set(st.nastavnik === true);
+        this.prijavljenTelefon.set(st.prijavljen);
+      },
       error: () => this.prijavljenTelefon.set(false),
     });
   }
@@ -301,8 +314,9 @@ export class RacunarPage {
         this.korak.set('qr');
       },
       error: (e: unknown) => {
-        this.greska.set(porukaGreske(e));
-        this.korak.set('stalo');
+        const g = porukaGreske(e);
+        this.greska.set(g);
+        this.korak.set(g === PORUKA_ODJAVI_NASTAVNIKA ? 'nastavnik' : 'stalo');
       },
     });
   }

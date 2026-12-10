@@ -164,6 +164,28 @@ describe('RacunarPage (/test)', () => {
       expect(link?.getAttribute('href')).toBe('/testovi');
     });
 
+    it('nastavnik409PosebanKorak: samo poruka i „Testovi”, bez „Kod je istekao”, „Prikaži novi kod” i „Imam kod”', async () => {
+      otvori();
+      http.expectOne(STANJE).flush({ prijavljen: false });
+      posalji(ZAHTEV).flush({ reason: PORUKA_ODJAVI_NASTAVNIKA }, { status: 409, statusText: 'Conflict' });
+      await stabilno();
+      expect(nadji('[data-novi-kod]')).toBeNull();
+      expect(nadji('[data-imam-kod]')).toBeNull();
+      expect(nadji('h2')).toBeNull();
+      expect(tekst()).not.toContain('Kod je istekao');
+      expect(tekst()).not.toContain('Niko nije skenirao');
+      expect(el().querySelectorAll('a, button')).toHaveLength(1);
+    });
+
+    it('drugaGreskaZahtevaStalo: 429 i dalje daje „Kod je istekao” sa „Prikaži novi kod”', async () => {
+      otvori();
+      http.expectOne(STANJE).flush({ prijavljen: false });
+      posalji(ZAHTEV).flush({ reason: 'Previše zahteva. Pokušaj za minut.' }, { status: 429, statusText: 'Too Many Requests' });
+      await stabilno();
+      expect(nadji('h2')?.textContent?.trim()).toBe('Kod je istekao');
+      expect(nadji('[data-novi-kod]')).not.toBeNull();
+    });
+
     it('drugaGreskaBezLinka: 429 nema link „Testovi”', async () => {
       otvori();
       http.expectOne(STANJE).flush({ prijavljen: false });
@@ -192,14 +214,37 @@ describe('RacunarPage (/test)', () => {
       expect(nadji('[data-ipak-kod]')?.textContent?.trim()).toBe('Ipak prikaži kod');
     });
 
-    it('telefonNeprijavljen: „Prijavi se” vodi na /nalog, bez skenera', async () => {
+    it('telefonNeprijavljen: „Prijavi se” vodi na /nalog?nazad=test (posle prijave nazad na skener), bez skenera', async () => {
       otvori();
       http.expectOne(STANJE).flush({ prijavljen: false });
       await stabilno();
       const link = nadji<HTMLAnchorElement>('a[data-telefon-prijava]');
       expect(link?.textContent?.trim()).toBe('Prijavi se');
-      expect(link?.getAttribute('href')).toMatch(/\/nalog$/u);
+      expect(link?.getAttribute('href')).toBe('/nalog?nazad=test');
       expect(nadji('app-skener-qr')).toBeNull();
+      expect(nadji('[data-nastavnik-testovi]')).toBeNull();
+    });
+
+    it('telefonNastavnik: stanje sa nastavnik=true daje „Testovi” na /testovi umesto „Prijavi se” (studentska prijava bi dala 409)', async () => {
+      otvori();
+      http.expectOne(STANJE).flush({ prijavljen: false, nastavnik: true });
+      await stabilno();
+      const link = nadji<HTMLAnchorElement>('a[data-nastavnik-testovi]');
+      expect(link?.textContent?.trim()).toBe('Testovi');
+      expect(link?.getAttribute('href')).toBe('/testovi');
+      expect(nadji('[data-telefon-prijava]')).toBeNull();
+      expect(nadji('[data-telefon-uputstvo]')).not.toBeNull();
+      expect(nadji('[data-ipak-kod]')).not.toBeNull();
+      expect(nadji('[data-greska]')).toBeNull();
+      http.expectNone(r => r.url === ZAHTEV);
+    });
+
+    it('telefonNastavnikFalse: nastavnik=false je kao stari backend bez polja („Prijavi se”, bez „Testovi”)', async () => {
+      otvori();
+      http.expectOne(STANJE).flush({ prijavljen: false, nastavnik: false });
+      await stabilno();
+      expect(nadji('a[data-telefon-prijava]')).not.toBeNull();
+      expect(nadji('[data-nastavnik-testovi]')).toBeNull();
     });
 
     it('telefonStanjePadne: kao neprijavljen, bez poruke greške', async () => {

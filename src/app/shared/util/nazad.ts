@@ -37,15 +37,17 @@ export function nazadIzUrla(url: string): string | null {
 const JAVNI_PREFIKSI: readonly string[] = ['uzivo', 'upis', 'nalog'];
 
 /**
- * `nazad` za javnu stranicu: {@link bezbednoNazad} i još prvi segment mora biti javna ruta (`uzivo`, `upis`, `nalog`).
- * Nastavnička ruta (`predavanja/3`) se ignoriše kao da `nazad` ne postoji: student nema sesiju nastavnika, pa bi ga čuvar
- * odveo na `/prijava`. Svaki `%` ne prolazi (`uzivo%2F1`, `nalog/%2e%2e/x`, `uzivo/%2F%2Fevil`): ruter dekodira segmente, pa bi
- * kodirano `..` ili `//` zaobišlo proveru, a javne rute i inače nemaju razlog za kodirane znake.
+ * `nazad` za javnu stranicu: {@link bezbednoNazad} i još prvi segment mora biti javna ruta (`uzivo`, `upis`, `nalog`), ili je to
+ * tačno strana prijave računara `test` (T21: telefon sa `/test` se posle prijave vraća na skener); `test/3`, `test/new` su stara
+ * nastavnička preusmerenja na `/testovi`, pa ne prolaze. Nastavnička ruta (`predavanja/3`) se ignoriše kao da `nazad` ne postoji:
+ * student nema sesiju nastavnika, pa bi ga čuvar odveo na `/prijava`. Svaki `%` ne prolazi (`uzivo%2F1`, `nalog/%2e%2e/x`,
+ * `uzivo/%2F%2Fevil`): ruter dekodira segmente, pa bi kodirano `..` ili `//` zaobišlo proveru, a javne rute i inače nemaju razlog za
+ * kodirane znake.
  */
 export function javnoNazad(v: string | null | undefined): string | null {
   const cilj = bezbednoNazad(v);
   if (cilj === null || cilj.includes('%')) {
     return null;
   }
-  return JAVNI_PREFIKSI.includes(cilj.split(/[/?]/u, 1)[0]) ? cilj : null;
+  return JAVNI_PREFIKSI.includes(cilj.split(/[/?]/u, 1)[0]) || /^test(\?|$)/u.test(cilj) ? cilj : null;
 }

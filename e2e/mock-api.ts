@@ -1682,7 +1682,8 @@ export class MockApi {
     // nalog studenta (javno, spec prijave 5.1): isti odgovor na "kod" za svaki indeks; prijava samo kodom KOD_NALOGA za
     // indeks studenta iz fiksture; `ja` i odjave traže kolačić studenta (`studentPrijavljen`)
     const bezSesijeStudenta = () => greska(401, 'Potrebna je prijava.');
-    get('public/nalog/stanje', () => ok({ prijavljen: this.studentPrijavljen }));
+    // T21: `nastavnik` kao `NalogStanjeInfo.nastavnik` = važeća sesija nastavnika u istom pregledaču (kolačić `gfs_nastavnik`)
+    get('public/nalog/stanje', () => ok({ prijavljen: this.studentPrijavljen, nastavnik: this.prijavljen }));
     get('public/nalog/test-u-toku', () => ok({ naRacunaru: this.testUToku }));
     post('public/nalog/kod', z => {
       const indeks = String((z.telo as { indeks?: unknown } | null)?.indeks ?? '');
