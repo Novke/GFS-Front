@@ -20,6 +20,7 @@ import {
   PORUKA_IZLASKA, POSLE_ROKA_MS, preostaloMs, RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS, udjiSamNaRacunaru,
   upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
 } from '../data-access/testovi-studenta.pravila';
+import { PrijaviRacunar } from '../ui/prijavi-racunar.component';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { RezultatiDana } from '../ui/rezultati-dana.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
@@ -42,13 +43,17 @@ const RAZMAK_IZNAD_TRAKE = 12;
  * `visibilitychange` i `blur` prozora šalju `dogadjaj` (napustio/vratio se). Tokom testa nikakva povratna informacija o tačnosti.
  * Zove samo `api/public/nalog/*` i slike.
  *
+ * Test „samo na računaru” otvoren sesijom koja nije RACUNAR (403 „Test se radi na računaru u učionici.”; T21, spec 5.5): ispod
+ * poruke `app-prijavi-racunar` (računar: „Prijavi ovaj računar” = odjava ovog pregledača i `/test`; telefon: uputstvo i skener) i
+ * „Nazad na nalog”. Drugi 403 (npr. pogrešan ulazni kod) ostaju samo poruka.
+ *
  * Zastoj servera (spot prekid mašine): slike svih zadataka su preuzete unapred ({@link SlikeTesta}), student kuca dalje,
  * obaveštenje kaže da se odgovori šalju sami; stanje se čita na ~30 s tokom testa i odmah posle povratka veze, pa sat dobija
  * rok pomeren nadoknadom zastoja (backend `NadoknadaZastoja`) ili produženjem; na 0:00 bez veze strana čita dok server ne odgovori.
  */
 @Component({
   selector: 'app-test-page',
-  imports: [RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
+  imports: [PrijaviRacunar, RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
   providers: [PolaganjeStore, SlikeTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -91,6 +96,8 @@ const RAZMAK_IZNAD_TRAKE = 12;
       @if (!p) {
         @if (store.ucitava()) { <p class="tiho">Učitavam test…</p> }
         @else if (store.greska()) {
+          <!-- 403 „Test se radi na računaru u učionici.” (T21, spec 5.5): strana nije u ljusci naloga, pa ima svoje dugme do QR-a -->
+          @if (store.samoNaRacunaru()) { <app-prijavi-racunar /> }
           <p><a routerLink="/nalog/pocetna" class="dugme">Nazad na nalog</a></p>
         }
       } @else {
@@ -350,7 +357,7 @@ export class TestPage {
   });
   /**
    * Tekst dugmeta preuzimanja: računar u učionici ili drugi uređaj (telefon). Bez učitanog stanja (409): poslednje stanje (prelaz
-   * sa predatog testa), pa sesija i oznaka sa `/r`.
+   * sa predatog testa), pa sesija i oznaka sa `/test`.
    */
   protected readonly naRacunaru = computed(() =>
     this.store.polaganje()?.racunar ?? this.store.racunar() ?? (this.sesija.racunar() || this.sesija.racunarUPregledacu()));
@@ -650,7 +657,7 @@ export class TestPage {
     const racunar = this.store.polaganje()?.racunar ?? false;
     this.sesija.ja.set(null);
     this.sesija.oznaciRacunar(false);
-    void this.router.navigateByUrl(racunar ? 'r' : 'nalog', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } });
+    void this.router.navigateByUrl(racunar ? 'test' : 'nalog', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } });
   }
 
   // ------------------------------------------------------------------------------------------- meki znaci

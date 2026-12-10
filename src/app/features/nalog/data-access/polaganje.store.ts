@@ -6,7 +6,8 @@ import { Subscription } from 'rxjs';
 import { razlogServera } from './nalog.pravila';
 import { TestoviStudentaApi } from './testovi-studenta.api';
 import {
-  PolaganjeStudenta, PORUKA_DRUGI_UREDJAJ, PORUKA_ISTEKLO, PORUKA_PREDAT, PORUKA_ZASTARELA, UnetoPolja, ZadatakTesta,
+  PolaganjeStudenta, PORUKA_DRUGI_UREDJAJ, PORUKA_ISTEKLO, PORUKA_PREDAT, PORUKA_SAMO_RACUNAR, PORUKA_ZASTARELA, UnetoPolja,
+  ZadatakTesta,
 } from './testovi-studenta.models';
 import {
   istiUnos, kljucKopije, odlaganjePonovo, pomakSata, praznihPolja, serverNedostupan, ZADRZAVANJE_CUVANJA_MS,
@@ -54,11 +55,17 @@ interface Stanje {
    * sledeći test odmah vrati 409, pa stanja nema). `null` dok nijedno stanje nije stiglo.
    */
   racunar: boolean | null;
+  /**
+   * Učitavanje je dobilo 403 sa porukom {@link PORUKA_SAMO_RACUNAR} (test „samo na računaru”, a sesija nije RACUNAR; T21, spec
+   * 5.5): strana ispod poruke nudi „Prijavi ovaj računar” (na telefonu uputstvo i skener). Isti status ima i npr. pogrešan
+   * ulazni kod, pa se prepoznaje po tekstu servera. Gasi ga svako novo učitavanje i svako stanje sa servera.
+   */
+  samoNaRacunaru: boolean;
 }
 
 const POCETNO: Stanje = {
   testId: null, polaganje: null, zadaci: {}, pomak: 0, ucitava: false, greska: null, zakljucano: false, odjavljen: false, predaje: false,
-  nedostupan: false, racunar: null,
+  nedostupan: false, racunar: null, samoNaRacunaru: false,
 };
 
 interface Interno {
@@ -200,7 +207,8 @@ export const PolaganjeStore = signalStore(
       // prvo stanje posle neuspelog učitavanja strane (zastoj): poruka „Test nije učitan.“ više ne važi
       const prvo = store.polaganje() === null ? { greska: null } : {};
       patchState(store, {
-        testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, racunar: p.racunar, ...prvo,
+        testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, racunar: p.racunar,
+        samoNaRacunaru: false, ...prvo,
       });
       zaSlanje.forEach(id => zakazi(id, 0));
       vezaVracena(false);
@@ -377,7 +385,7 @@ export const PolaganjeStore = signalStore(
           i.cekajuVezu.clear();
           patchState(store, { polaganje: null, zadaci: {}, zakljucano: false, nedostupan: false, predaje: false });
         }
-        patchState(store, { testId, ucitava: true, greska: null });
+        patchState(store, { testId, ucitava: true, greska: null, samoNaRacunaru: false });
         i.pretplate.push(store._api.polaganje(testId).subscribe({
           next: p => {
             primi(p);
@@ -389,7 +397,10 @@ export const PolaganjeStore = signalStore(
               patchState(store, { ucitava: false, greska: null, zakljucano: true });
               return;
             }
-            patchState(store, { ucitava: false, greska: razlogServera(e) ?? 'Test nije učitan.', odjavljen: statusGreske(e) === 401 });
+            patchState(store, {
+              ucitava: false, greska: razlogServera(e) ?? 'Test nije učitan.', odjavljen: statusGreske(e) === 401,
+              samoNaRacunaru: statusGreske(e) === 403 && razlogServera(e) === PORUKA_SAMO_RACUNAR,
+            });
             // server ne odgovara (npr. strana osvežena za vreme zastoja): čitaj ponovo dok ne odgovori
             if (serverNedostupan(statusGreske(e))) {
               vezaPrekinuta();

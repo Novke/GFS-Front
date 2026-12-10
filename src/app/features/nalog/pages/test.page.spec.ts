@@ -6,6 +6,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { VRSTA_UREDJAJA, VrstaUredjaja } from '../../../shared/util/vrsta-uredjaja';
 import type { FazaTesta, PolaganjeStudenta, TestNaNalogu } from '../data-access/testovi-studenta.models';
 import { TestPage } from './test.page';
 
@@ -35,7 +36,8 @@ describe('TestPage na računaru', () => {
   let http: HttpTestingController;
   let router: Router;
 
-  beforeEach(async () => {
+  /** `vrsta`: plan 3.5, podrazumevano telefon (jsdom bez zamene bio bi računar). */
+  async function pripremi(vrsta: VrstaUredjaja): Promise<void> {
     sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
@@ -44,14 +46,17 @@ describe('TestPage na računaru', () => {
         provideRouter([
           { path: 'nalog/test/:id', component: TestPage },
           { path: 'nalog', component: Strana },
-          { path: 'r', component: Strana },
+          { path: 'test', component: Strana },
         ], withComponentInputBinding()),
+        { provide: VRSTA_UREDJAJA, useValue: vrsta },
       ],
     });
     http = TestBed.inject(HttpTestingController);
     router = TestBed.inject(Router);
     harness = await RouterTestingHarness.create();
-  });
+  }
+
+  beforeEach(() => pripremi('telefon'));
 
   afterEach(() => {
     http.verify();
@@ -205,6 +210,45 @@ describe('TestPage na računaru', () => {
     TestBed.tick();
     potvrde()[0].click();
     (await vi.waitFor(() => http.expectOne(r => r.method === 'POST' && r.url === `${K}/odjava`))).flush(null);
-    await vi.waitFor(() => expect(router.url).toBe('/r'));
+    await vi.waitFor(() => expect(router.url).toBe('/test'));
+  });
+
+  /** T21, spec 5.5: 403 „samo na računaru” na prvo čitanje (KOD sesija, telefon ili računar sa zaostalom sesijom). */
+  describe('403 samo na računaru', () => {
+    const zabranjeno = (reason: string) => http.expectOne(`${K}/testovi/11`).flush({ reason }, { status: 403, statusText: 'Forbidden' });
+
+    it('poruka servera, ispod nje app-prijavi-racunar i postojeće „Nazad na nalog”', async () => {
+      await harness.navigateByUrl('/nalog/test/11');
+      zabranjeno('Test se radi na računaru u učionici.');
+      harness.detectChanges();
+      expect(document.querySelector('[data-greska]')?.textContent).toContain('Test se radi na računaru u učionici.');
+      expect(document.querySelector('app-prijavi-racunar')).not.toBeNull();
+      const nazad = document.querySelector<HTMLAnchorElement>('a[href="/nalog/pocetna"]');
+      expect(nazad?.textContent?.trim()).toBe('Nazad na nalog');
+      // na telefonu (podrazumevano u ovom bloku) uputstvo i skener, bez dugmeta za odjavu
+      expect(document.querySelector('app-prijavi-racunar app-skener-qr')).not.toBeNull();
+      expect(document.querySelector('[data-prijavi-ovaj-racunar]')).toBeNull();
+    });
+
+    it('drugi 403 (npr. pogrešan ulazni kod): bez app-prijavi-racunar, „Nazad na nalog” ostaje', async () => {
+      await harness.navigateByUrl('/nalog/test/11');
+      zabranjeno('Pogrešan ulazni kod.');
+      harness.detectChanges();
+      expect(document.querySelector('[data-greska]')?.textContent).toContain('Pogrešan ulazni kod.');
+      expect(document.querySelector('app-prijavi-racunar')).toBeNull();
+      expect(document.querySelector('a[href="/nalog/pocetna"]')).not.toBeNull();
+    });
+
+    it('na računaru: „Prijavi ovaj računar” odjavljuje samo ovaj pregledač i vodi na /test', async () => {
+      TestBed.resetTestingModule();
+      await pripremi('racunar');
+      await harness.navigateByUrl('/nalog/test/11');
+      zabranjeno('Test se radi na računaru u učionici.');
+      harness.detectChanges();
+      expect(document.querySelector('app-prijavi-racunar app-skener-qr')).toBeNull();
+      document.querySelector<HTMLButtonElement>('[data-prijavi-ovaj-racunar]')!.click();
+      http.expectOne(r => r.method === 'POST' && r.url === `${K}/odjava`).flush(null);
+      await vi.waitFor(() => expect(router.url).toBe('/test'));
+    });
   });
 });

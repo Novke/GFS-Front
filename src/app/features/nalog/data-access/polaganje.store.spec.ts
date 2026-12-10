@@ -286,6 +286,35 @@ describe('PolaganjeStore', () => {
     });
   });
 
+  /** T21, spec 5.5: strana nudi „Prijavi ovaj računar” samo na 403 sa porukom servera „samo na računaru”. */
+  describe('samoNaRacunaru', () => {
+    const zabranjeno = (reason: string) => http.expectOne(URL).flush({ reason }, { status: 403, statusText: 'Forbidden' });
+
+    it('403 „Test se radi na računaru u učionici.“: samoNaRacunaru, poruka ostaje u grešci', () => {
+      store.ucitaj(7);
+      zabranjeno('Test se radi na računaru u učionici.');
+      expect(store.samoNaRacunaru()).toBe(true);
+      expect(store.greska()).toBe('Test se radi na računaru u učionici.');
+    });
+
+    it('403 sa drugim razlogom (npr. pogrešan ulazni kod): nije samoNaRacunaru', () => {
+      store.ucitaj(7);
+      zabranjeno('Pogrešan ulazni kod.');
+      expect(store.samoNaRacunaru()).toBe(false);
+      expect(store.greska()).toBe('Pogrešan ulazni kod.');
+    });
+
+    it('uspeh: nije samoNaRacunaru, ni posle ranijeg 403', () => {
+      expect(store.samoNaRacunaru()).toBe(false);
+      store.ucitaj(7);
+      zabranjeno('Test se radi na računaru u učionici.');
+      expect(store.samoNaRacunaru()).toBe(true);
+      ucitaj();
+      expect(store.samoNaRacunaru()).toBe(false);
+      expect(store.greska()).toBeNull();
+    });
+  });
+
   it('pomak sata iz serverVremeMs', () => {
     ucitaj(polaganje({ serverVremeMs: Date.now() + 5_000 }));
     expect(store.pomak()).toBe(5_000);
