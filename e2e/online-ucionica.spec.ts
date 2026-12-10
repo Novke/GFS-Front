@@ -5,9 +5,14 @@ import { expect, test } from './fixture';
 import { NOVA_PODESAVANJA } from './mock-online-testovi';
 
 /*
- * Konzola online testa, prikaz „Učionica“: prekidač Tabela / Učionica (pamti se u pregledaču), mreža sa tablom ispod, raspoređivanje
- * studenata kroz menije (tastatura), raspored po testu u localStorage i axe u dan i noć režimu. Ništa od toga ne zove server.
+ * Konzola online testa, prikaz „Učionica“ (paket A): prekidač Tabela / Učionica (pamti se u pregledaču), mreža izabrane učionice sa
+ * servera (`GET ucionice`, glavna 5 × 3) i mesta sa servera (`konzola.studenti[].mesto`): prazno mesto otvara „ko je ovde?“, kartica
+ * raširenu karticu (potvrda indeksa, uklanjanje sa mesta), „Gde sedi?“ smešta jednim klikom. Svaka promena mesta je `PUT …/mesto` ili
+ * `DELETE …/mesto`, pa raspored ostaje posle ponovnog učitavanja; strana table je po učionici u pregledaču. Axe u dan i noć režimu.
  */
+
+const MESTO = /^test\/\d+\/online\/primerci\/\d+\/mesto$/;
+const IDENTITET = /^test\/\d+\/online\/primerci\/\d+\/identitet$/;
 
 async function bezAnimacija(page: Page): Promise<void> {
   await expect
@@ -24,7 +29,7 @@ async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
 }
 
 test.describe('online test: konzola, prikaz Učionica', () => {
-  test('prekidač, mreža sa tablom dole, raspoređivanje tastaturom, pamćenje i radnja kroz meni', async ({ page, mock }) => {
+  test('prekidač, mreža sa tablom levo, „ko je ovde?“ tastaturom, potvrda i uklanjanje kroz raširenu karticu, mesto sa servera', async ({ page, mock }) => {
     test.slow();
     const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
     mock.online.predaoStudent(id, { 1: '13', 2: 2 });
@@ -53,48 +58,57 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     expect(tablaDole!.y).toBeGreaterThan(dnoPrva!.y);
     expect(dnoPrva!.y).toBeGreaterThan(vrhPoslednja!.y);
 
+    // Ana je ušla (predala) bez mesta: prazno mesto tastaturom -> „ko je ovde?“ -> „Bez potvrde“ = jedan PUT bez potvrde
+    await expect(page.locator('[data-nerasp="1"]')).toBeVisible();
     const nerasp = await page.locator('[data-nerasp]').count();
-    expect(nerasp).toBeGreaterThan(0);
     await page.locator('[data-mesto="1-2"]').focus();
     await page.keyboard.press('Enter');
-    await page.getByRole('menuitem').first().click();
+    const koJeOvde = page.locator('[data-ko-je-ovde]');
+    await expect(koJeOvde).toBeVisible();
+    await koJeOvde.locator('[data-kandidat="1"] [data-bez-potvrde]').click();
+    await expect(koJeOvde).toHaveCount(0);
+    await expect(page.locator('[data-mesto="1-2"][data-student="1"]')).toBeVisible();
     await expect(page.locator('[data-nerasp]')).toHaveCount(nerasp - 1);
-    await expect(page.locator('[data-mesto="1-2"][data-student]')).toBeVisible();
+    expect(mock.zahteviZa(MESTO, 'PUT').map(z => z.telo)).toEqual([{ ucionicaId: 1, red: 1, kolona: 2, potvrdi: false }]);
+    expect(mock.online.mestoStudenta(id)).toMatchObject({ ucionicaId: 1, red: 1, kolona: 2, postavio: 'NASTAVNIK' });
+    expect(mock.zahteviZa(IDENTITET, 'POST')).toHaveLength(0);
 
-    // radnja kroz meni kartice: Potvrdi indeks je isti poziv kao u tabeli
-    await page.locator('[data-mesto="1-2"]').click();
-    const potvrdi = page.locator('[data-akcija-potvrdi]');
-    if (await potvrdi.count()) {
-      await potvrdi.click();
-      await expect.poll(() => mock.zahteviZa(/^test\/\d+\/online\/primerci\/\d+\/identitet$/, 'POST').length).toBe(1);
-    } else {
-      await page.keyboard.press('Escape');
-    }
+    // raširena kartica: „Potvrdi indeks“ je isti poziv kao u tabeli; posle potvrde dugme nestaje
+    await page.locator('[data-mesto="1-2"] .kartica').click();
+    const potvrdi = page.locator('[data-radnja="potvrdi"]');
+    await expect(potvrdi).toHaveText('Potvrdi indeks');
+    await potvrdi.click();
+    await expect.poll(() => mock.zahteviZa(IDENTITET, 'POST').length).toBe(1);
+    await expect(potvrdi).toHaveCount(0);
+    await page.locator('[data-zatvori-karticu]').click();
 
-    // izbor i raspored ostaju posle ponovnog učitavanja
+    // izbor prikaza ostaje u pregledaču, a mesto na serveru: posle ponovnog učitavanja Ana je na istom mestu
     await page.reload();
     await page.locator('[data-tab="uzivo"]').click();
-    await expect(page.locator('[data-mesto="1-2"][data-student]')).toBeVisible();
-    await page.locator('[data-mesto="1-2"]').click();
-    await page.locator('[data-ukloni-sa-mesta]').click();
+    await expect(page.locator('[data-mesto="1-2"][data-student="1"]')).toBeVisible();
+    await page.locator('[data-mesto="1-2"] .kartica').click();
+    await page.locator('[data-radnja="ukloni-mesto"]').click();
     await expect(page.locator('[data-mesto="1-2"][data-student]')).toHaveCount(0);
+    expect(mock.zahteviZa(MESTO, 'DELETE')).toHaveLength(1);
+    expect(mock.online.mestoStudenta(id)).toBeNull();
+    await expect(page.locator('[data-nerasp="1"]')).toBeVisible();
     await page.locator('[data-prikaz-tabela]').click();
     await expect(page.locator('[data-primerak]').first()).toBeVisible();
   });
 
-  test('preko celog ekrana: prekriva prozor, sva mesta stanu bez skrolovanja, radnja iznad sloja, Esc', async ({ page, mock }) => {
+  test('preko celog ekrana: prekriva prozor, sva mesta stanu bez skrolovanja, kartica iznad sloja, Esc', async ({ page, mock }) => {
     test.slow();
     const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
     mock.online.predaoStudent(id, { 1: '13', 2: 2 });
-    await page.addInitScript(i => {
-      localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica');
-      localStorage.setItem(`gfs.ucionica.raspored.v1.${i}`, JSON.stringify({ redovi: 5, kolone: 3, tabla: 'levo', mesta: { '1-1': 1 } }));
-    }, id);
+    mock.online.postaviMesto(id, 1, 1, 1);
+    await page.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
     await page.goto(`testovi/${id}`);
     await page.locator('[data-tab="uzivo"]').click();
+    await expect(page.locator('[data-mesto="1-1"][data-student="1"]')).toBeVisible();
     await page.locator('[data-prosiri]').click();
     const traka = page.locator('[data-traka]');
     await expect(traka).toBeVisible();
+    await expect(page.locator('[data-zbir-ucionica]')).toHaveCount(1);
     const vp = page.viewportSize()!;
     const okvir = await page.locator('[data-pun]').boundingBox();
     expect(okvir).toMatchObject({ x: 0, y: 0, width: vp.width, height: vp.height });
@@ -105,11 +119,12 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await bezOzbiljnihKrsenja(page);
-    // meni na kartici se otvara iznad sloja; Esc prvo zatvara njega, pa tek onda režim
-    await page.locator('[data-mesto="1-1"]').click();
-    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    // raširena kartica se otvara iznad sloja; Esc prvo zatvara nju, pa tek onda režim
+    await page.locator('[data-mesto="1-1"] .kartica').click();
+    const zatvoriKarticu = page.locator('[data-zatvori-karticu]');
+    await expect(zatvoriKarticu).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menuitem')).toHaveCount(0);
+    await expect(zatvoriKarticu).toHaveCount(0);
     await expect(traka).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(traka).toBeHidden();
@@ -121,13 +136,11 @@ test.describe('online test: konzola, prikaz Učionica', () => {
       await page.emulateMedia({ colorScheme: tema === 'noć' ? 'dark' : 'light' });
       const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
       mock.online.predaoStudent(id, { 1: '13', 2: 1 });
-      await page.addInitScript(i => {
-        localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica');
-        localStorage.setItem(`gfs.ucionica.raspored.v1.${i}`, JSON.stringify({ redovi: 5, kolone: 3, mesta: { '1-1': 1 } }));
-      }, id);
+      mock.online.postaviMesto(id, 1, 1, 1);
+      await page.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
       await page.goto(`testovi/${id}`);
       await page.locator('[data-tab="uzivo"]').click();
-      await expect(page.locator('[data-mesto]').first()).toBeVisible();
+      await expect(page.locator('[data-mesto="1-1"][data-student="1"]')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
       await page.locator('[data-prosiri]').click();
       await expect(page.locator('[data-traka]')).toBeVisible();
@@ -139,13 +152,17 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     test.slow();
     const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
     mock.online.predaoStudent(id, { 1: '13', 2: 2 });
-    await page.addInitScript(i => {
+    Object.assign(mock.online.ucionice[0], { redovi: 8, kolone: 4 });
+    mock.online.postaviMesto(id, 1, 1, 1);
+    await page.addInitScript(() => {
       localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica');
-      localStorage.setItem(`gfs.ucionica.raspored.v1.${i}`, JSON.stringify({ redovi: 8, kolone: 4, tabla: 'gore', mesta: { '1-1': 1 } }));
-    }, id);
+      localStorage.setItem('gfs.ucionica.tabla.v1', JSON.stringify({ 1: 'gore' }));
+    });
     await page.goto(`testovi/${id}`);
     await page.locator('[data-tab="uzivo"]').click();
-    await expect(page.locator('[data-mesto="1-1"][data-student]')).toBeVisible();
+    await expect(page.locator('[data-mesto="1-1"][data-student="1"]')).toBeVisible();
+    await expect(page.locator('[data-mesto]')).toHaveCount(32);
+    await expect(page.locator('.okvir')).toHaveClass(/o-gore/);
     const velicine = async () => (await page.locator('[data-mesto]').evaluateAll(els => els.map(e => {
       const b = e.getBoundingClientRect();
       return `${Math.round(b.width)}x${Math.round(b.height)}`;
@@ -155,17 +172,48 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     const mreza = (await page.locator('.mreza').boundingBox())!;
     expect(mreza.height).toBeGreaterThan(page.viewportSize()!.height);
 
-    // „Rotiraj“ animira mesta i tablu (FLIP), pa sve stane na nove položaje
+    // „Rotiraj“ animira mesta i tablu (FLIP), pa sve stane na nove položaje; strana table se pamti po učionici
     await page.locator('[data-rotiraj]').click();
     await expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 1_000, intervals: [20] }).toBeGreaterThan(0);
     await bezAnimacija(page);
     await expect(page.locator('.okvir')).toHaveClass(/o-levo/);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gfs.ucionica.tabla.v1')!))).toEqual({ 1: 'levo' });
     expect(new Set(await velicine()).size).toBe(1);
 
     await page.locator('[data-prosiri]').click();
     await expect(page.locator('[data-traka]')).toBeVisible();
     await bezAnimacija(page);
     expect(new Set(await velicine()).size).toBe(1);
+  });
+
+  test('prevlačenje: zamena mesta i izbacivanje sa mesta po pravilima servera (spec 5.1 korak 7)', async ({ page, mock }) => {
+    test.slow();
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    mock.online.usaoStudent(id);
+    mock.online.usaoNaTest(id, 2);
+    mock.online.usaoNaTest(id, 3);
+    mock.online.postaviMesto(id, 1, 1, 1);
+    mock.online.postaviMesto(id, 2, 1, 2);
+    await page.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    await expect(page.locator('[data-mesto="1-1"][data-student="1"]')).toBeVisible();
+    await expect(page.locator('[data-mesto="1-2"][data-student="2"]')).toBeVisible();
+
+    // Bojan (1 · 2) na Anino mesto: Ana prelazi na Bojanovo staro mesto (ista učionica)
+    await page.locator('[data-mesto="1-2"] .kartica').dragTo(page.locator('[data-mesto="1-1"]'));
+    await expect(page.locator('[data-mesto="1-1"][data-student="2"]')).toBeVisible();
+    await expect(page.locator('[data-mesto="1-2"][data-student="1"]')).toBeVisible();
+    expect(mock.online.mestoStudenta(id, 1)).toMatchObject({ red: 1, kolona: 2 });
+
+    // Vesna (bez mesta, iz trake) na Bojanovo mesto: Bojan ostaje bez mesta, jer Vesna nije imala staro
+    await page.locator('[data-nerasp="3"]').dragTo(page.locator('[data-mesto="1-1"]'));
+    await expect(page.locator('[data-mesto="1-1"][data-student="3"]')).toBeVisible();
+    await expect(page.locator('[data-nerasp="2"]')).toBeVisible();
+    expect(mock.online.mestoStudenta(id, 2)).toBeNull();
+    expect(mock.zahteviZa(MESTO, 'PUT').map(z => z.telo)).toEqual([
+      { ucionicaId: 1, red: 1, kolona: 1, potvrdi: false }, { ucionicaId: 1, red: 1, kolona: 1, potvrdi: false },
+    ]);
   });
 
   test('dorada: u traci samo ušli; ko uđe između dva osvežavanja dobija ponudu „Gde sedi?“ (Tabela i Učionica)', async ({ page, mock }) => {
@@ -186,8 +234,10 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     await bezOzbiljnihKrsenja(page);
     await kutija.locator('[data-ponuda-mesto="1-2"]').click();
     await expect(kutija).toHaveCount(0);
+    expect(mock.zahteviZa(MESTO, 'PUT').map(z => z.telo)).toEqual([{ ucionicaId: 1, red: 1, kolona: 2, potvrdi: false }]);
+    expect(mock.online.mestoStudenta(id)).toMatchObject({ ucionicaId: 1, red: 1, kolona: 2 });
     await page.locator('[data-prikaz-ucionica]').click();
-    await expect(page.locator('[data-mesto="1-2"][data-student]')).toBeVisible();
+    await expect(page.locator('[data-mesto="1-2"][data-student="1"]')).toBeVisible();
     // traka: samo ušli (Ana ima mesto, ostali nisu ušli)
     await expect(page.locator('[data-nerasp]')).toHaveCount(0);
     await expect(page.locator('[data-nerasporedjeni]')).toContainText('Svi koji su ušli imaju mesto.');
@@ -208,8 +258,9 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     await expect(page.locator('[data-cilj]')).toHaveCount(15);
     await bezOzbiljnihKrsenja(page);
     await page.locator('[data-cilj][data-mesto="2-1"]').click();
-    await expect(page.locator('[data-mesto="2-1"][data-student]')).toBeVisible();
+    await expect(page.locator('[data-mesto="2-1"][data-student="1"]')).toBeVisible();
     await expect(page.locator('[data-cilj]')).toHaveCount(0);
     await expect(page.locator('[data-nerasp]')).toHaveCount(0);
+    expect(mock.online.mestoStudenta(id)).toMatchObject({ ucionicaId: 1, red: 2, kolona: 1 });
   });
 });

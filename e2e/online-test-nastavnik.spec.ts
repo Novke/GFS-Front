@@ -239,7 +239,7 @@ test.describe('online test: nastavnik', () => {
     await dijalog.locator('[data-racunar-student]').selectOption({ index: 1 });
     await dijalog.locator('[data-racunar-broj]').fill('1111');
     await dijalog.locator('[data-potvrdi]').click();
-    await expect(dijalog.locator('[data-racunar-greska]')).toHaveText('Nema računara sa tim brojem. Osveži stranu /r na računaru.');
+    await expect(dijalog.locator('[data-racunar-greska]')).toHaveText('Nema računara sa tim brojem. Osveži stranu /test na računaru.');
     await dijalog.locator('[data-racunar-broj]').fill(MockOnlineTestovi.BROJ_RACUNARA);
     await dijalog.locator('[data-potvrdi]').click();
     await expect(dijalog).toHaveCount(0);

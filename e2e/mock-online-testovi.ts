@@ -1,6 +1,7 @@
+import type { UcionicaCmd } from '../src/app/core/api/ucionice.models';
 import type {
-  GrupaTesta, IdentitetCmd, IspravkaCmd, IzvorStavke, NoviOnlineTestCmd, PodesavanjaTesta, PodesavanjaTestaCmd, PrikazPoena, RacunarCmd, Rezim,
-  SablonCmd, StanjeOnline, StanjePrimerka,
+  GrupaTesta, IdentitetCmd, IspravkaCmd, IzvorStavke, MestoCmd, NacinPredaje, NoviOnlineTestCmd, PodesavanjaTesta, PodesavanjaTestaCmd,
+  PostavioMesto, PrikazPoena, RacunarCmd, Rezim, SablonCmd, StanjeOnline, StanjePrimerka, StudentKonzole, UredjajPrimerka,
 } from '../src/app/features/testovi/data-access/online.models';
 import type { CuvanjeCmd, DogadjajCmd, FazaTesta, UlazCmd } from '../src/app/features/nalog/data-access/testovi-studenta.models';
 
@@ -20,6 +21,10 @@ import type { CuvanjeCmd, DogadjajCmd, FazaTesta, UlazCmd } from '../src/app/fea
  * - dorada 4.12. (spec 24): „samo računar“ (403 iz sesije koja nije RACUNAR), potvrda indeksa (bez nje nema rezultata), rezultat
  *   odmah ili tek na objavi, ✓ / ✗ posle zatvaranja smene, `sledeci` (drugi test istog dana), nastavnik prijavljuje računar.
  *   `napravi()` podrazumevano daje test bez novih pravila (kao pre dorade), da stari scenariji ostanu isti.
+ * - učionice i mesta (paket A, spec `2026-12-09-ucionica-racunari-design.md` u `Novke/GFS-deploy`, 5.1, 5.3, 5.6, 7.1-7.3): učionice
+ *   (`ucionice`, glavna 5 × 3), računari koji su naučili mesto (`racunari`; mok ne uči, test ih dodaje sam), mesto po (smena, primerak)
+ *   sa zamenom, izbacivanjem i prenosom na testove istog dana, `…/detalji` i polja konzole `mesto`, `nacinPredaje`, `napoljuOdMs`.
+ *   Stanje je jedno po moku, pa dve stranice nad istim mokom (`mock.instaliraj(druga)`) vide iste učionice i mesta.
  * Rute registruje `mock-api.ts` (`online.nastavnickeRute`, `online.studentskeRute`).
  */
 
@@ -43,7 +48,20 @@ export interface OkruzenjeOnline {
   /** Red u `podaci.testovi` (lista i detalj testa), da online test ima isti id i u spisku. */
   dodajTest(t: { id: number; datum: string; tipTestaId: number; predmetId: number; grupaId: number; studentIds: number[] }): void;
   azurirajTest(id: number, izmena: { stanjeOnline?: StanjeOnline; objavljeno?: string | null; objavaTacni?: boolean; pregledan?: boolean }): void;
+  /** Id tipa testa predmeta 1 sa tim nazivom (pravi ga ako ga nema): „1. kolokvijum – teorija“ za oznake Učionice uživo. */
+  tipTestaPoNazivu(naziv: string): number;
+  /** Nov student u `studenti` (najgora kartica, spec 8.4); vraća id. */
+  dodajStudenta(s: { ime: string; prezime: string; indeks: string; grupaId: number }): number;
 }
+
+/** Učionica moka (`GET ucionice`): glavna je ona sa najmanjim `id`. */
+export interface UcionicaM { id: number; naziv: string; redovi: number; kolone: number }
+/** Računar koji je naučio mesto (`GET ucionice/{id}/racunari`); mok ne uči, scenario ga dodaje u `racunari`. */
+export interface RacunarM {
+  id: number; ucionicaId: number; red: number; kolona: number; opis: string | null; naucio: string; poslednjiPut: string;
+}
+/** Mesto primerka u smeni (u moku test ima jednu smenu, pa je to mesto primerka). */
+export interface MestoM { ucionicaId: number; red: number; kolona: number; postavio: PostavioMesto; postavljeno: string }
 
 interface StavkaM {
   naziv: string; poeni: number; broj: number; nivoi: number[]; istiTip: boolean; rucno: boolean; izvori: number[];
@@ -62,6 +80,14 @@ interface PrimerakM {
   aktivniUredjaj: number | null;
   promenaUredjaja: number;
   dogadjaji: { vreme: string; vrsta: string; detalj: string | null }[];
+  /** mesto u učionici (`null` = nema) */
+  mesto: MestoM | null;
+  /** kako je predat; `null` dok nije predat i posle „Vrati u rad“ */
+  nacinPredaje: NacinPredaje | null;
+  /** aktivni uređaj za `…/detalji` (`null` = nema) */
+  uredjaj: UredjajPrimerka | null;
+  /** brojevi konzole koje scenario zadaje mimo zadataka moka (najgora kartica: 7/13 polja, 18,5 poena) */
+  prikaz: Partial<Pick<StudentKonzole, 'popunjeno' | 'ukupnoPolja' | 'poeni'>>;
 }
 interface TestM {
   testId: number; predmetId: number; grupaId: number; tipTestaId: number; datum: string; stanje: StanjeOnline; rezim: Rezim;
@@ -69,7 +95,14 @@ interface TestM {
   pokrenuta: string | null; rokMs: number | null; zatvorena: string | null; objavljeno: string | null; objavaTacni: boolean;
   pregledan: boolean; primerci: PrimerakM[]; podesavanja: PodesavanjaTesta;
   ispravke: { id: number; varijantaId: number; polje: string; vrsta: string; vrednost: string | null; kreirano: string }[];
+  /** maksimum poena u konzoli (najgora kartica: 20); bez njega zbir zadataka moka */
+  maxPoena: number | null;
 }
+
+/** Test Učionice uživo iz {@link MockOnlineTestovi.cetiriTesta}. */
+export interface CetiriTesta { teorija1010: number; zadaci1010: number; teorija1140: number; zadaci1140: number }
+/** {@link MockOnlineTestovi.najgoraKartica}: testovi, studenti i mesto. */
+export interface NajgoraKartica extends CetiriTesta { aleksandra: number; anaKis: number; boraBabic: number; red: number; kolona: number }
 
 /** Dva zadatka svakog primerka (isti za sve grupe testa; mok ne izvlači). */
 const ZADACI = [
@@ -86,6 +119,14 @@ const ZADACI = [
 const MAX_POENA = ZADACI.reduce((z, x) => z + x.maxPoena, 0);
 const GRUPE: GrupaTesta[] = ['A', 'B', 'C', 'D'];
 
+/** Glavna učionica posle migracije (spec 4: `Glavna učionica`, 5 × 3). */
+const GLAVNA: UcionicaM = { id: 1, naziv: 'Glavna učionica', redovi: 5, kolone: 3 };
+const NAJVISE_UCIONICA = 20;
+/** Znaci prisustva za `napoljuOdMs` (kao `OnlineTestService.napoljuOdMs`). */
+const ZNACI_PRISUSTVA = new Set(['NAPUSTIO', 'VRATIO', 'USAO', 'PREUZEO']);
+/** „Smena u toku“ za proveru učionice (spec 5.6): ulaz otvoren u poslednjih 12 sati, smena nije zatvorena. */
+const DVANAEST_SATI_MS = 12 * 3_600_000;
+
 const ok = (telo: unknown): Odgovor => ({ telo });
 const greska = (status: number, reason: string): Odgovor => ({ status, telo: { reason, time: new Date().toISOString() } });
 const NEMA = () => greska(404, 'Nije pronađeno.');
@@ -98,6 +139,20 @@ const dva = (n: number) => String(n).padStart(2, '0');
 const lokalno = (d = new Date()) =>
   `${d.getFullYear()}-${dva(d.getMonth() + 1)}-${dva(d.getDate())}T${dva(d.getHours())}:${dva(d.getMinutes())}:${dva(d.getSeconds())}`;
 const danas = () => lokalno().slice(0, 10);
+/** `LocalDateTime` sa milisekundama, kao `postavljeno` mesta na serveru. */
+const lokalnoMs = (d = new Date()) => `${lokalno(d)}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+/** Naziv učionice za proveru jedinstvenosti (kolacija `utf8mb4_0900_ai_ci`: bez velikih slova i dijakritika). */
+const kljucNaziva = (n: string) => n.trim().toLocaleLowerCase('sr').normalize('NFD').replace(/\p{M}/gu, '');
+const celo = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+const istoMesto = (a: { ucionicaId: number; red: number; kolona: number }, b: { ucionicaId: number; red: number; kolona: number }) =>
+  a.ucionicaId === b.ucionicaId && a.red === b.red && a.kolona === b.kolona;
+/** Trajanje u detalju `VRATIO`: ms (kao server), a stari zapis „N s“ moka kao sekunde. */
+function msIzlaska(detalj: string | null): number {
+  if (detalj === null) return 0;
+  if (/^\d{1,15}$/u.test(detalj)) return Number(detalj);
+  const s = /^(\d+) s$/u.exec(detalj);
+  return s ? Number(s[1]) * 1000 : 0;
+}
 const zadatakId = (p: PrimerakM, rb: number) => p.primerakId * 10 + rb;
 
 /** Polje kakvo vidi student (bez ključa), sa delom poena. */
@@ -140,6 +195,12 @@ export class MockOnlineTestovi {
   readonly racunarOdNastavnika: RacunarCmd[] = [];
   /** Meki znaci studenta (`dogadjaj`), redom. */
   readonly dogadjaji: { vrsta: string; trajanjeMs: number | null }[] = [];
+  /** Učionice (`GET ucionice`, po `id`); scenario menja veličinu ili dodaje učionicu pre `goto`. */
+  readonly ucionice: UcionicaM[] = [{ ...GLAVNA }];
+  /** Računari koji su naučili mesto (spec 5.4); mok ih ne uči sam. */
+  readonly racunari: RacunarM[] = [];
+  /** Koliko sledećih `PUT`/`DELETE …/mesto` odgovara 409 `Mesto se upravo menja; pokušaj ponovo.` (zaključavanje, spec 5.1 korak 3). */
+  sukobMesta = 0;
   private sledeciId = 900;
 
   constructor(private readonly o: OkruzenjeOnline) {}
@@ -196,6 +257,7 @@ export class MockOnlineTestovi {
     const p = this.primerakStudenta(testId)!;
     p.stanje = 'PREDAO';
     p.predato = lokalno();
+    p.nacinPredaje = 'STUDENT';
     for (const [rb, v] of Object.entries(uneto)) p.uneto[zadatakId(p, Number(rb))] = { a: v };
   }
 
@@ -226,10 +288,163 @@ export class MockOnlineTestovi {
     this.primerakStudenta(testId)!.identitetPotvrdjen = lokalno();
   }
 
-  /** Student je izašao sa testa i vratio se posle `sekundi` (NAPUSTIO + VRATIO, kao sa strane testa). */
-  izasaoStudent(testId: number, sekundi: number): void {
-    const p = this.primerakStudenta(testId)!;
-    p.dogadjaji.push({ vreme: lokalno(), vrsta: 'NAPUSTIO', detalj: null }, { vreme: lokalno(), vrsta: 'VRATIO', detalj: `${sekundi} s` });
+  /**
+   * Student (podrazumevano prijavljeni) je izašao sa testa i vratio se posle `sekundi`: NAPUSTIO pre `sekundi` i VRATIO sada sa
+   * trajanjem u ms, kao sa strane testa.
+   */
+  izasaoStudent(testId: number, sekundi: number, studentId = this.o.idStudenta()): void {
+    const p = this.primerakZa(testId, studentId);
+    const sada = Date.now();
+    p.dogadjaji.push({ vreme: lokalno(new Date(sada - sekundi * 1000)), vrsta: 'NAPUSTIO', detalj: null },
+      { vreme: lokalno(new Date(sada)), vrsta: 'VRATIO', detalj: String(sekundi * 1000) });
+  }
+
+  /** Student je SADA van testa (poslednji znak prisustva je NAPUSTIO pre `sekundi`): konzola nosi `napoljuOdMs` dok radi. */
+  napoljeStudent(testId: number, sekundi: number, studentId = this.o.idStudenta()): void {
+    this.primerakZa(testId, studentId).dogadjaji.push({ vreme: lokalno(new Date(Date.now() - sekundi * 1000)), vrsta: 'NAPUSTIO', detalj: null });
+  }
+
+  /** Student (ne nužno prijavljeni) je ušao u test: čekaonica ili rad. */
+  usaoNaTest(testId: number, studentId: number): void {
+    const t = this.testovi.get(testId)!;
+    const p = this.primerakZa(testId, studentId);
+    p.stanje = t.stanje === 'U_TOKU' ? 'RADI' : 'CEKA';
+    p.usao = lokalno();
+  }
+
+  /** Mesto studenta na testu (kao da ga je postavio nastavnik ili računar), bez prenosa na druge testove. */
+  postaviMesto(testId: number, studentId: number, red: number, kolona: number,
+    opcije: { ucionicaId?: number; postavio?: PostavioMesto; postavljeno?: string } = {}): void {
+    this.primerakZa(testId, studentId).mesto = {
+      ucionicaId: opcije.ucionicaId ?? this.glavna().id, red, kolona, postavio: opcije.postavio ?? 'NASTAVNIK', postavljeno: opcije.postavljeno ?? lokalnoMs(),
+    };
+  }
+
+  /** Mesto studenta na testu (`null` = nema). */
+  mestoStudenta(testId: number, studentId = this.o.idStudenta()): MestoM | null {
+    return this.primerakZa(testId, studentId).mesto;
+  }
+
+  /**
+   * Četiri online testa istog dana iste grupe (spec 5.3 i 8.): „1. kolokvijum – teorija“ i „1. kolokvijum – zadaci“ u terminu 10:10 i
+   * u terminu 11:40 (`pokrenuta` danas u to vreme, rok od sada), sa novim pravilima (potvrda indeksa). Termin 10:10 dobija `termin1010`,
+   * 11:40 `termin1140` (podrazumevano prva dva i druga dva studenta grupe 1), pa student jednog termina nema primerak na drugom. Sva
+   * četiri su u toku; scenario dalje menja stanja (`usaoNaTest`, `zavrsiTest`).
+   */
+  cetiriTesta(opcije: { termin1010?: number[]; termin1140?: number[] } = {}): CetiriTesta {
+    const grupa = this.o.studentiGrupe(1);
+    const termin1010 = opcije.termin1010 ?? grupa.slice(0, 2);
+    const termin1140 = opcije.termin1140 ?? grupa.slice(2, 4);
+    const teorija = this.o.tipTestaPoNazivu('1. kolokvijum – teorija');
+    const zadaci = this.o.tipTestaPoNazivu('1. kolokvijum – zadaci');
+    const jedan = (tipTestaId: number, studentIds: number[], vreme: string) => {
+      const t = this.novTest({ sablonId: 1, grupaId: 1, tipTestaId, datum: danas(), trajanjeMin: 45, rezim: 'GRUPE', brojGrupa: 2, studentIds,
+        ...NOVA_PODESAVANJA }, 1);
+      this.otvori(t, false);
+      this.pokreni(t);
+      const [h, m] = vreme.split(':').map(Number);
+      t.ulazOtvoren = `${t.datum}T${dva(m < 5 ? h - 1 : h)}:${dva((m + 55) % 60)}:00`;
+      t.pokrenuta = `${t.datum}T${vreme}:00`;
+      this.o.azurirajTest(t.testId, { stanjeOnline: t.stanje });
+      return t.testId;
+    };
+    return {
+      teorija1010: jedan(teorija, termin1010, '10:10'), zadaci1010: jedan(zadaci, termin1010, '10:10'),
+      teorija1140: jedan(teorija, termin1140, '11:40'), zadaci1140: jedan(zadaci, termin1140, '11:40'),
+    };
+  }
+
+  /**
+   * Najgora kartica (spec 8.4, kao `najgoraKartica` u `ucionica-uzivo.testing.ts`): „Radovanović-Stojković Aleksandra“ (GD123) na
+   * {@link cetiriTesta} (svima, na prvih `n` ima primerak), na mestu `red · kolona` glavne učionice (podrazumevano poslednje mesto),
+   * indeks čeka potvrdu: „Teorija 10:10“ radi i SADA je van testa (42 s), „Teorija 11:40“ predao (18,5/20), „Zadaci 10:10“ isteklo i
+   * „Zadaci 11:40“ zatvoren (12/20, smene zatvorene u 11:45 i 11:50, bez mesta), svaki 7/13 polja, 12 izlazaka (125 s) i „prepisivao“.
+   * Na istom mestu su Ana Kiš (Zadaci 10:10) i Bora Babić (Zadaci 11:40), predali i potvrđeni: kartica nosi „+2“. Događaji svakog
+   * primerka (`…/detalji`) imaju sve krajeve izlaska: vratio se, prešao na drugi uređaj, „kraj nije zabeležen“, test završen, a na
+   * „Teorija 10:10“ poslednji izlazak traje sada.
+   */
+  najgoraKartica(opcije: { n?: 1 | 2 | 3 | 4; red?: number; kolona?: number } = {}): NajgoraKartica {
+    const n = opcije.n ?? 4;
+    const g = this.glavna();
+    const red = opcije.red ?? g.redovi;
+    const kolona = opcije.kolona ?? g.kolone;
+    const aleksandra = this.o.dodajStudenta({ ime: 'Aleksandra', prezime: 'Radovanović-Stojković', indeks: 'GD123', grupaId: 1 });
+    const anaKis = this.o.dodajStudenta({ ime: 'Ana', prezime: 'Kiš', indeks: 'GD124', grupaId: 1 });
+    const boraBabic = this.o.dodajStudenta({ ime: 'Bora', prezime: 'Babić', indeks: 'GD125', grupaId: 1 });
+    const prvih = (i: number) => (i < n ? [aleksandra] : []);
+    const c = this.cetiriTesta({ termin1010: [], termin1140: [] });
+    const redom = [c.teorija1010, c.teorija1140, c.zadaci1010, c.zadaci1140];
+    redom.forEach((id, i) => {
+      const t = this.testovi.get(id)!;
+      for (const s of prvih(i)) t.primerci.push(this.primerak(s, 'A'));
+      if (id === c.zadaci1010) t.primerci.push(this.primerak(anaKis, 'B'));
+      if (id === c.zadaci1140) t.primerci.push(this.primerak(boraBabic, 'B'));
+      t.maxPoena = 20;
+      this.o.azurirajTest(id, { stanjeOnline: t.stanje });
+    });
+    const dan = `${danas()}T`;
+    const zatvori = (id: number, vreme: string) => {
+      const t = this.testovi.get(id)!;
+      t.stanje = 'ZAVRSEN';
+      t.zatvorena = `${dan}${vreme}:00`;
+      this.o.azurirajTest(id, { stanjeOnline: t.stanje });
+    };
+    zatvori(c.zadaci1010, '11:45');
+    zatvori(c.zadaci1140, '11:50');
+    const sada = Date.now();
+    redom.forEach((id, i) => {
+      if (i >= n) return;
+      const p = this.primerakZa(id, aleksandra);
+      p.stanje = i === 0 ? 'RADI' : 'PREDAO';
+      p.usao = `${dan}${i % 2 === 0 ? '10:12' : '11:41'}:00`;
+      p.prepisivao = true;
+      p.prikaz = { popunjeno: 7, ukupnoPolja: 13, poeni: i === 0 ? null : i === 1 ? 18.5 : 12 };
+      p.uredjaj = { nacin: 'RACUNAR', opis: 'Chrome na Windowsu', racunar: { ucionicaId: g.id, ucionica: g.naziv, red, kolona } };
+      if (i === 0) {
+        p.produzenjeMin = 0;
+        this.testovi.get(id)!.rokMs = sada + (23 * 60 + 10) * 1000;
+      } else {
+        p.predato = `${dan}${['', '11:42', '11:45', '11:50'][i]}:00`;
+        p.nacinPredaje = (['STUDENT', 'STUDENT', 'ISTEK', 'NASTAVNIK'] as const)[i];
+      }
+      if (i < 2) p.mesto = { ucionicaId: g.id, red, kolona, postavio: 'NASTAVNIK', postavljeno: `${dan}10:12:00` };
+      p.dogadjaji = this.izlasciNajgore(sada, i === 0 ? 'sada' : p.nacinPredaje!);
+    });
+    const predaoIPotvrdjen = (id: number, s: number, predato: string, potvrdjen: string, postavljeno: string, poeni: number) => {
+      const p = this.primerakZa(id, s);
+      Object.assign(p, {
+        stanje: 'PREDAO', usao: `${dan}${postavljeno}:00`, predato: `${dan}${predato}:00`, nacinPredaje: 'STUDENT', identitetPotvrdjen: `${dan}${potvrdjen}:00`,
+        prikaz: { poeni },
+        mesto: { ucionicaId: g.id, red, kolona, postavio: 'NASTAVNIK', postavljeno: `${dan}${postavljeno}:00` },
+      });
+    };
+    predaoIPotvrdjen(c.zadaci1010, anaKis, '11:20', '10:14', '10:05', 15);
+    predaoIPotvrdjen(c.zadaci1140, boraBabic, '11:48', '11:43', '11:41', 9);
+    return { ...c, aleksandra, anaKis, boraBabic, red, kolona };
+  }
+
+  /**
+   * 12 izlazaka sa svim krajevima (spec 8.5): vratio se 9 puta (125 s ukupno u `VRATIO`), prešao na drugi uređaj (`PREUZEO`), „kraj
+   * nije zabeležen“ (NAPUSTIO pa opet NAPUSTIO) i poslednji: traje SADA (od pre 42 s) ili ga završava predaja (`PREDAO`, `ISTEK`; za
+   * nastavnika `PREDAO` sa detaljem „nastavnik“, kao `OnlineTestService.predaj`).
+   */
+  private izlasciNajgore(sadaMs: number, kraj: 'sada' | NacinPredaje): PrimerakM['dogadjaji'] {
+    const d: PrimerakM['dogadjaji'] = [];
+    const u = (minutaPre: number, sekundi = 0) => lokalno(new Date(sadaMs - minutaPre * 60_000 + sekundi * 1000));
+    // 9 povrataka: 8 × 13 s + 21 s = 125 s
+    for (let i = 0; i < 9; i++) {
+      const s = i === 8 ? 21 : 13;
+      d.push({ vreme: u(50 - i * 3), vrsta: 'NAPUSTIO', detalj: null }, { vreme: u(50 - i * 3, s), vrsta: 'VRATIO', detalj: String(s * 1000) });
+    }
+    d.push({ vreme: u(18), vrsta: 'NAPUSTIO', detalj: null }, { vreme: u(17), vrsta: 'PREUZEO', detalj: null });
+    d.push({ vreme: u(12), vrsta: 'NAPUSTIO', detalj: null });
+    if (kraj === 'sada') {
+      d.push({ vreme: lokalno(new Date(sadaMs - 42_000)), vrsta: 'NAPUSTIO', detalj: null });
+    } else {
+      d.push({ vreme: u(8), vrsta: 'NAPUSTIO', detalj: null },
+        { vreme: u(5), vrsta: kraj === 'ISTEK' ? 'ISTEK' : 'PREDAO', detalj: kraj === 'NASTAVNIK' ? 'nastavnik' : null });
+    }
+    return d;
   }
 
   /** Nova prijava studenta (drugi računar, odjava pa prijava): nov uređaj. */
@@ -260,7 +475,7 @@ export class MockOnlineTestovi {
       testId, predmetId, grupaId: cmd.grupaId, tipTestaId: cmd.tipTestaId, datum: cmd.datum, stanje: 'PRIPREMA', rezim: cmd.rezim,
       brojGrupa: cmd.rezim === 'GRUPE' ? cmd.brojGrupa : 1, trajanjeMin: cmd.trajanjeMin, sablonId: cmd.sablonId, ulazniKod: null,
       ulazOtvoren: null, pokrenuta: null, rokMs: null, zatvorena: null, objavljeno: null, objavaTacni: false, pregledan: false,
-      primerci: [], ispravke: [],
+      primerci: [], ispravke: [], maxPoena: null,
       podesavanja: {
         samoRacunar: cmd.samoRacunar ?? true, potvrdaIdentiteta: cmd.potvrdaIdentiteta ?? true, prikazPoena: cmd.prikazPoena ?? 'ODMAH',
         prikazNetacnih: cmd.prikazNetacnih ?? true,
@@ -277,8 +492,18 @@ export class MockOnlineTestovi {
     return {
       primerakId: this.sledeciId++, studentId, grupaTesta, stanje: 'NIJE_USAO', uneto: {}, rev: {}, sacuvano: {}, rucni: {},
       predato: null, prepisivao: false, produzenjeMin: 0, usao: null, identitetPotvrdjen: null, aktivniUredjaj: null, promenaUredjaja: 0,
-      dogadjaji: [],
+      dogadjaji: [], mesto: null, nacinPredaje: null, uredjaj: null, prikaz: {},
     };
+  }
+
+  private primerakZa(testId: number, studentId: number): PrimerakM {
+    const p = this.testovi.get(testId)?.primerci.find(x => x.studentId === studentId);
+    if (!p) throw new Error(`mok: student ${studentId} nema primerak na testu ${testId}`);
+    return p;
+  }
+
+  private glavna(): UcionicaM {
+    return [...this.ucionice].sort((a, b) => a.id - b.id)[0];
   }
 
   private otvori(t: TestM, kod: boolean): void {
@@ -300,6 +525,7 @@ export class MockOnlineTestovi {
     t.primerci.filter(p => p.stanje === 'RADI').forEach(p => {
       p.stanje = 'PREDAO';
       p.predato = lokalno();
+      p.nacinPredaje = 'NASTAVNIK';
     });
   }
 
@@ -417,19 +643,35 @@ export class MockOnlineTestovi {
         grupaTesta: p.grupaTesta, stanje: p.stanje, popunjeno: this.popunjeno(p), ukupnoPolja: ZADACI.length, rokMs: this.rok(t, p),
         produzenjeMin: p.produzenjeMin, predato: p.predato, racunar: false, promenaUredjaja: p.promenaUredjaja,
         napustanja: p.dogadjaji.filter(d => d.vrsta === 'NAPUSTIO').length,
-        napustanjaSekundi: p.dogadjaji.filter(d => d.vrsta === 'VRATIO').reduce((z, d) => z + (Number.parseInt(d.detalj ?? '0', 10) || 0), 0),
+        napustanjaSekundi: Math.floor(p.dogadjaji.filter(d => d.vrsta === 'VRATIO').reduce((z, d) => z + msIzlaska(d.detalj), 0) / 1000),
         drugaMreza: false,
         prepisivao: p.prepisivao, poeni: this.poeni(t, p), identitetPotvrdjen: p.identitetPotvrdjen,
+        napoljuOdMs: this.napoljuOd(p), mesto: this.mestoInfo(p), nacinPredaje: p.nacinPredaje,
+        ...p.prikaz,
       };
     });
     return {
       testId: t.testId, stanje: t.stanje,
       smena: { id: t.testId, ulazniKod: t.ulazniKod, ulazOtvoren: t.ulazOtvoren, pokrenuta: t.pokrenuta, rokMs: t.rokMs, zatvorena: t.zatvorena },
-      serverVremeMs: Date.now(), maxPoena: MAX_POENA, usli: t.primerci.filter(p => p.stanje !== 'NIJE_USAO').length,
+      serverVremeMs: Date.now(), maxPoena: t.maxPoena ?? MAX_POENA, usli: t.primerci.filter(p => p.stanje !== 'NIJE_USAO').length,
       predalo: t.primerci.filter(p => p.stanje === 'PREDAO').length, ukupno: t.primerci.length, studenti,
       potvrdaIdentiteta: t.podesavanja.potvrdaIdentiteta, cekajuPotvrdu: this.cekajuPotvrdu(t),
       trajanjeMin: t.trajanjeMin, najkasnijiRokMs: this.najkasnijiRok(t),
     };
+  }
+
+  /** Epoch ms poslednjeg znaka prisustva ako je to NAPUSTIO, dok primerak radi (kao `OnlineTestService.napoljuOdMs`). */
+  private napoljuOd(p: PrimerakM): number | null {
+    if (p.stanje !== 'RADI') return null;
+    const znaci = p.dogadjaji.filter(d => ZNACI_PRISUSTVA.has(d.vrsta));
+    const poslednji = znaci[znaci.length - 1];
+    return poslednji?.vrsta === 'NAPUSTIO' ? Date.parse(poslednji.vreme) : null;
+  }
+
+  private mestoInfo(p: PrimerakM) {
+    const m = p.mesto;
+    const u = m ? this.ucionice.find(x => x.id === m.ucionicaId) : undefined;
+    return m && u ? { ucionicaId: m.ucionicaId, ucionica: u.naziv, red: m.red, kolona: m.kolona, postavio: m.postavio, postavljeno: m.postavljeno } : null;
   }
 
   /** Najkasniji rok među onima koji rade (individualno vreme; mok ne modeluje kasni ulaz, pa je to rok + najveće produženje). */
@@ -465,7 +707,7 @@ export class MockOnlineTestovi {
     const s = this.o.student(p.studentId);
     return {
       primerakId: p.primerakId, studentId: p.studentId, ime: s?.ime ?? '?', prezime: s?.prezime ?? '?', indeks: s?.indeks ?? '?',
-      grupaTesta: p.grupaTesta, stanje: p.stanje, usao: p.usao, predato: p.predato, nacinPredaje: p.predato ? 'STUDENT' : null,
+      grupaTesta: p.grupaTesta, stanje: p.stanje, usao: p.usao, predato: p.predato, nacinPredaje: p.nacinPredaje,
       poeni: this.poeni(t, p), maxPoena: MAX_POENA,
       zadaci: ZADACI.map(z => {
         const id = zadatakId(p, z.rb);
@@ -587,6 +829,82 @@ export class MockOnlineTestovi {
       }),
       privremeno: !objavljeno, cekaPregled: 0, detaljiVidljivi: detalji,
     };
+  }
+
+  // ------------------------------------------------------------------------------------------- učionice i mesta
+
+  /** Potvrda ili povlačenje indeksa (kao `OnlineTestService.identitet`); vraća grešku ili `null` posle izmene. */
+  private identitet(t: TestM, p: PrimerakM, cmd: IdentitetCmd): Odgovor | null {
+    if (t.pregledan) return greska(409, 'Evidentiranje je završeno.');
+    if (p.stanje === 'PONISTEN') return greska(409, 'Primerak je poništen.');
+    if (cmd.potvrdjen) {
+      if (p.stanje === 'NIJE_USAO') return greska(409, 'Student još nije ušao u test.');
+      if (t.zatvorena && !cmd.napomena?.trim()) return greska(400, 'Potvrda posle završetka testa traži napomenu.');
+      p.identitetPotvrdjen = lokalno();
+    } else {
+      p.identitetPotvrdjen = null;
+    }
+    return null;
+  }
+
+  /** Ciljni testovi (spec 5.1 korak 1): online testovi istog dana na kojima student ima primerak, bilo kog stanja, sa tim primerkom. */
+  private ciljni(t: TestM, studentId: number): [TestM, PrimerakM][] {
+    return [...this.testovi.values()].filter(x => x.datum === t.datum).flatMap(x => {
+      const q = x.primerci.find(o => o.studentId === studentId);
+      return q ? [[x, q] as [TestM, PrimerakM]] : [];
+    });
+  }
+
+  /**
+   * Spec 5.1 korak 7, po testu: na ciljnom testu uvek, na ostalim ciljnim testovima samo dok smena nije zatvorena, test nije pregledan i
+   * primerak nije poništen. X ide na S; ako je S zauzeo Y, a X je imao staro mesto u istoj učionici, Y prelazi tamo (zadržava svoje
+   * `postavio` i `postavljeno`), inače Y ostaje bez mesta; X dobija `NASTAVNIK` i `postavljeno` = sada. Mok ne uči računare (5.4).
+   */
+  private smestiNaCiljne(t: TestM, pr: PrimerakM, cilj: { ucionicaId: number; red: number; kolona: number }): void {
+    const sada = lokalnoMs();
+    for (const [x, q] of this.ciljni(t, pr.studentId)) {
+      if (x !== t && (x.zatvorena !== null || x.pregledan || q.stanje === 'PONISTEN')) continue;
+      const staro = q.mesto;
+      const y = x.primerci.find(o => o !== q && o.mesto !== null && istoMesto(o.mesto, cilj));
+      if (y?.mesto) y.mesto = staro && staro.ucionicaId === cilj.ucionicaId ? { ...y.mesto, red: staro.red, kolona: staro.kolona } : null;
+      q.mesto = { ...cilj, postavio: 'NASTAVNIK', postavljeno: sada };
+    }
+  }
+
+  /** Mesta u učionici na smenama u toku (spec 5.6: ulaz otvoren u poslednjih 12 sati, smena nije zatvorena). */
+  private mestaUToku(ucionicaId: number): MestoM[] {
+    const granica = Date.now() - DVANAEST_SATI_MS;
+    return [...this.testovi.values()]
+      .filter(t => t.ulazOtvoren !== null && t.zatvorena === null && Date.parse(t.ulazOtvoren) > granica)
+      .flatMap(t => t.primerci.map(q => q.mesto).filter((m): m is MestoM => m?.ucionicaId === ucionicaId));
+  }
+
+  private izbaciRacunare(uslov: (r: RacunarM) => boolean): void {
+    for (let i = this.racunari.length - 1; i >= 0; i--) if (uslov(this.racunari[i])) this.racunari.splice(i, 1);
+  }
+
+  private ucioniceInfo() {
+    const glavna = this.glavna().id;
+    return [...this.ucionice].sort((a, b) => a.id - b.id).map(u => ({
+      id: u.id, naziv: u.naziv, redovi: u.redovi, kolone: u.kolone, glavna: u.id === glavna,
+      racunara: this.racunari.filter(r => r.ucionicaId === u.id).length,
+    }));
+  }
+
+  private ucionicaCmd(telo: unknown): UcionicaCmd | Odgovor {
+    const c = (telo ?? {}) as Partial<UcionicaCmd>;
+    const naziv = typeof c.naziv === 'string' ? c.naziv.trim() : '';
+    if (!naziv) return greska(400, 'Naziv učionice je obavezan.');
+    if (naziv.length > 60) return greska(400, 'Naziv je predugačak (najviše 60 znakova).');
+    if (!celo(c.redovi) || !celo(c.kolone) || c.redovi < 1 || c.redovi > 10 || c.kolone < 1 || c.kolone > 10) {
+      return greska(400, 'Broj klupa i računara u redu je od 1 do 10.');
+    }
+    return { naziv, redovi: c.redovi, kolone: c.kolone };
+  }
+
+  private istiNaziv(naziv: string, osim: number | null): Odgovor | null {
+    return this.ucionice.some(u => u.id !== osim && kljucNaziva(u.naziv) === kljucNaziva(naziv))
+      ? greska(409, `Učionica „${naziv}“ već postoji.`) : null;
   }
 
   // ------------------------------------------------------------------------------------------- rute
@@ -716,6 +1034,7 @@ export class MockOnlineTestovi {
     post('test/:id/online/primerci/:pid/vrati', saPrimerkom((t, p) => {
       p.stanje = 'RADI';
       p.predato = null;
+      p.nacinPredaje = null;
       return ok(this.konzola(t));
     }));
     post('test/:id/online/primerci/:pid/ponisti', saPrimerkom((t, p) => {
@@ -727,19 +1046,121 @@ export class MockOnlineTestovi {
       return ok(this.konzola(t));
     }));
     // dorada 4.12. (spec 24.3, 24.4)
-    post('test/:id/online/primerci/:pid/identitet', saPrimerkom((t, p, z) => {
-      const cmd = z.telo as IdentitetCmd;
-      if (t.pregledan) return greska(409, 'Evidentiranje je završeno.');
-      if (p.stanje === 'PONISTEN') return greska(409, 'Primerak je poništen.');
-      if (cmd.potvrdjen) {
-        if (p.stanje === 'NIJE_USAO') return greska(409, 'Student još nije ušao u test.');
-        if (t.zatvorena && !cmd.napomena?.trim()) return greska(400, 'Potvrda posle završetka testa traži napomenu.');
-        p.identitetPotvrdjen = lokalno();
-      } else {
-        p.identitetPotvrdjen = null;
+    post('test/:id/online/primerci/:pid/identitet', saPrimerkom((t, p, z) => this.identitet(t, p, z.telo as IdentitetCmd) ?? ok(this.konzola(t))));
+
+    // mesto u učionici i detalji primerka (paket A, spec 5.1, 7.1, 7.3); greške redom kao na serveru
+    const primerakTesta = (p: Record<string, string>) => {
+      const t = test(p);
+      const pr = t?.primerci.find(x => x.primerakId === Number(p['pid']));
+      return t && pr ? { t, pr } : null;
+    };
+    const sukob = (): Odgovor | null => {
+      if (this.sukobMesta <= 0) return null;
+      this.sukobMesta -= 1;
+      return greska(409, 'Mesto se upravo menja; pokušaj ponovo.');
+    };
+    put('test/:id/online/primerci/:pid/mesto', (z, p) => {
+      const cmd = (z.telo ?? {}) as Partial<MestoCmd>;
+      if (!celo(cmd.ucionicaId) || !celo(cmd.red) || !celo(cmd.kolona)) return greska(400, 'Učionica, red i kolona su obavezni.');
+      if (typeof cmd.napomena === 'string' && cmd.napomena.length > 200) return greska(400, 'Napomena je predugačka.');
+      const tp = primerakTesta(p);
+      if (!tp) return greska(404, 'Primerak ne postoji.');
+      if (tp.t.pregledan) return greska(409, 'Evidentiranje je završeno.');
+      const u = this.ucionice.find(x => x.id === cmd.ucionicaId);
+      if (!u) return greska(404, 'Učionica ne postoji.');
+      if (cmd.red < 1 || cmd.kolona < 1 || cmd.red > u.redovi || cmd.kolona > u.kolone) {
+        return greska(400, `Klupa ${cmd.red} · ${cmd.kolona} je van učionice „${u.naziv}“ (${u.redovi} × ${u.kolone}).`);
       }
-      return ok(this.konzola(t));
-    }));
+      if (tp.pr.stanje === 'PONISTEN') return greska(409, 'Primerak je poništen.');
+      const s = sukob();
+      if (s) return s;
+      this.smestiNaCiljne(tp.t, tp.pr, { ucionicaId: u.id, red: cmd.red, kolona: cmd.kolona });
+      // potvrda posle upisa mesta: neuspeh ne poništava mesto, nego ide u `potvrda.greska` (5.1 korak 10)
+      const g = cmd.potvrdi ? this.identitet(tp.t, tp.pr, { potvrdjen: true, napomena: cmd.napomena ?? null }) : null;
+      return ok({ konzola: this.konzola(tp.t), potvrda: g ? { greska: (g.telo as { reason: string }).reason } : null });
+    });
+    del('test/:id/online/primerci/:pid/mesto', (_z, p) => {
+      const tp = primerakTesta(p);
+      if (!tp) return greska(404, 'Primerak ne postoji.');
+      if (tp.t.pregledan) return greska(409, 'Evidentiranje je završeno.');
+      if (tp.pr.stanje === 'PONISTEN') return greska(409, 'Primerak je poništen.');
+      const s = sukob();
+      if (s) return s;
+      const m = tp.pr.mesto;
+      if (m) {
+        // ciljni primerak uvek; ostali testovi istog dana samo kad student tamo sedi na istom mestu i smena nije zatvorena (5.1)
+        for (const [x, q] of this.ciljni(tp.t, tp.pr.studentId)) {
+          if (q === tp.pr || (x.zatvorena === null && q.mesto !== null && istoMesto(q.mesto, m))) q.mesto = null;
+        }
+      }
+      return ok(this.konzola(tp.t));
+    });
+    get('test/:id/online/primerci/:pid/detalji', (_z, p) => {
+      const tp = primerakTesta(p);
+      if (!tp) return greska(404, 'Primerak ne postoji.');
+      const { pr } = tp;
+      return ok({
+        primerakId: pr.primerakId, usao: pr.usao, predato: pr.predato, nacinPredaje: pr.nacinPredaje, uredjaj: pr.uredjaj,
+        dogadjaji: pr.dogadjaji.map(d => ({ ...d })),
+      });
+    });
+
+    // učionice i računari (spec 5.6, 7.2)
+    const ucionica = (p: Record<string, string>) => this.ucionice.find(u => u.id === Number(p['id']));
+    get('ucionice', () => ok(this.ucioniceInfo()));
+    post('ucionice', z => {
+      const cmd = this.ucionicaCmd(z.telo);
+      if (!('naziv' in cmd)) return cmd;
+      if (this.ucionice.length >= NAJVISE_UCIONICA) return greska(409, 'Najviše 20 učionica.');
+      const isti = this.istiNaziv(cmd.naziv, null);
+      if (isti) return isti;
+      const u: UcionicaM = { id: Math.max(0, ...this.ucionice.map(x => x.id)) + 1, ...cmd };
+      this.ucionice.push(u);
+      return { status: 201, telo: this.ucioniceInfo().find(x => x.id === u.id) };
+    });
+    put('ucionice/:id', (z, p) => {
+      const cmd = this.ucionicaCmd(z.telo);
+      if (!('naziv' in cmd)) return cmd;
+      const u = ucionica(p);
+      if (!u) return greska(404, 'Učionica ne postoji.');
+      const isti = this.istiNaziv(cmd.naziv, u.id);
+      if (isti) return isti;
+      const van = (m: { ucionicaId?: number; red: number; kolona: number }) => (m.red > cmd.redovi || m.kolona > cmd.kolone);
+      const uToku = this.mestaUToku(u.id).filter(van).sort((a, b) => a.red - b.red || a.kolona - b.kolona)[0];
+      if (uToku) return greska(409, `Van nove veličine sedi student na testu koji je u toku (Klupa ${uToku.red} · ${uToku.kolona}). Prvo ga premesti.`);
+      for (const t of this.testovi.values()) {
+        for (const q of t.primerci) if (q.mesto?.ucionicaId === u.id && van(q.mesto)) q.mesto = null;
+      }
+      this.izbaciRacunare(r => r.ucionicaId === u.id && van(r));
+      Object.assign(u, cmd);
+      return ok(this.ucioniceInfo().find(x => x.id === u.id));
+    });
+    del('ucionice/:id', (_z, p) => {
+      const u = ucionica(p);
+      if (!u) return greska(404, 'Učionica ne postoji.');
+      if (this.ucionice.length === 1) return greska(409, 'Mora da postoji bar jedna učionica.');
+      if (this.mestaUToku(u.id).length) return greska(409, 'U ovoj učionici sedi student na testu koji je u toku.');
+      for (const t of this.testovi.values()) {
+        for (const q of t.primerci) if (q.mesto?.ucionicaId === u.id) q.mesto = null;
+      }
+      this.izbaciRacunare(r => r.ucionicaId === u.id);
+      this.ucionice.splice(this.ucionice.indexOf(u), 1);
+      return { status: 204 };
+    });
+    get('ucionice/:id/racunari', (_z, p) => {
+      const u = ucionica(p);
+      if (!u) return greska(404, 'Učionica ne postoji.');
+      return ok(this.racunari.filter(r => r.ucionicaId === u.id).sort((a, b) => a.red - b.red || a.kolona - b.kolona)
+        .map(r => ({ id: r.id, red: r.red, kolona: r.kolona, opis: r.opis, naucio: r.naucio, poslednjiPut: r.poslednjiPut })));
+    });
+    del('ucionice/:id/racunari/:rid', (_z, p) => {
+      const u = ucionica(p);
+      if (!u) return greska(404, 'Učionica ne postoji.');
+      const r = this.racunari.find(x => x.id === Number(p['rid']) && x.ucionicaId === u.id);
+      if (!r) return greska(404, 'Računar ne postoji.');
+      this.izbaciRacunare(x => x === r);
+      return { status: 204 };
+    });
     post('test/:id/online/racunar', saTestom((t, z) => {
       const cmd = z.telo as RacunarCmd;
       if (!/^\d{4}$/u.test(cmd.broj ?? '')) return greska(400, 'Broj računara ima četiri cifre.');
@@ -747,7 +1168,7 @@ export class MockOnlineTestovi {
       const p = t.primerci.find(x => x.studentId === cmd.studentId);
       if (!p) return greska(404, 'Student nije na testu.');
       if (this.zahtev?.stanje !== 'CEKA' || this.zahtev.broj !== cmd.broj) {
-        return greska(404, 'Nema računara sa tim brojem. Osveži stranu /r na računaru.');
+        return greska(404, 'Nema računara sa tim brojem. Osveži stranu /test na računaru.');
       }
       this.zahtev.stanje = 'ODOBREN';
       this.racunarOdNastavnika.push(cmd);
@@ -872,12 +1293,14 @@ export class MockOnlineTestovi {
       if (this.tudjUredjaj(t, pr)) return greska(409, 'Test je otvoren na drugom uređaju.');
       pr.stanje = 'PREDAO';
       pr.predato = lokalno();
+      pr.nacinPredaje = 'STUDENT';
       return ok(this.polaganje(t, pr));
     }));
     post('public/nalog/testovi/:id/dogadjaj', moj((_t, pr, z) => {
       const cmd = z.telo as DogadjajCmd;
       this.dogadjaji.push({ vrsta: cmd.vrsta, trajanjeMs: cmd.trajanjeMs });
-      pr.dogadjaji.push({ vreme: lokalno(), vrsta: cmd.vrsta, detalj: cmd.trajanjeMs === null ? null : `${Math.round(cmd.trajanjeMs / 1000)} s` });
+      // kao `PolaganjeOnlineTesta.dogadjaj`: trajanje samo uz VRATIO, u ms
+      pr.dogadjaji.push({ vreme: lokalno(), vrsta: cmd.vrsta, detalj: cmd.vrsta === 'VRATIO' && cmd.trajanjeMs !== null ? String(cmd.trajanjeMs) : null });
       return { status: 204 };
     }));
     get('public/nalog/testovi/:id/rezultat', moj((t, pr) => (this.rezultatDozvoljen(t, pr) ? ok(this.rezultatStudenta(t, pr)) : NEMA())));
