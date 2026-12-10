@@ -120,13 +120,19 @@ interface Obavestenje {
 /** `SesijaInfo` (`GET api/auth/sesije`): prijavljeni uređaji nastavnika. */
 interface SesijaNastavnika { id: number; opis: string; kreirano: string; poslednjiUlaz: string; trenutna: boolean }
 /** `UredjajInfo` i `StudentJaInfo` naloga studenta (`api/public/nalog/*`). */
-interface UredjajStudenta { id: number; opis: string; nacin: 'KOD' | 'LTI' | 'RACUNAR'; prviUlaz: string; poslednjiUlaz: string; trenutni: boolean }
+interface UredjajStudenta {
+  id: number; opis: string; nacin: 'KOD' | 'LTI' | 'RACUNAR'; prviUlaz: string; poslednjiUlaz: string; trenutni: boolean;
+  /** Kratka KOD sesija (prijava bez „Zapamti me”, T21) i kraj uređaja; fikstura ih nema (stari backend). */
+  kratka?: boolean; istice?: string;
+}
 interface NalogStudenta {
   indeks: string; ime: string; prezime: string; maskaMejla: string | null; moodlePovezan: boolean; uredjaji: UredjajStudenta[];
   /** Grupa i generacija (tab Ja). */
   grupa?: string | null; generacija?: number | null;
   /** Način trenutnog uređaja (`ja.nacin`, plan online testova 5.1); bez polja `KOD`. */
   nacin?: 'KOD' | 'LTI' | 'RACUNAR';
+  /** Da li je **ovaj** uređaj kratka KOD sesija (`ja.kratkaSesija`, T21): prijava kodom sa `zapamti: false`; bez polja dug. */
+  kratkaSesija?: boolean;
   /** Godina upisa; bez nje u fiksturi važi početna godina tekuće školske godine (ono što forma predlaže). */
   godina?: number;
   /** Link WhatsApp grupe sopstvene grupe (Početna); fikstura ga nema, test ga postavlja. */
@@ -294,7 +300,7 @@ const greska = (status: number, reason: string): Odgovor => ({ status, telo: { r
 
 /** Isto što server pušta sesiji RACUNAR u `api/public/nalog/**` (`PristupMatrica.RACUNAR`). */
 const RACUNAR_SME: [string, RegExp][] = [
-  ['GET', /^public\/nalog\/(ja|stanje)$/u],
+  ['GET', /^public\/nalog\/(ja|stanje|test-u-toku)$/u],
   ['POST', /^public\/nalog\/(odjava|kod|prijava|pomoc)$/u],
   ['POST', /^public\/nalog\/racunar\/zahtev$/u],
   ['GET', /^public\/nalog\/racunar\/zahtev$/u],
@@ -375,6 +381,11 @@ export class MockApi {
   /** Ime Moodle naloga iz ulaska (`GET public/lti/povezivanje`); `null` = Moodle ga nije podelio. Izmišljeno, nije stvaran nalog. */
   moodleIme: string | null = 'Pera Test';
   /**
+   * `GET public/nalog/test-u-toku` (prijava na računaru, T21, spec 4.2): da li je test „samo na računaru” u toku. Podrazumevano
+   * nije, pa kartica „Radiš test u učionici?” ne postoji u starim specovima; test je postavlja na `true`.
+   */
+  testUToku = false;
+  /**
    * Čekiranje (studentski portal, faza 1). Projektor dobija nov token na svaki `GET predavanja/:id/cekiranje` (kao server
    * na 10 s, ovde odmah, da test vidi promenu bez čekanja), `cekirani` vraća taj isti upit. Student: `skeniraj` bez sesije
    * daje ključ čekanja (`kljucevi`), sa sesijom upisuje `predavanjeId`; `izvodjenje` test postavlja kad "pokrene" prezentaciju.
@@ -444,6 +455,7 @@ export class MockApi {
     prijaviStudenta: nacin => {
       this.studentPrijavljen = true;
       this.podaci.nalogStudenta.nacin = nacin;
+      delete this.podaci.nalogStudenta.kratkaSesija; // odobren računar je RACUNAR, nikad kratka KOD sesija
     },
     nacinStudenta: () => this.podaci.nalogStudenta.nacin ?? 'KOD',
     idStudenta: () => this.podaci.studenti.find(x => x.indeks === this.podaci.nalogStudenta.indeks)?.id ?? 1,
@@ -1671,6 +1683,7 @@ export class MockApi {
     // indeks studenta iz fiksture; `ja` i odjave traže kolačić studenta (`studentPrijavljen`)
     const bezSesijeStudenta = () => greska(401, 'Potrebna je prijava.');
     get('public/nalog/stanje', () => ok({ prijavljen: this.studentPrijavljen }));
+    get('public/nalog/test-u-toku', () => ok({ naRacunaru: this.testUToku }));
     post('public/nalog/kod', z => {
       const indeks = String((z.telo as { indeks?: unknown } | null)?.indeks ?? '');
       const maska = indeks === d.nalogStudenta.indeks ? d.nalogStudenta.maskaMejla : `${(indeks[0] ?? 'x').toLowerCase()}***@example.test`;
@@ -1687,10 +1700,19 @@ export class MockApi {
       this.studentPrijavljen = true;
       this.online.novUredjaj(); // svaka prijava je nov uređaj (primerak testa ostaje na starom: 409 dok se ne preuzme)
       const n = d.nalogStudenta;
-      // „Imam kod“ na strani `/r` (plan online testova 5.1): ista prijava, ali sesija RACUNAR
-      n.nacin = (telo as { racunar?: unknown }).racunar === true ? 'RACUNAR' : 'KOD';
+      // „Imam kod“ na strani `/test` (plan online testova 5.1): ista prijava, ali sesija RACUNAR
+      const racunar = (telo as { racunar?: unknown }).racunar === true;
+      // T21 (spec 4.1): `zapamti: false` bez `racunar` je kratka KOD sesija (12 h, sesijski kolačić); `null`/`true` 365 dana, RACUNAR 4 h
+      const kratka = !racunar && (telo as { zapamti?: unknown }).zapamti === false;
+      n.nacin = racunar ? 'RACUNAR' : 'KOD';
+      n.kratkaSesija = kratka;
+      const sada = new Date();
+      const trajanjeH = racunar ? 4 : kratka ? 12 : 365 * 24;
       n.uredjaji = [
-        { id: this.sledeciId++, opis: 'Linux · Chrome', nacin: n.nacin, prviUlaz: lokalnoVreme(new Date()), poslednjiUlaz: lokalnoVreme(new Date()), trenutni: true },
+        {
+          id: this.sledeciId++, opis: 'Linux · Chrome', nacin: n.nacin, prviUlaz: lokalnoVreme(sada), poslednjiUlaz: lokalnoVreme(sada),
+          trenutni: true, kratka, istice: lokalnoVreme(new Date(sada.getTime() + trajanjeH * 3_600_000)),
+        },
         ...n.uredjaji.filter(u => !u.trenutni),
       ];
       return { status: 204 };
@@ -1703,6 +1725,7 @@ export class MockApi {
       this.studentPrijavljen = false;
       d.nalogStudenta.uredjaji = d.nalogStudenta.uredjaji.filter(u => !u.trenutni);
       delete d.nalogStudenta.nacin;
+      delete d.nalogStudenta.kratkaSesija;
       return { status: 204 };
     });
     post('public/nalog/odjava-svuda', () => {

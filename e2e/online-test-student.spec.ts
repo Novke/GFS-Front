@@ -4,16 +4,18 @@ import { toBuffer } from 'qrcode';
 
 import { expect, test } from './javna-mreza';
 import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
+import { grubPokazivac, TELEFON } from './uredjaj';
 
 /*
  * Online test, strana studenta (plan online testova 5 i 6, spec 11-14): kartica na Početnoj, ulaz sa kodom, čekaonica,
- * zadaci sa automatskim čuvanjem (`rev`), predaja, „Nastavi ovde“, rezultat posle objave, i prijava računara (`/r`, QR i
- * broj, odobrenje sa telefona). Sve su javne rute: smeju samo `api/public/nalog/*` (i `api/public/mediji/*` za slike
+ * zadaci sa automatskim čuvanjem (`rev`), predaja, „Nastavi ovde“, rezultat posle objave, i prijava računara (`/test`, alias
+ * `/r`; QR i broj, odobrenje sa telefona). Projekat je `Desktop Chrome`, pa je strana „računar” (`VRSTA_UREDJAJA`); slučajevi
+ * telefona su u svojim blokovima (`TELEFON` + `grubPokazivac`, T21). Sve su javne rute: smeju samo `api/public/nalog/*` (i `api/public/mediji/*` za slike
  * zadataka, koje idu kao `<img>`), bez 401 osim dozvoljenih, i nijedan odgovor studentu ne nosi ključ ni rešenje.
  */
 
 const API = new RegExp(
-  '^(GET|POST) /api/public/nalog/(stanje|kod|prijava|ja|odjava|cas|casovi|obavestenja|push|ankete|predmeti|predmeti/\\d+/testovi'
+  '^(GET|POST) /api/public/nalog/(stanje|test-u-toku|kod|prijava|ja|odjava|cas|casovi|obavestenja|push|ankete|predmeti|predmeti/\\d+/testovi'
   + '|testovi|testovi/\\d+|testovi/\\d+/(ulaz|predaj|dogadjaj|rezultat)|racunar/zahtev|racunar/[\\w-]+|racunar/[\\w-]+/odobri)$'
   + '|^PUT /api/public/nalog/testovi/\\d+/zadaci/\\d+$|^GET /api/public/mediji/[\\w-]+$',
 );
@@ -261,24 +263,6 @@ test.describe('online test: student', () => {
     expect(ulazi).toEqual([false, true]);
   });
 
-  test('dva testa na računaru: na telefonu jedna kartica „Testovi na računaru“ sa oba naziva i jednim „Skeniraj QR sa računara“', async ({ page, mock }) => {
-    mock.studentPrijavljen = true;
-    const zadaci = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
-    const teorija = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, NOVA_PODESAVANJA);
-    mock.online.usaoNaDrugomUredjaju(teorija);
-    await page.goto('nalog/pocetna');
-    const kartica = page.locator('[data-test-racunar-kartica]');
-    await expect(kartica).toHaveCount(1);
-    await expect(kartica.locator('.tk-oznaka')).toHaveText('Testovi na računaru');
-    await expect(kartica.locator('h2')).toHaveText('Kolokvijum 1, Kolokvijum 2');
-    await expect(kartica.locator(`[data-test-stavka="${zadaci}"]`)).toContainText('Test je otvoren');
-    await expect(kartica.locator(`[data-test-stavka="${teorija}"]`)).toContainText('Test je u toku');
-    await expect(page.locator('[data-skeniraj]')).toHaveCount(1);
-    await expect(page.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
-    await expect(page.locator('[data-test-kartica]')).toHaveCount(1);
-    await bezOzbiljnihKrsenja(page);
-  });
-
   test('rezultat posle objave sa tačnim odgovorima: tab Testovi na predmetu -> rezultat', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     const id = mock.online.napravi('ZAVRSEN', { objavljeno: '2026-11-27T10:00:00', objavaTacni: true });
@@ -293,38 +277,102 @@ test.describe('online test: student', () => {
     await expect(page.locator('[data-tacno]').first()).toContainText('13');
   });
 
-  test('dorada 4.12.: kartica testa „samo na računaru“ na telefonu nema ulaz, nego uputstvo za /r', async ({ page, mock }) => {
+  /*
+   * Telefon (T21): kartica testa „samo na računaru“ ima uputstvo i skener samo na telefonu; na računaru ima samo tekst (blok ispod).
+   */
+  test.describe('telefon (Pixel 7)', () => {
+    test.use({ ...TELEFON });
+    test.beforeEach(async ({ page }) => {
+      await grubPokazivac(page);
+    });
+
+    test('dva testa na računaru: na telefonu jedna kartica „Testovi na računaru“ sa oba naziva i jednim „Skeniraj QR sa računara“', async ({ page, mock }) => {
+      mock.studentPrijavljen = true;
+      const zadaci = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
+      const teorija = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, NOVA_PODESAVANJA);
+      mock.online.usaoNaDrugomUredjaju(teorija);
+      await page.goto('nalog/pocetna');
+      const kartica = page.locator('[data-test-racunar-kartica]');
+      await expect(kartica).toHaveCount(1);
+      await expect(kartica.locator('.tk-oznaka')).toHaveText('Testovi na računaru');
+      await expect(kartica.locator('h2')).toHaveText('Kolokvijum 1, Kolokvijum 2');
+      await expect(kartica.locator(`[data-test-stavka="${zadaci}"]`)).toContainText('Test je otvoren');
+      await expect(kartica.locator(`[data-test-stavka="${teorija}"]`)).toContainText('Test je u toku');
+      await expect(page.locator('[data-skeniraj]')).toHaveCount(1);
+      await expect(page.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+      await expect(page.locator('[data-test-kartica]')).toHaveCount(1);
+      await bezOzbiljnihKrsenja(page);
+    });
+
+    test('dorada 4.12.: kartica testa „samo na računaru“ na telefonu nema ulaz, nego uputstvo za /test', async ({ page, mock }) => {
+      mock.studentPrijavljen = true;
+      const id = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
+      await page.goto('nalog/pocetna');
+      const kartica = page.locator(`[data-test-kartica][data-test-id="${id}"]`);
+      await expect(kartica).toContainText('Kolokvijum 1');
+      await expect(kartica.locator('[data-test-racunar]')).toContainText('Radi se na računaru: otvori');
+      await expect(kartica.locator('[data-test-racunar]')).toContainText('/test i skeniraj kod');
+      await expect(kartica.locator('[data-test-udji]')).toHaveCount(0);
+      // i direktan link sa telefona server odbija (403), strana kaže zašto i daje uputstvo za računar (bez odjave telefona)
+      await page.goto(`nalog/test/${id}`);
+      await expect(page.locator('[data-greska]')).toContainText('Test se radi na računaru u učionici.');
+      await expect(page.locator('[data-racunar-uputstvo]')).toContainText('/test');
+      await expect(page.locator('button[data-prijavi-ovaj-racunar]')).toHaveCount(0);
+    });
+
+    test('kartica „samo na računaru“: „Skeniraj QR sa računara“ odbija QR čekiranja, a QR sa /test vodi na potvrdu u aplikaciji', async ({ page, mock }) => {
+      mock.studentPrijavljen = true;
+      mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
+      const id = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
+      await page.goto('nalog/pocetna');
+      const skener = page.locator(`[data-test-kartica][data-test-id="${id}"] [data-test-skener]`);
+      await expect(skener.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+      const osnova = await page.evaluate(() => document.baseURI);
+      const qr = async (putanja: string) => ({
+        name: 'qr.png', mimeType: 'image/png', buffer: await toBuffer(new URL(putanja, osnova).href, { width: 400, margin: 4 }),
+      });
+      // isti put kao snimak kamere („Slikaj ekran“): slika se čita u browseru (BarcodeDetector ili jsqr)
+      await skener.locator('[data-fajl]').setInputFiles(await qr('nalog/cas/17.abc'));
+      await expect(skener.locator('[data-poruka-skenera]')).toHaveText('Ovo nije QR sa računara.');
+      await expect(page).toHaveURL(/\/nalog\/pocetna$/);
+      await skener.locator('[data-fajl]').setInputFiles(await qr(`nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}`));
+      await expect(page).toHaveURL(new RegExp(`/nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}$`));
+      await expect(page.locator('main')).toContainText(`Prijavi računar ${MockOnlineTestovi.BROJ_RACUNARA} kao`);
+    });
+  });
+
+  test('Početna na računaru, test samo na računaru u toku: jedno „Prijavi ovaj računar…“ (kartica ljuske), kartica testa samo tekst; klik → odjava → /test', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
+    mock.testUToku = true;
     const id = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
     await page.goto('nalog/pocetna');
     const kartica = page.locator(`[data-test-kartica][data-test-id="${id}"]`);
-    await expect(kartica).toContainText('Kolokvijum 1');
-    await expect(kartica.locator('[data-test-racunar]')).toContainText('Radi se na računaru: otvori');
-    await expect(kartica.locator('[data-test-racunar]')).toContainText('/r i skeniraj kod');
-    await expect(kartica.locator('[data-test-udji]')).toHaveCount(0);
-    // i direktan link sa telefona server odbija (403), strana kaže zašto
-    await page.goto(`nalog/test/${id}`);
-    await expect(page.locator('[data-greska]')).toContainText('Test se radi na računaru u učionici.');
+    await expect(kartica.locator('[data-samo-racunar-tekst]')).toContainText('Test se radi na računaru prijavljenom preko');
+    await expect(kartica.locator('[data-samo-racunar-tekst]')).toContainText('/test');
+    await expect(kartica.locator('[data-test-racunar], [data-test-skener], [data-test-udji], [data-skeniraj]')).toHaveCount(0);
+    await expect(page.locator('[data-test-u-toku]')).toBeVisible();
+    // jedino dugme do QR-a je kartica ljuske (spec 5.2): kartica testa ga nema
+    await expect(page.getByRole('button', { name: /Prijavi ovaj računar/ })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: /Prijavi ovaj računar/ })).toHaveCount(0);
+    await page.getByRole('button', { name: /Prijavi ovaj računar/ }).click();
+    await expect(page).toHaveURL(/\/test$/);
+    await expect(page.locator('canvas[data-qr]')).toBeVisible();
+    await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
+    expect(mock.zahteviZa('public/nalog/odjava', 'POST')).toHaveLength(1);
+    expect(mock.studentPrijavljen).toBe(false);
   });
 
-  test('kartica „samo na računaru“: „Skeniraj QR sa računara“ odbija QR čekiranja, a QR sa /r vodi na potvrdu u aplikaciji', async ({ page, mock }) => {
+  test('strana testa „samo na računaru“ sa 403 na računaru: „Prijavi ovaj računar“ → odjava → /test sa QR-om', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
-    mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
     const id = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
-    await page.goto('nalog/pocetna');
-    const skener = page.locator(`[data-test-kartica][data-test-id="${id}"] [data-test-skener]`);
-    await expect(skener.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
-    const osnova = await page.evaluate(() => document.baseURI);
-    const qr = async (putanja: string) => ({
-      name: 'qr.png', mimeType: 'image/png', buffer: await toBuffer(new URL(putanja, osnova).href, { width: 400, margin: 4 }),
-    });
-    // isti put kao snimak kamere („Slikaj ekran“): slika se čita u browseru (BarcodeDetector ili jsqr)
-    await skener.locator('[data-fajl]').setInputFiles(await qr('nalog/cas/17.abc'));
-    await expect(skener.locator('[data-poruka-skenera]')).toHaveText('Ovo nije QR sa računara.');
-    await expect(page).toHaveURL(/\/nalog\/pocetna$/);
-    await skener.locator('[data-fajl]').setInputFiles(await qr(`nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}`));
-    await expect(page).toHaveURL(new RegExp(`/nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}$`));
-    await expect(page.locator('main')).toContainText(`Prijavi računar ${MockOnlineTestovi.BROJ_RACUNARA} kao`);
+    await page.goto(`nalog/test/${id}`);
+    await expect(page.locator('[data-greska]')).toContainText('Test se radi na računaru u učionici.');
+    await expect(page.locator('[data-racunar-uputstvo]')).toHaveCount(0);
+    await page.locator('button[data-prijavi-ovaj-racunar]').click();
+    await expect(page).toHaveURL(/\/test$/);
+    await expect(page.locator('canvas[data-qr]')).toBeVisible();
+    await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
+    expect(mock.zahteviZa('public/nalog/odjava', 'POST')).toHaveLength(1);
   });
 
   test('dorada 4.12.: na računaru „Predato“ čeka potvrdu indeksa, pa privremeni zbir; ✓ / ✗ tek kad se smena zatvori', async ({ page, mock }) => {
@@ -489,14 +537,14 @@ test.describe('online test: student', () => {
   }
 });
 
-test.describe('prijava računara (/r)', () => {
+test.describe('prijava računara (/test)', () => {
   test.use({
     dozvoljeniApi: API,
     dozvoljeni401: /^\/api\/public\/nalog\/(ja|cas|obavestenja|testovi|racunar\/[\w-]+)$/,
   });
 
   test('QR i broj; posle odobrenja sa telefona računar je prijavljen (RACUNAR): pravo na test, bez Početne, tabova i instalacije', async ({ page, mock, javnaMreza }) => {
-    await page.goto('r');
+    await page.goto('test');
     await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
     await expect(page.locator('canvas[data-qr]')).toBeVisible();
     mock.online.odobriZahtev();
@@ -510,7 +558,7 @@ test.describe('prijava računara (/r)', () => {
   });
 
   test('„Imam kod“ na računaru: prijava kodom sa racunar: true', async ({ page, mock }) => {
-    await page.goto('r');
+    await page.goto('test');
     await expect(page.locator('[data-broj]')).toBeVisible();
     await page.locator('[data-imam-kod]').click();
     await page.getByLabel('Broj indeksa').fill('1');
@@ -544,7 +592,7 @@ test.describe('prijava računara (/r)', () => {
     const bezPotvrde = { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false };
     const prvi = mock.online.napravi('U_TOKU', {}, bezPotvrde);
     const drugi = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, bezPotvrde);
-    await page.goto('r');
+    await page.goto('test');
     await expect(page.locator('[data-broj]')).toBeVisible();
     mock.online.odobriZahtev();
     await expect(page).toHaveURL(new RegExp(`/nalog/test/${prvi}$`), { timeout: 8_000 });
@@ -569,7 +617,7 @@ test.describe('prijava računara (/r)', () => {
     mock.studentPrijavljen = true;
     mock.podaci.nalogStudenta.nacin = 'RACUNAR';
     const id = mock.online.napravi('U_TOKU', {}, { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false });
-    // posle prijave na /r računar je na izboru testa (on pamti oznaku računara u pregledaču)
+    // posle prijave na /test računar je na izboru testa (on pamti oznaku računara u pregledaču)
     await page.goto('nalog/test');
     await expect(page).toHaveURL(new RegExp(`/nalog/test/${id}$`));
     for (const url of ['nalog/predmeti', 'nalog/pocetna', 'nalog/ja', 'nalog/predmet/1?k=materijali', 'nalog/cas']) {
@@ -671,8 +719,8 @@ test.describe('prijava računara (/r)', () => {
     await expect(page).toHaveURL(new RegExp(`/nalog/test/${prvi}$`));
     await page.locator('[data-odjavi]').click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Ipak se odjavi' }).click();
-    await expect(page).toHaveURL(/\/r$/);
-    // nova prijava (QR sa /r): izbor testa vodi na predat prvi test, koji čeka drugi
+    await expect(page).toHaveURL(/\/test$/);
+    // nova prijava (QR sa /test): izbor testa vodi na predat prvi test, koji čeka drugi
     await expect(page.locator('[data-broj]')).toBeVisible();
     mock.online.odobriZahtev();
     await expect(page).toHaveURL(new RegExp(`/nalog/test/${prvi}$`), { timeout: 8_000 });
@@ -694,10 +742,75 @@ test.describe('prijava računara (/r)', () => {
     await expect(page.locator('[data-cekaonica]')).toBeVisible();
   });
 
+  test('alias /r: r?x=1 završava na /test?x=1 sa QR-om i brojem', async ({ page }) => {
+    await page.goto('r?x=1');
+    await expect(page).toHaveURL(/\/test\?x=1$/);
+    await expect(page.locator('canvas[data-qr]')).toBeVisible();
+    await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
+  });
+
+  test('/test sa KOD sesijom na računaru: „Prijavi ovaj računar za test“ odjavljuje pregledač i daje QR', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    await page.goto('test');
+    await expect(page.locator('[data-prijavljen]')).toContainText('Ana Primerović');
+    await expect(page.locator('[data-nastavi]')).toHaveCount(0);
+    await expect(page.locator('[data-nazad-na-nalog]')).toBeVisible();
+    await page.locator('[data-prijavi-racunar]').click();
+    await expect(page.locator('canvas[data-qr]')).toBeVisible();
+    await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
+    expect(mock.zahteviZa('public/nalog/odjava', 'POST')).toHaveLength(1);
+    expect(mock.studentPrijavljen).toBe(false);
+  });
+
+  /*
+   * Telefon na `/test` (T21, spec 5.4): uputstvo umesto QR-a; samo javni `GET stanje`, nijedan `POST racunar/zahtev` (QR na telefonu
+   * niko ne skenira, a troši ograničenje zahteva). „Ipak prikaži kod” je izlaz za pogrešno prepoznat uređaj.
+   */
+  test.describe('telefon (Pixel 7)', () => {
+    test.use({ ...TELEFON });
+    test.beforeEach(async ({ page }) => {
+      await grubPokazivac(page);
+    });
+
+    test('bez sesije: uputstvo i „Prijavi se“ (samo GET stanje); „Ipak prikaži kod“ daje QR i broj', async ({ page, mock, javnaMreza }) => {
+      await page.goto('test');
+      await expect(page.locator('[data-telefon-uputstvo]')).toContainText('Ovo otvori na računaru u učionici.');
+      await expect(page.locator('a[data-telefon-prijava]')).toHaveText('Prijavi se');
+      await expect(page.locator('[data-skeniraj]')).toHaveCount(0);
+      await expect(page.locator('canvas[data-qr]')).toHaveCount(0);
+      await page.waitForLoadState('networkidle');
+      expect(javnaMreza.api).toEqual(['GET /api/public/nalog/stanje']);
+      expect(mock.zahteviZa('public/nalog/racunar/zahtev', 'POST')).toHaveLength(0);
+
+      await page.locator('[data-ipak-kod]').click();
+      await expect(page.locator('canvas[data-qr]')).toBeVisible();
+      await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
+      expect(mock.zahteviZa('public/nalog/racunar/zahtev', 'POST')).toHaveLength(1);
+    });
+
+    test('bez sesije: „Prijavi se“ vodi na /nalog', async ({ page }) => {
+      await page.goto('test');
+      await page.locator('a[data-telefon-prijava]').click();
+      await expect(page).toHaveURL(/\/nalog$/);
+      await expect(page.getByLabel('Broj indeksa')).toBeVisible();
+    });
+
+    test('sa sesijom: „Skeniraj QR sa računara“, bez QR-a i bez POST racunar/zahtev', async ({ page, mock, javnaMreza }) => {
+      mock.studentPrijavljen = true;
+      await page.goto('test');
+      await expect(page.locator('[data-telefon-uputstvo]')).toBeVisible();
+      await expect(page.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+      await expect(page.locator('a[data-telefon-prijava]')).toHaveCount(0);
+      await page.waitForLoadState('networkidle');
+      expect(javnaMreza.api).toEqual(['GET /api/public/nalog/stanje']);
+      expect(mock.zahteviZa('public/nalog/racunar/zahtev', 'POST')).toHaveLength(0);
+    });
+  });
+
   for (const rezim of ['dan', 'noc'] as const) {
-    test(`axe (${rezim}): /r sa QR-om, bez serious/critical`, async ({ page }) => {
+    test(`axe (${rezim}): /test sa QR-om, bez serious/critical`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
-      await page.goto('r');
+      await page.goto('test');
       await expect(page.locator('[data-broj]')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
     });

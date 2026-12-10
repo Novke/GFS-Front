@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixture';
 import { API_BEZ_SESIJE } from './javne-putanje';
 import { MockApi } from './mock-api';
+import { MockOnlineTestovi } from './mock-online-testovi';
 
 /*
  * Prijava nastavnika (spec prijave, sekcija 10; Review Focus "isteklo ili opozvano"): čuvar ruta bez sesije vodi na
@@ -137,6 +138,57 @@ test.describe('prijava nastavnika', () => {
     await prijaviSe(page);
     await expect(page).toHaveURL(/\/testovi\/1$/);
     await expect(page.locator('tbody tr')).toHaveCount(4);
+  });
+
+  /*
+   * Prijava na računaru (T21, spec 5.2): student u učionici koji je ukucao osnovnu adresu stiže na `/prijava`; dok je test „samo na
+   * računaru” u toku, kartica iznad forme mu daje adresu `/test` i dugme do QR-a. Projekat je `Desktop Chrome`, pa je ovo računar.
+   */
+  test('računar, test u toku: / i /prijava pokazuju karticu sa …/test, klik vodi na /test sa QR-om', async ({ page, mock }) => {
+    mock.prijavljen = false;
+    mock.testUToku = true;
+    const api = pratiApi(page);
+    await page.goto('');
+    await expect(page).toHaveURL(/\/prijava(\?|$)/);
+    const kartica = page.locator('[data-test-u-toku]');
+    await expect(kartica).toBeVisible();
+    await expect(kartica).toContainText('Radiš test u učionici?');
+    await expect(kartica.locator('.tuk-adresa')).toHaveText(/\/test$/);
+
+    await page.goto('prijava');
+    await expect(kartica).toBeVisible();
+    await expect(page.getByLabel('Korisničko ime')).toBeVisible();
+    // pre klika: samo provera sesije i javni `test-u-toku`
+    expect(api.filter(z => !API_BEZ_SESIJE.test(z))).toEqual([]);
+    expect(api).toContain('GET /api/public/nalog/test-u-toku');
+
+    await kartica.getByRole('link', { name: 'Prijavi ovaj računar za test' }).click();
+    await expect(page).toHaveURL(/\/test$/);
+    await expect(page.locator('canvas[data-qr]')).toBeVisible();
+    await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
+  });
+
+  test('računar bez testa u toku: na /prijava nema kartice', async ({ page, mock }) => {
+    mock.prijavljen = false;
+    const odgovor = page.waitForResponse(r => r.url().includes('/api/public/nalog/test-u-toku'));
+    await page.goto('prijava');
+    await odgovor;
+    await expect(page.getByLabel('Korisničko ime')).toBeVisible();
+    // odgovor je stigao; dva kadra su dovoljna da bi se kartica nacrtala da je ima
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+    await expect(page.locator('[data-test-u-toku]')).toHaveCount(0);
+  });
+
+  test('zbijeno, 1366×768, test u toku: kartica do 150 px, prvo polje forme u vidnom polju', async ({ page, mock }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    mock.prijavljen = false;
+    mock.testUToku = true;
+    await page.goto('prijava');
+    const kartica = page.locator('[data-test-u-toku]');
+    await expect(kartica).toBeVisible();
+    await expect(page.getByLabel('Korisničko ime')).toBeInViewport();
+    const visina = (await kartica.boundingBox())?.height ?? Infinity;
+    expect(visina).toBeLessThanOrEqual(150);
   });
 
   for (const rezim of ['dan', 'noc'] as const) {

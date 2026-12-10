@@ -268,6 +268,31 @@ for (const rezim of ['dan', 'noc'] as const) {
       expect(await ozbiljnaKrsenja(page, 'mat-dialog-container'), `axe: prijavljeni uređaji (${rezim})`).toEqual([]);
     });
 
+    // prijava na računaru (T21, spec 5.2 i 5.7; projekat je `Desktop Chrome`, pa je ovo računar): kartica „Radiš test u
+    // učionici?” iznad forme na /prijava, i ljuska naloga sa tom karticom i trakom „Prijavljen: … · Odjavi se” (KOD sesija)
+    test('/prijava sa karticom „Radiš test u učionici?“: bez serious/critical kršenja', async ({ page, mock }) => {
+      mock.prijavljen = false;
+      mock.testUToku = true;
+      await page.goto('prijava');
+      await expect(page.locator('html')).toHaveAttribute('data-mode', rezim);
+      await expect(page.locator('[data-test-u-toku]')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Prijavi se' })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      expect(await ozbiljnaKrsenja(page), `axe: /prijava sa karticom testa (${rezim})`).toEqual([]);
+    });
+
+    test('ljuska naloga na računaru (kartica testa i traka „Odjavi se“): bez serious/critical kršenja', async ({ page, mock }) => {
+      mock.studentPrijavljen = true;
+      mock.testUToku = true;
+      await page.goto('nalog/pocetna');
+      await expect(page.locator('html')).toHaveAttribute('data-mode', rezim);
+      await expect(page.locator('[data-test-u-toku]')).toBeVisible();
+      await expect(page.locator('[data-odjava-traka]')).toContainText('zapamćen na ovom računaru');
+      await expect(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      expect(await ozbiljnaKrsenja(page), `axe: ljuska naloga sa karticom testa i trakom (${rezim})`).toEqual([]);
+    });
+
     // detalj grupe banke: dodato polje daje upozorenje (aktivne varijante postaju nacrti) i poruku provere šeme
     test('/banka/grupe/2 (dodato polje: upozorenje i poruka provere šeme): bez serious/critical kršenja', async ({ page }) => {
       await page.goto('banka/grupe/2');

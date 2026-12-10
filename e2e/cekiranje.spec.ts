@@ -16,7 +16,7 @@ import { MockApi } from './mock-api';
 
 const API = new RegExp(
   // `casovi`: kartica "Naredni časovi" na Početnoj (najava odsustva; bez rasporeda u moku prazna); `obavestenja`: zvono ljuske
-  '^(GET|POST) /api/public/nalog/(testovi|stanje|kod|prijava|ja|cas|casovi|cas/skeniraj|cas/potvrdi|obavestenja|ankete|ankete/\\d+/glas)$'
+  '^(GET|POST) /api/public/nalog/(testovi|test-u-toku|stanje|kod|prijava|ja|cas|casovi|cas/skeniraj|cas/potvrdi|obavestenja|ankete|ankete/\\d+/glas)$'
   + '|^GET /api/public/uzivo/123456(/ja)?$|^POST /api/public/uzivo/123456/prijava$',
 );
 /** Token oblika servera (`<predavanjeId>.<22 znaka>`) za živo predavanje 1 iz fiksture. */
@@ -62,8 +62,9 @@ const tab = (page: Page, ime: string) => page.getByRole('navigation', { name: 'N
 test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
   test.use({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, dozvoljeniApi: API,
-    // zvono ljuske tabova pita i pre preusmerenja na prijavu: 401 aplikacije, zvono ostaje sakriveno
-    dozvoljeni401: /^\/api\/public\/nalog\/obavestenja$/,
+    // zvono ljuske tabova pita i pre preusmerenja na prijavu: 401 aplikacije, zvono ostaje sakriveno; projekat Playwright-a je
+    // „Desktop Chrome”, pa je ovo za aplikaciju računar: ljuska van Početne i Ja sama pita `GET ja` (T21), 401 pre prijave
+    dozvoljeni401: /^\/api\/public\/nalog\/(obavestenja|ja)$/,
   });
 
   test('cas: skeniranje -> čeka -> izvođenje -> kraj -> nazad na čas', async ({ page, mock, javnaMreza }) => {
@@ -107,9 +108,14 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
     ocekuj(mock.zahteviZa('public/nalog/cas/potvrdi', 'POST')).toHaveLength(1);
     ocekuj(await page.evaluate(() => sessionStorage.getItem('gfs-cas-kljuc'))).toBeNull();
     // tab Čas je samo uživo: "Naredni časovi" su na Početnoj, pa ih ovaj tok nikad ne čita; zvono ljuske čita svoj API
-    // nezavisno od toka čekiranja, pa se ne broji; isto važi za karticu online testa (čita ga tek kad je stanje časa stiglo)
+    // nezavisno od toka čekiranja, pa se ne broji; isto važi za karticu online testa (čita ga tek kad je stanje časa stiglo);
+    // na računaru (projekat „Desktop Chrome”) ljuska još sama pita `GET ja`, a kartica „Radiš test u učionici?” `GET test-u-toku`
+    // (T21): ni oni nisu deo toka čekiranja
     ocekuj(mock.zahteviZa('public/nalog/casovi', 'GET')).toHaveLength(0);
-    ocekuj(javnaMreza.api.filter(z => z !== 'GET /api/public/nalog/obavestenja' && z !== 'GET /api/public/nalog/testovi')).toEqual([
+    const vanToka = new Set([
+      'GET /api/public/nalog/obavestenja', 'GET /api/public/nalog/testovi', 'GET /api/public/nalog/ja', 'GET /api/public/nalog/test-u-toku',
+    ]);
+    ocekuj(javnaMreza.api.filter(z => !vanToka.has(z))).toEqual([
       'POST /api/public/nalog/cas/skeniraj',
       'GET /api/public/nalog/stanje',
       'POST /api/public/nalog/kod',

@@ -5,6 +5,7 @@ import { expect, test as osnova } from './fixture';
 import { expect as ocekuj, test } from './javna-mreza';
 import { lazniBroker } from './lazni-stomp';
 import { MockApi, tekucaSkolskaGodina } from './mock-api';
+import { grubPokazivac, TELEFON } from './uredjaj';
 
 /*
  * Javni nalog studenta (`/nalog`, spec prijave 5.1 i 10): indeks -> kod na mejl -> prijavljen na ovom telefonu, povratak na
@@ -20,7 +21,7 @@ import { MockApi, tekucaSkolskaGodina } from './mock-api';
  */
 // `podesavanja`: kartica "Obaveštenja" na tabu Ja (mejl, push i zvono) čita svoje stanje, `push` stanje uređaja;
 // `obavestenja`: zvono u zaglavlju svakog taba (`otvoreno` kad ga student otvori)
-const API_NALOGA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|odjava|odjava-svuda|pomoc|cas|casovi|podesavanja|obavestenja|obavestenja\/otvoreno|push|ankete|ankete\/\d+\/glas)$/;
+const API_NALOGA = /^(GET|POST) \/api\/public\/nalog\/(testovi|test-u-toku|stanje|kod|prijava|ja|odjava|odjava-svuda|pomoc|cas|casovi|podesavanja|obavestenja|obavestenja\/otvoreno|push|ankete|ankete\/\d+\/glas)$/;
 const INDEKS = 'GD1';
 /** Godina koju forma predlaže bez `?godina=` (fikstura nema svoju, pa mock prihvata istu). */
 const GODINA = tekucaSkolskaGodina();
@@ -94,11 +95,14 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
     await unesiKod(page, MockApi.KOD_NALOGA);
     await ocekuj(page).toHaveURL(/\/uzivo\/123456$/);
     ocekuj(mock.studentPrijavljen).toBe(true);
-    ocekuj(mock.zahteviZa('public/nalog/prijava', 'POST').at(-1)?.telo).toEqual({ indeks: INDEKS, godina: GODINA, kod: MockApi.KOD_NALOGA });
+    // projekat je `Desktop Chrome`, pa je ovo računar: kvačica „Zapamti me” je isključena (T21, spec 5.6)
+    ocekuj(mock.zahteviZa('public/nalog/prijava', 'POST').at(-1)?.telo)
+      .toEqual({ indeks: INDEKS, godina: GODINA, kod: MockApi.KOD_NALOGA, zapamti: false });
 
-    // samo javni API naloga (pa uživo posle povratka), ništa nastavničko
+    // samo javni API naloga (pa uživo posle povratka), ništa nastavničko; kartica „Radiš test u učionici?” pita jednom
     ocekuj(javnaMreza.api.filter(z => !/^(GET|POST) \/api\/public\/uzivo\//.test(z))).toEqual([
       'GET /api/public/nalog/stanje',
+      'GET /api/public/nalog/test-u-toku',
       'POST /api/public/nalog/kod',
       'POST /api/public/nalog/prijava',
       'POST /api/public/nalog/pomoc',
@@ -127,13 +131,15 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
     await ocekuj(page.getByRole('navigation', { name: 'Nalog' }).getByRole('link', { name: 'Početna' })).toHaveAttribute('aria-current', 'page');
     ocekuj(mock.zahteviZa('public/nalog/kod')).toHaveLength(0); // mejl se ne šalje
-    ocekuj(mock.zahteviZa('public/nalog/prijava', 'POST').at(-1)?.telo).toEqual({ indeks: INDEKS, godina: GODINA, kod: MockApi.KOD_NALOGA });
+    ocekuj(mock.zahteviZa('public/nalog/prijava', 'POST').at(-1)?.telo)
+      .toEqual({ indeks: INDEKS, godina: GODINA, kod: MockApi.KOD_NALOGA, zapamti: false });
     // Početna čita nalog i (kartica "Naredni časovi") raspored, ljuska tabova pita za čas (traka), zvono ljuske za
-    // obaveštenja; redosled nije bitan
-    ocekuj(javnaMreza.api.slice(0, 2)).toEqual(['GET /api/public/nalog/stanje', 'POST /api/public/nalog/prijava']);
-    ocekuj(javnaMreza.api.slice(2).sort()).toEqual(
+    // obaveštenja, a na računaru i kartica testa ljuske za `test-u-toku`; redosled nije bitan
+    ocekuj(javnaMreza.api.slice(0, 3))
+      .toEqual(['GET /api/public/nalog/stanje', 'GET /api/public/nalog/test-u-toku', 'POST /api/public/nalog/prijava']);
+    ocekuj(javnaMreza.api.slice(3).sort()).toEqual(
       ['GET /api/public/nalog/cas', 'GET /api/public/nalog/casovi', 'GET /api/public/nalog/ja', 'GET /api/public/nalog/obavestenja',
-        'GET /api/public/nalog/testovi'],
+        'GET /api/public/nalog/test-u-toku', 'GET /api/public/nalog/testovi'],
     );
   });
 
@@ -187,7 +193,9 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
     await page.getByRole('navigation', { name: 'Nalog' }).getByRole('link', { name: 'Ja' }).click();
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Moj nalog' })).toBeVisible();
-    await ocekuj(page.getByText('Ana Primerović')).toBeVisible();
+    // ime je i u traci „Prijavljen: … · Odjavi se” iznad taba (računar, T21), pa se traži u sadržaju taba Ja
+    const tabJa = page.locator('app-nalog-pregled');
+    await ocekuj(tabJa.getByText('Ana Primerović')).toBeVisible();
     await ocekuj(page.getByText('GD-2025 · generacija 2025')).toBeVisible();
     await ocekuj(page.getByText('Android · Chrome')).toBeVisible();
     await ocekuj(page.getByText('Windows · Firefox')).toBeVisible();
@@ -209,7 +217,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
     await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
     await page.getByRole('navigation', { name: 'Nalog' }).getByRole('link', { name: 'Ja' }).click();
     await ocekuj(page.getByText('Ovaj uređaj')).toBeVisible();
-    await page.getByRole('button', { name: 'Odjavi se' }).click();
+    await tabJa.getByRole('button', { name: 'Odjavi se' }).click();
     await ocekuj(page.getByRole('status')).toHaveText('Odjavljen si sa ovog uređaja.');
     ocekuj(mock.studentPrijavljen).toBe(false);
   });
@@ -241,10 +249,88 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
       await ocekuj(page.getByRole('heading', { level: 2, name: 'Nisi na času' })).toBeVisible();
       await bezOzbiljnihKrsenja(page);
       await page.goto('nalog/ja');
-      await ocekuj(page.getByText('Ana Primerović')).toBeVisible();
+      await ocekuj(page.locator('app-nalog-pregled').getByText('Ana Primerović')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
     });
   }
+});
+
+/*
+ * Prijava na računaru (T21, spec „Prijava na računaru” 5.2, 5.6 i 7.3): desktop Chromium je računar (`VRSTA_UREDJAJA`), pa je kvačica
+ * „Zapamti me na ovom uređaju” isključena, a prijava bez nje traje do zatvaranja pregledača. Kartica „Radiš test u učionici?” stoji
+ * iznad okvira dok je test „samo na računaru” u toku (`mock.testUToku`).
+ */
+test.describe('nalog na računaru (1366×768)', () => {
+  test.use({
+    viewport: { width: 1366, height: 768 },
+    dozvoljeniApi: API_NALOGA,
+    dozvoljeni401: /^\/api\/public\/nalog\/(prijava|ja)$/,
+  });
+
+  test('kvačica „Zapamti me” je isključena, telo prijave ima zapamti: false; na koracima prijave samo api/public/nalog/*', async ({ page, mock, javnaMreza }) => {
+    await page.goto('nalog');
+    await posaljiKod(page);
+    const kvacica = page.getByRole('checkbox', { name: 'Zapamti me na ovom uređaju' });
+    await ocekuj(kvacica).not.toBeChecked();
+    await ocekuj(page.locator('input[type=checkbox][data-zapamti]')).toHaveCount(1);
+    // koraci prijave: samo javni API naloga (bez testa u toku kartica ne crta ništa, ali pita)
+    ocekuj(javnaMreza.api).toEqual(['GET /api/public/nalog/stanje', 'GET /api/public/nalog/test-u-toku', 'POST /api/public/nalog/kod']);
+    await ocekuj(page.locator('[data-test-u-toku]')).toHaveCount(0);
+
+    await unesiKod(page, MockApi.KOD_NALOGA);
+    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
+    ocekuj(mock.zahteviZa('public/nalog/prijava', 'POST').at(-1)?.telo)
+      .toEqual({ indeks: INDEKS, godina: GODINA, kod: MockApi.KOD_NALOGA, zapamti: false });
+    // kratka sesija: traka ljuske kaže dokle traje (spec 5.7)
+    const traka = page.locator('[data-odjava-traka]');
+    await ocekuj(traka).toContainText('Ana Primerović');
+    await ocekuj(traka).toContainText('do zatvaranja pregledača');
+    ocekuj(javnaMreza.api.every(z => /^(GET|POST) \/api\/public\/nalog\//.test(z))).toBe(true);
+  });
+
+  test('zbijeno, test u toku: kartica do 150 px, a u koraku koda polje koda i kvačica u vidnom polju', async ({ page, mock }) => {
+    mock.testUToku = true;
+    await page.goto('nalog');
+    const kartica = page.locator('[data-test-u-toku]');
+    await ocekuj(kartica).toBeVisible();
+    await ocekuj(kartica).toContainText('/test');
+    await posaljiKod(page);
+    await ocekuj(kartica).toBeVisible();
+    await ocekuj(page.getByLabel('Kod iz mejla')).toBeInViewport();
+    await ocekuj(page.locator('[data-zapamti]')).toBeInViewport();
+    const visina = (await kartica.boundingBox())?.height ?? Infinity;
+    ocekuj(visina).toBeLessThanOrEqual(150);
+  });
+});
+
+/*
+ * Telefon (T21, spec 7.3): profil Pixel 7 i grub pokazivač (`grubPokazivac`, jer emulacija dodira ne garantuje `(pointer: coarse)`).
+ * Kvačica je uključena, prijava traje 365 dana, a kartica „Radiš test u učionici?” se na telefonu ni ne pita.
+ */
+test.describe('nalog na telefonu (Pixel 7)', () => {
+  test.use({
+    ...TELEFON,
+    dozvoljeniApi: API_NALOGA,
+    dozvoljeni401: /^\/api\/public\/nalog\/(prijava|ja)$/,
+  });
+
+  test('kvačica „Zapamti me” je uključena, telo prijave ima zapamti: true; bez zahteva test-u-toku i bez trake odjave', async ({ page, mock }) => {
+    await grubPokazivac(page);
+    mock.testUToku = true; // ni test u toku ne daje karticu na telefonu
+    await page.goto('nalog');
+    await posaljiKod(page);
+    await ocekuj(page.getByRole('checkbox', { name: 'Zapamti me na ovom uređaju' })).toBeChecked();
+    await unesiKod(page, MockApi.KOD_NALOGA);
+    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
+    await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
+    ocekuj(mock.zahteviZa('public/nalog/prijava', 'POST').at(-1)?.telo)
+      .toEqual({ indeks: INDEKS, godina: GODINA, kod: MockApi.KOD_NALOGA, zapamti: true });
+    await page.waitForLoadState('networkidle');
+    ocekuj(mock.zahteviZa('public/nalog/test-u-toku')).toHaveLength(0);
+    await ocekuj(page.locator('[data-test-u-toku]')).toHaveCount(0);
+    // duga KOD sesija na telefonu nema traku „Odjavi se” (odjava je u tabu Ja, spec 5.7)
+    await ocekuj(page.locator('[data-odjava-traka]')).toHaveCount(0);
+  });
 });
 
 /*
@@ -341,9 +427,10 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
       'POST /api/public/lti/povezi',
     ]);
     // tab Ja čita nalog i podešavanja obaveštenja; ljuska tabova pita za čas (traka "Prezentacija je počela"), redosled nije bitan
+    // na računaru i kartica testa ljuske (`test-u-toku`); sama strana `nalog/moodle` kartice nema (spec 5.2)
     ocekuj(javnaMreza.api.slice(6).sort()).toEqual(
       ['GET /api/public/nalog/cas', 'GET /api/public/nalog/ja', 'GET /api/public/nalog/obavestenja',
-        'GET /api/public/nalog/podesavanja', 'GET /api/public/nalog/push'],
+        'GET /api/public/nalog/podesavanja', 'GET /api/public/nalog/push', 'GET /api/public/nalog/test-u-toku'],
     );
     ocekuj(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });

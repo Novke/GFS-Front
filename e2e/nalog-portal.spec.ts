@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test as osnova } from './fixture';
 import { expect as ocekuj, test } from './javna-mreza';
 import { MockApi } from './mock-api';
+import { MockOnlineTestovi } from './mock-online-testovi';
 import { PREDMET, PREDMET_OCENA, PREZENTACIJA, TACNO, TIP } from './mock-portal';
 
 /*
@@ -15,7 +16,7 @@ import { PREDMET, PREDMET_OCENA, PREZENTACIJA, TACNO, TIP } from './mock-portal'
  * banke i statistika vežbanja.
  */
 
-const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
+const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|test-u-toku|stanje|kod|prijava|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
 
 async function posleAnimacija(page: Page): Promise<void> {
   await expect
@@ -299,6 +300,61 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
       await bezOzbiljnihKrsenja(page);
     });
   }
+});
+
+/*
+ * Ljuska naloga na računaru (T21, spec 5.2 i 5.7): kartica „Radiš test u učionici?” stoji na vrhu svakog taba dok je test „samo
+ * na računaru” u toku (`mock.testUToku`), a njeno dugme odjavljuje samo ovaj pregledač i vodi na `/test`, gde računar bez sesije
+ * dobija QR i broj. Ispod kartice je traka „Prijavljen: … · Odjavi se”. Projekat je `Desktop Chrome`, pa je ovo računar.
+ */
+test.describe('ljuska naloga na računaru (1366×768)', () => {
+  test.use({
+    viewport: { width: 1366, height: 768 },
+    // posle klika: `POST odjava`, pa `/test` (`GET stanje`, `POST racunar/zahtev` i čekanje odobrenja `GET racunar/<token>`)
+    dozvoljeniApi: new RegExp(`${API_PORTALA.source}|^POST /api/public/nalog/(odjava|racunar/zahtev)$|^GET /api/public/nalog/racunar/[\\w-]+$`),
+    dozvoljeni401: /^\/api\/public\/nalog\/(ja|cas|predmeti|prijava|obavestenja)$/,
+  });
+
+  test('test u toku: kartica na vrhu svakog taba (Početna, Čas, Predmeti, Ja), iznad trake „Odjavi se”', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.testUToku = true;
+    await page.goto('nalog/pocetna');
+    for (const ime of ['Početna', 'Čas', 'Predmeti', 'Ja']) {
+      await tab(page, ime).click();
+      await ocekuj(tab(page, ime)).toHaveAttribute('aria-current', 'page');
+      const kartica = page.locator('app-nalog-tabovi > app-test-u-toku-kartica:first-child [data-test-u-toku]');
+      await ocekuj(kartica).toBeVisible();
+      await ocekuj(kartica).toContainText('Radiš test u učionici?');
+      await ocekuj(kartica.locator('.tuk-adresa')).toContainText('/test');
+      await ocekuj(kartica.getByRole('button', { name: 'Prijavi ovaj računar za test' })).toBeVisible();
+      const traka = page.locator('[data-odjava-traka]');
+      await ocekuj(traka).toContainText('zapamćen na ovom računaru');
+      ocekuj((await kartica.boundingBox())!.y).toBeLessThan((await traka.boundingBox())!.y);
+    }
+  });
+
+  test('klik na „Prijavi ovaj računar za test”: odjava ovog pregledača, pa /test sa QR-om i brojem', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.testUToku = true;
+    await page.goto('nalog/predmeti');
+    await page.locator('[data-test-u-toku-dugme]').click();
+    await ocekuj(page).toHaveURL(/\/test$/);
+    await ocekuj(page.locator('canvas[data-qr]')).toBeVisible();
+    await ocekuj(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
+    ocekuj(mock.zahteviZa('public/nalog/odjava', 'POST')).toHaveLength(1);
+    ocekuj(mock.studentPrijavljen).toBe(false);
+  });
+
+  test('bez testa u toku: nema kartice, traka „Odjavi se” ostaje', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    const odgovor = page.waitForResponse(r => r.url().includes('/api/public/nalog/test-u-toku'));
+    await page.goto('nalog/pocetna');
+    await odgovor;
+    await ocekuj(page.locator('[data-odjava-traka]')).toContainText('zapamćen na ovom računaru');
+    // odgovor je stigao; dva kadra su dovoljna da bi se kartica nacrtala da je ima
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+    await ocekuj(page.locator('[data-test-u-toku]')).toHaveCount(0);
+  });
 });
 
 osnova.describe('nastavnik: zadaci za vežbanje u banci i statistika', () => {
