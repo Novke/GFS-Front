@@ -345,6 +345,41 @@ test.describe('ljuska naloga na računaru (1366×768)', () => {
     ocekuj(mock.studentPrijavljen).toBe(false);
   });
 
+  /*
+   * Kraj časa: cela učionica iza jednog NAT-a klikne „Odjavi se” odjednom (zona `gfs_public`, 429) ili je backend kratko nedostupan
+   * (500/502). Traka tada ne sme da glumi odjavu (kolačić ostaje, sledeći student bi ušao u tuđ nalog): ostaje se na strani sa
+   * porukom, a tek uspeh vodi na prijavu sa „Odjavljen si sa ovog uređaja.” (pravilo taba Ja).
+   */
+  test('„Odjavi se” posle 500 i 429 ostaje na strani sa porukom; tek uspeh vodi na prijavu sa porukom o odjavi', async ({ page, mock, javnaMreza }) => {
+    mock.studentPrijavljen = true;
+    const greske = [500, 429];
+    mock.na('POST', 'public/nalog/odjava', (_z, _p, dalje) => {
+      const status = greske.shift();
+      return status ? { status } : dalje();
+    });
+    await page.goto('nalog/predmeti');
+    const traka = page.locator('[data-odjava-traka]');
+    await ocekuj(traka).toContainText('zapamćen na ovom računaru');
+
+    for (const kod of [500, 429]) {
+      const odgovor = page.waitForResponse(r => r.url().endsWith('/api/public/nalog/odjava') && r.status() === kod);
+      await traka.locator('[data-odjavi-se]').click();
+      await odgovor;
+      await ocekuj(page.locator('[data-odjava-greska][role="alert"]')).toHaveText('Odjava nije uspela. Pokušaj ponovo.');
+      await ocekuj(page).toHaveURL(/\/nalog\/predmeti$/);
+      await ocekuj(traka.locator('[data-odjavi-se]')).toBeEnabled();
+      ocekuj(mock.studentPrijavljen).toBe(true);
+    }
+
+    await traka.locator('[data-odjavi-se]').click();
+    await ocekuj(page).toHaveURL(/\/nalog$/);
+    await ocekuj(page.locator('app-nalog-okvir [role="status"]')).toHaveText('Odjavljen si sa ovog uređaja.');
+    await ocekuj(page.getByLabel('Broj indeksa')).toBeVisible();
+    ocekuj(mock.studentPrijavljen).toBe(false);
+    ocekuj(mock.zahteviZa('public/nalog/odjava', 'POST')).toHaveLength(3);
+    ocekuj(javnaMreza.api.every(z => /^(GET|POST) \/api\/public\/nalog\//.test(z))).toBe(true);
+  });
+
   test('bez testa u toku: nema kartice, traka „Odjavi se” ostaje', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     const odgovor = page.waitForResponse(r => r.url().includes('/api/public/nalog/test-u-toku'));

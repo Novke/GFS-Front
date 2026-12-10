@@ -293,6 +293,27 @@ describe('NalogTabovi', () => {
       expect(prelaz.odjavi).toHaveBeenCalledOnce();
       expect(prelaz.pokreni).not.toHaveBeenCalled();
     });
+
+    it('neuspela odjava: poruka ispod trake (role="alert"), traka i dugme ostaju; nov klik je briše pre novog pokušaja', async () => {
+      vrsta = 'racunar';
+      await pocetna(student('KOD', true), false);
+      const dugme = () => odjavaTraka()!.querySelector<HTMLButtonElement>('[data-odjavi-se]')!;
+      const greska = () => document.querySelector<HTMLElement>('[data-odjava-greska]');
+      dugme().click();
+      const neuspeh = prelaz.odjavi.mock.calls[0][0] as (poruka: string) => void;
+      neuspeh('Odjava nije uspela. Pokušaj ponovo.');
+      harness.detectChanges();
+
+      expect(greska()?.textContent?.trim()).toBe('Odjava nije uspela. Pokušaj ponovo.');
+      expect(greska()?.getAttribute('role')).toBe('alert');
+      expect(odjavaTraka()).not.toBeNull();
+      expect(dugme().disabled).toBe(false);
+
+      dugme().click();
+      harness.detectChanges();
+      expect(greska()).toBeNull();
+      expect(prelaz.odjavi).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('karticaULjusci (T21, spec 5.2)', () => {

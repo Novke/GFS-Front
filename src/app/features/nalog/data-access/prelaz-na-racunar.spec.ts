@@ -6,18 +6,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LOCAL_ERRORS } from '../../../core/api/api-error';
 import type { StudentJa } from './nalog.models';
-import { PrelazNaRacunar } from './prelaz-na-racunar';
+import { PORUKA_ODJAVA_NIJE_USPELA, PrelazNaRacunar } from './prelaz-na-racunar';
 import { SesijaStudenta } from './sesija-studenta';
 
 const ODJAVA = 'api/public/nalog/odjava';
+/** Posle odjave strana prijave dobija poruku kroz stanje istorije, kao posle odjave na tabu Ja. */
+const NA_NALOG = ['nalog', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } }];
 
 const ja = (dodatak: Partial<StudentJa> = {}): StudentJa => ({
   indeks: 'GD5', ime: 'Ana', prezime: 'Kovač', maskaMejla: null, uredjaji: [], moodlePovezan: false, nacin: 'KOD', ...dodatak,
 });
 
 /**
- * Izlaz sa sesije ovog pregledača (T21, spec 5.2 i 5.7): odjava samo ovog uređaja (greška se ignoriše), `ja` na `null`, bez oznake
- * računara, pa `/test` (dugme „Prijavi ovaj računar za test”) ili `/nalog` (traka „Odjavi se”). Nikad ne nastavlja u zatečenoj sesiji.
+ * Izlaz sa sesije ovog pregledača (T21, spec 5.2 i 5.7): odjava samo ovog uređaja, `ja` na `null`, bez oznake računara, pa `/test`
+ * (dugme „Prijavi ovaj računar za test”, greška se ignoriše) ili `/nalog` (traka „Odjavi se”: kao tab Ja, samo uspeh ili 401 znače
+ * odjavljen; svaka druga greška ostavlja studenta na strani sa porukom). Nikad ne nastavlja u zatečenoj sesiji.
  */
 describe('PrelazNaRacunar', () => {
   let prelaz: PrelazNaRacunar;
@@ -72,7 +75,7 @@ describe('PrelazNaRacunar', () => {
   it('dva brza poziva šalju jedan zahtev i navigiraju jednom', () => {
     prelaz.pokreni();
     prelaz.pokreni();
-    prelaz.odjavi();
+    prelaz.odjavi(vi.fn());
     const req = http.expectOne(ODJAVA);
     req.flush(null, { status: 204, statusText: 'No Content' });
     expect(navigacija).toHaveBeenCalledTimes(1);
@@ -83,26 +86,69 @@ describe('PrelazNaRacunar', () => {
     prelaz.pokreni();
     http.expectOne(ODJAVA).flush(null, { status: 204, statusText: 'No Content' });
     sesija.ja.set(ja());
-    prelaz.odjavi();
+    prelaz.odjavi(vi.fn());
     http.expectOne(ODJAVA).flush(null, { status: 204, statusText: 'No Content' });
     expect(navigacija).toHaveBeenCalledTimes(2);
-    expect(navigacija).toHaveBeenLastCalledWith('nalog', { replaceUrl: true });
+    expect(navigacija).toHaveBeenLastCalledWith(...NA_NALOG);
   });
 
-  it('odjavi: ista tri koraka, pa na nalog (replaceUrl)', () => {
+  it('odjavi: posle 204 bez sesije i oznake, na nalog sa porukom „Odjavljen si sa ovog uređaja.” (replaceUrl)', () => {
+    const neuspeh = vi.fn();
     sesija.oznaciRacunar(true);
-    prelaz.odjavi();
+    prelaz.odjavi(neuspeh);
     http.expectOne(ODJAVA).flush(null, { status: 204, statusText: 'No Content' });
 
     expect(sesija.ja()).toBeNull();
     expect(sesija.racunarUPregledacu()).toBe(false);
-    expect(navigacija).toHaveBeenCalledWith('nalog', { replaceUrl: true });
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith(...NA_NALOG);
+    expect(neuspeh).not.toHaveBeenCalled();
   });
 
-  it('odjavi: i posle mrežne greške', () => {
-    prelaz.odjavi();
-    http.expectOne(ODJAVA).error(new ProgressEvent('error'));
+  it('odjavi: 401 je uspeh (sesije već nema), kao na tabu Ja', () => {
+    const neuspeh = vi.fn();
+    prelaz.odjavi(neuspeh);
+    http.expectOne(ODJAVA).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
     expect(sesija.ja()).toBeNull();
-    expect(navigacija).toHaveBeenCalledWith('nalog', { replaceUrl: true });
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith(...NA_NALOG);
+    expect(neuspeh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['500', 500, 'Internal Server Error'],
+    ['429', 429, 'Too Many Requests'],
+    ['502', 502, 'Bad Gateway'],
+  ] as const)('odjavi: %s ostavlja studenta na strani (ja i oznaka ostaju), poruka ide u neuspeh', (_ime, kod, tekst) => {
+    const neuspeh = vi.fn();
+    sesija.oznaciRacunar(true);
+    prelaz.odjavi(neuspeh);
+    http.expectOne(ODJAVA).flush('<html>greška</html>', { status: kod, statusText: tekst });
+
+    expect(navigacija).not.toHaveBeenCalled();
+    expect(sesija.ja()).toEqual(ja());
+    expect(sesija.racunarUPregledacu()).toBe(true);
+    expect(neuspeh).toHaveBeenCalledExactlyOnceWith(PORUKA_ODJAVA_NIJE_USPELA);
+    expect(PORUKA_ODJAVA_NIJE_USPELA).toBe('Odjava nije uspela. Pokušaj ponovo.');
+  });
+
+  it('odjavi: mrežna greška isto ostaje na strani; ponovni klik šalje novu odjavu i posle uspeha ide na nalog', () => {
+    const neuspeh = vi.fn();
+    prelaz.odjavi(neuspeh);
+    http.expectOne(ODJAVA).error(new ProgressEvent('error'));
+    expect(navigacija).not.toHaveBeenCalled();
+    expect(sesija.ja()).not.toBeNull();
+    expect(neuspeh).toHaveBeenCalledOnce();
+
+    prelaz.odjavi(neuspeh);
+    http.expectOne(ODJAVA).flush(null, { status: 204, statusText: 'No Content' });
+    expect(sesija.ja()).toBeNull();
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith(...NA_NALOG);
+    expect(neuspeh).toHaveBeenCalledOnce();
+  });
+
+  it('pokreni: i posle 500 ide na test (strana /test sama ponovo proverava sesiju)', () => {
+    prelaz.pokreni();
+    http.expectOne(ODJAVA).flush(null, { status: 500, statusText: 'Internal Server Error' });
+    expect(sesija.ja()).toBeNull();
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('test', { replaceUrl: true });
   });
 });

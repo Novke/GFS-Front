@@ -61,7 +61,9 @@ export function tabIzUrla(url: string): TabNaloga {
  *   30 s, samo na računaru; njeno dugme je u nalogu na računaru jedino „Prijavi ovaj računar” (`PrelazNaRacunar.pokreni()`:
  *   odjava samo ovog pregledača, pa `/test`), jer pregledač u učionici može da drži tuđu zaostalu sesiju;
  * - ispod nje traka „Prijavljen: Ime · <opis>” sa „Odjavi se” (`opisSesije`): na računaru za svaku sesiju osim RACUNAR, na
- *   telefonu samo za kratku sesiju. Bez `role="status"`: sadržaj je stalan, a ne vest.
+ *   telefonu samo za kratku sesiju. Bez `role="status"`: sadržaj je stalan, a ne vest. Odjava ne uspe (429 cele učionice iza
+ *   jednog NAT-a, 5xx, mreža): `PrelazNaRacunar.odjavi` ne dira ništa, a ljuska ispod trake pokaže poruku (`role="alert"`) i
+ *   dugme ostaje; samo uspeh ili 401 vode na prijavu sa „Odjavljen si sa ovog uređaja.”.
  * - Obe čekaju `SesijaStudenta.ja`; na računaru ga ljuska sama pita kad strana nije Početna ili Ja (`ucitajJa`), da vraćena kartica
  *   pregledača u učionici (npr. `/nalog/predmet/3`) ne pokazuje tuđi nalog bez njih. Telefon ne dobija nov zahtev.
  */
@@ -83,8 +85,11 @@ export function tabIzUrla(url: string): TabNaloga {
     @if (opis(); as o) {
       <div class="odjava-traka" data-odjava-traka>
         <span class="traka-tekst">Prijavljen: <strong>{{ sesija.ja()?.ime }} {{ sesija.ja()?.prezime }}</strong> · {{ o }}</span>
-        <button type="button" mat-stroked-button class="traka-dugme" (click)="prelaz.odjavi()" data-odjavi-se>Odjavi se</button>
+        <button type="button" mat-stroked-button class="traka-dugme" (click)="odjaviSe()" data-odjavi-se>Odjavi se</button>
       </div>
+      @if (greskaOdjave(); as g) {
+        <p class="odjava-greska" role="alert" data-odjava-greska>{{ g }}</p>
+      }
     }
     @if (sesija.racunar()) {
       <!-- računar u učionici vidi samo test (čuvar samoTestNaRacunaru ga ionako vraća na nalog/test): bez tabova, zvona, traka i anketa -->
@@ -138,6 +143,8 @@ export function tabIzUrla(url: string): TabNaloga {
     /* traka RACUNAR sesije i traka „Odjavi se” (T21): isti oblik, ispod kartice testa, iznad sadržaja */
     .racunar, .odjava-traka { display: flex; align-items: center; gap: 12px; max-width: 480px; margin: 0 auto 12px; padding: 8px 12px 8px 16px;
       border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+    .odjava-greska { max-width: 480px; margin: -4px auto 12px; padding: 8px 16px; border: 1px solid var(--danger); border-radius: var(--radius-sm);
+      background: var(--danger-soft); }
     .traka.u-toku { border-color: var(--warn); background: var(--warn-soft); }
     .traka-tekst { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     /* zvono stoji u desnom uglu zaglavlja kartice naloga (NalogOkvir: max 480 px, razmak odozgo clamp(0, 4vh, 48px)) */
@@ -175,6 +182,8 @@ export class NalogTabovi {
   /** Opis sesije u traci „Odjavi se” (T21, spec 5.7), ili `null` kad trake nema (RACUNAR, telefon sa dugom sesijom). */
   protected readonly opis = computed(() => opisSesije(this.sesija.ja(), this.vrsta));
   protected readonly odjavljuje = signal(false);
+  /** Traka „Odjavi se”: poruka kad odjava ne uspe (student ostaje prijavljen i na strani). */
+  protected readonly greskaOdjave = signal<string | null>(null);
   private readonly ankete = inject(AnketeStudentaStore);
   private readonly router = inject(Router);
   private readonly dokument = inject(DOCUMENT);
@@ -260,6 +269,12 @@ export class NalogTabovi {
       next: ja => this.sesija.ja.set(ja),
       error: () => undefined,
     });
+  }
+
+  /** Traka „Odjavi se”: stara poruka nestaje pre novog pokušaja (isti tekst zaredom čitač ekrana ponovo čuje). */
+  protected odjaviSe(): void {
+    this.greskaOdjave.set(null);
+    this.prelaz.odjavi(poruka => this.greskaOdjave.set(poruka));
   }
 
   /** RACUNAR sesija: „Nisi ti? Odjavi“ odjavljuje ovaj računar i vraća na `/test` za sledećeg studenta. */
