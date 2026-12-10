@@ -1990,8 +1990,10 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     first, 50 and „Prikaži sve (N)“), a block per test with its actions (at least 44 px; „Pogledaj rad“ opens `PrimerakDialog`), „Na ovom
     mestu je i“. One `detaljiPrimerka(…, {tiho: true})` per test on opening, again only when that test's signature changes. Actions come
     out as `RadnjaKartice`; the page runs them and the dialog stays open, except „Premesti…“ and „Ukloni sa mesta“. **Esc in full screen:**
-    `PunEkran` (`pun-ekran.ts`, capture listener, `escZatvaraRezim`) leaves Esc to an open CDK overlay, so Esc closes only the card; Esc with
-    focus on „Potvrdi indeks“ (no overlay) leaves full screen.
+    `PunEkran` (`pun-ekran.ts`, capture listener, `escZatvaraRezim`) leaves Esc to an open CDK overlay that takes it (`overlayUzimaEsc`:
+    dialog, menu), so Esc closes only the card; Esc with focus on „Potvrdi indeks“ (no overlay) leaves full screen. A snackbar pane
+    (`.mat-mdc-snack-bar-container`) does not count: an error message stays until it is closed, and Esc must still leave full screen
+    while it or a success message after placing is on screen (e2e `escPosleSmestanja`).
   - **„Dodaj ko je ovde“** (`ui/ucionica/dodaj-ko-je-ovde.dialog.ts`, `otvoriDodajKoJeOvde`, a static import: not lazy): an empty seat opens
     „Klupa r · k: ko je ovde?“; „Traži“ ignores case, diacritics and spaces (`đ` = `dj`); students without a seat first (order of „Gde
     sedi?“, then by surname), then those from another room („(sada u „…“)“; placing one evicts whoever sat here, no swap across rooms). A

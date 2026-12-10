@@ -70,7 +70,7 @@ export class UcionicaPrekidac {
   }
 }
 
-export { escZatvaraRezim } from './pun-ekran';
+export { escZatvaraRezim, overlayUzimaEsc } from './pun-ekran';
 
 /** Ćelija mreže sa onim što je na mestu (`null` = prazno mesto) i podacima kartice prikazanog studenta. */
 type Celija = CelijaMreze<never> & { na: NaMestu | null; podaci: KarticaPodaci | null };

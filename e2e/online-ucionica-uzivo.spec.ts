@@ -646,6 +646,48 @@ test.describe('online testovi: Učionica uživo, raširena kartica i „ko je ov
     expect(mock.zahteviZa(IDENTITET, 'POST')).toEqual([]);
   });
 
+  test('escPosleSmestanja: poruka posle smeštanja (uspeh ili greška koja ostaje) ne zadržava Esc u punom ekranu', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock, [1, 3, 4]);
+    sedi(mock, t, 1, 1, 1);
+    await page.goto('testovi/ucionica');
+    const traka = page.locator('[data-traka]');
+    const k = koJeOvde(page);
+
+    // uspeh: poruka je na ekranu (3 s), a Esc odmah zatvara pun ekran
+    await page.locator('[data-prosiri]').click();
+    await expect(traka).toBeVisible();
+    await page.locator('[data-mesto="1-2"]').click();
+    await expect(k).toBeVisible();
+    await k.locator('[data-kandidat="3"] [data-izaberi]').click();
+    const uspeh = page.locator('.snackbar-uspeh');
+    await expect(uspeh).toContainText('Vesna');
+    await expect(k).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(traka).toHaveCount(0);
+    await expect(page.locator('[data-pun]')).toHaveCount(0);
+
+    // 409 (drugi uređaj je upravo menjao smenu): greška ostaje dok je nastavnik ne zatvori; prvi Esc zatvara samo „ko je ovde?“,
+    // drugi pun ekran, a poruka je i dalje na ekranu
+    await expect(uspeh).toHaveCount(0, { timeout: 10_000 });
+    await page.locator('[data-prosiri]').click();
+    await expect(traka).toBeVisible();
+    mock.online.sukobMesta = 1;
+    await page.locator('[data-mesto="1-3"]').click();
+    await expect(k).toBeVisible();
+    await k.locator('[data-kandidat="4"] [data-izaberi]').click();
+    const greska = page.locator('.snackbar-greska');
+    await expect(greska).toContainText('Mesto se upravo menja; pokušaj ponovo.');
+    await expect(k).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(k).toHaveCount(0);
+    await expect(traka).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(traka).toHaveCount(0);
+    await expect(page.locator('[data-pun]')).toHaveCount(0);
+    await expect(greska).toBeVisible();
+  });
+
   for (const tema of ['dan', 'noć'] as const) {
     for (const ekran of [{ ime: 'desktop', width: 1280, height: 800 }, { ime: 'telefon', width: 360, height: 740 }] as const) {
       test(`axe, ${tema}, ${ekran.ime}: raširena kartica sa „Na ovom mestu je i“ i „ko je ovde?“`, async ({ page, mock }) => {

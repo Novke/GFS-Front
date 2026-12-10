@@ -1,9 +1,18 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, ElementRef, inject, signal } from '@angular/core';
 
-/** Esc zatvara režim samo kad nema otvorenog menija ili dijaloga (CDK overlay): njima Esc pripada prvi. */
+/** Esc zatvara režim samo kad nema otvorenog menija ili dijaloga (`overlayUzimaEsc`): njima Esc pripada prvi. */
 export function escZatvaraRezim(e: Pick<KeyboardEvent, 'key' | 'defaultPrevented'>, overlayOtvoren: boolean): boolean {
   return e.key === 'Escape' && !e.defaultPrevented && !overlayOtvoren;
+}
+
+/**
+ * Da li je otvoren CDK overlay kome Esc pripada prvi (dijalog, meni, izbor). Poruka (MatSnackBar) je takođe CDK pane, ali ne uzima
+ * Esc, a greška stoji dok je nastavnik ne zatvori: ona se ne broji, inače Esc ne bi izlazio iz punog ekrana posle svakog smeštanja.
+ */
+export function overlayUzimaEsc(koren: ParentNode): boolean {
+  return [...koren.querySelectorAll('.cdk-overlay-container .cdk-overlay-pane')]
+    .some(p => !p.querySelector('.mat-mdc-snack-bar-container'));
 }
 
 /**
@@ -25,7 +34,7 @@ export class PunEkran {
   constructor(private readonly fokus = { zatvori: '[data-zatvori]', prosiri: '[data-prosiri]' }) {
     // capture: meni i dijalog (CDK overlay) još postoje kad stigne Esc, pa im on pripada prvi
     const esc = (e: KeyboardEvent) => {
-      if (this.pun() && escZatvaraRezim(e, !!this.dokument.querySelector('.cdk-overlay-container .cdk-overlay-pane'))) this.postavi(false);
+      if (this.pun() && escZatvaraRezim(e, overlayUzimaEsc(this.dokument))) this.postavi(false);
     };
     this.dokument.addEventListener('keydown', esc, true);
     inject(DestroyRef).onDestroy(() => {

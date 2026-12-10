@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconRegistry } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { Observable, of } from 'rxjs';
@@ -17,7 +18,7 @@ import { MeraTeksta } from '../kartica-mesta/mera-teksta';
 import { NASLOV_KARTICE_ID } from '../kartica-mesta/rasirena-kartica.dialog';
 import { konzolaTesta, mestoInfo, stKonzole, ucionicaInfo } from '../ucionica-uzivo/ucionica-uzivo.testing';
 import { IzborUcionice } from './izbor-ucionice';
-import { PORUKA_NEMA_SLOBODNOG, Ucionica, UcionicaPrekidac, UcionicaRadnja, escZatvaraRezim } from './ucionica';
+import { PORUKA_NEMA_SLOBODNOG, Ucionica, UcionicaPrekidac, UcionicaRadnja, escZatvaraRezim, overlayUzimaEsc } from './ucionica';
 import { PrikazKonzole, ucitajTablu } from './ucionica.model';
 import { UcioniceStanje } from './ucionice-stanje';
 import { PracenjeUlazaka } from './ulasci';
@@ -469,6 +470,30 @@ describe('Ucionica', () => {
     expect(uska[0].px).toBeLessThan(1280);
     expect(uska[0].px).toBeGreaterThanOrEqual(768);
     expect(deklaracije(uska[0].telo, '.traka .zbirovi')).toMatch(/flex-basis:\s*100%/u);
+  });
+
+  it('pun ekran: Esc zatvara režim i dok je na ekranu poruka (snackbar ne uzima Esc), a uz poruku i dijalog ne', async () => {
+    const { f, q } = napravi();
+    q<HTMLElement>('[data-prosiri]')!.click();
+    f.detectChanges();
+    // greška nema trajanje: ostaje dok je nastavnik ne zatvori (snackbar-host)
+    const poruka = TestBed.inject(MatSnackBar).open('Mesto se upravo menja; pokušaj ponovo.', undefined, { panelClass: 'snackbar-greska' });
+    await vi.waitFor(() => expect(document.querySelector('.cdk-overlay-container .cdk-overlay-pane .mat-mdc-snack-bar-container')).toBeTruthy());
+    expect(overlayUzimaEsc(document)).toBe(false);
+
+    const dijalog = document.createElement('div');
+    dijalog.className = 'cdk-overlay-pane';
+    document.querySelector('.cdk-overlay-container')!.appendChild(dijalog);
+    expect(overlayUzimaEsc(document)).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(document.querySelector('[data-pun]')).toBeTruthy();
+
+    dijalog.remove();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(document.querySelector('[data-pun]')).toBeNull();
+    poruka.dismiss();
   });
 
   it('Esc: samo Escape, ne ako je već obrađen i ne uz otvoren overlay', () => {
