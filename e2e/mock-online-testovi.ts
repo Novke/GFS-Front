@@ -444,7 +444,7 @@ export class MockOnlineTestovi {
       p.usao = `${dan}${i % 2 === 0 ? '10:12' : '11:41'}:00`;
       p.prepisivao = true;
       p.prikaz = { popunjeno: 7, ukupnoPolja: 13, poeni: i === 0 ? null : i === 1 ? 18.5 : 12 };
-      p.uredjaj = { nacin: 'RACUNAR', opis: 'Chrome na Windowsu', racunar: { ucionicaId: g.id, ucionica: g.naziv, red, kolona } };
+      p.uredjaj = { nacin: 'RACUNAR', opis: 'Chrome na Windowsu', racunar: { ucionicaId: g.id, ucionica: g.naziv, red, kolona }, kratka: false };
       if (i === 0) {
         p.produzenjeMin = 0;
         this.testovi.get(id)!.rokMs = sada + (23 * 60 + 10) * 1000;

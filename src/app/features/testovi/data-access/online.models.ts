@@ -313,8 +313,12 @@ export interface PostavljenoMesto { konzola: KonzolaTesta; potvrda: PotvrdaMesta
 
 /** Mesto računara koji je uređaj obeležio (naučeno mesto). */
 export interface MestoRacunara { ucionicaId: number; ucionica: string; red: number; kolona: number; }
-/** Aktivni uređaj primerka; `racunar` samo za RACUNAR sa naučenim mestom. */
-export interface UredjajPrimerka { nacin: 'KOD' | 'LTI' | 'RACUNAR'; opis: string | null; racunar: MestoRacunara | null; }
+/**
+ * Aktivni uređaj primerka; `racunar` samo za RACUNAR sa naučenim mestom. `kratka`: KOD uređaj kratke sesije (prijava kodom bez
+ * „Zapamti me“, podrazumevano na računaru; isto pravilo kao `StudentskaPrijava.kratka` na serveru), za ostale `false`; stariji server
+ * ga ne šalje.
+ */
+export interface UredjajPrimerka { nacin: 'KOD' | 'LTI' | 'RACUNAR'; opis: string | null; racunar: MestoRacunara | null; kratka?: boolean; }
 /** `GET /test/{id}/online/primerci/{pid}/detalji` (raširena kartica): bez ključeva i bez obrade isteka na serveru. */
 export interface DetaljiPrimerka {
   primerakId: number;

@@ -357,9 +357,10 @@ test.describe('online testovi: Učionica uživo, raširena kartica i „ko je ov
     mock.online.izasaoStudent(t.teorija, 40, 1);
     sedi(mock, t, 1, 2, 3);
     primerak(mock, t.zadaci, 1).uredjaj = {
-      nacin: 'RACUNAR', opis: 'Chrome na Windowsu', racunar: { ucionicaId: 1, ucionica: 'Glavna učionica', red: 2, kolona: 3 },
+      nacin: 'RACUNAR', opis: 'Chrome na Windowsu', racunar: { ucionicaId: 1, ucionica: 'Glavna učionica', red: 2, kolona: 3 }, kratka: false,
     };
-    primerak(mock, t.teorija, 1).uredjaj = { nacin: 'KOD', opis: null, racunar: null };
+    // prijava kodom bez „Zapamti me“ (kratka sesija, paket B): verovatno računar, ne telefon
+    primerak(mock, t.teorija, 1).uredjaj = { nacin: 'KOD', opis: null, racunar: null, kratka: true };
     await page.goto('testovi/ucionica');
     await expect(page.locator('[data-mesto="2-3"][data-student="1"] .kartica.van')).toBeVisible();
 
@@ -388,7 +389,7 @@ test.describe('online testovi: Učionica uživo, raširena kartica i „ko je ov
     await expect(zadaci.locator('h3')).toContainText('Kolokvijum 1');
     await expect(teorija.locator('h3')).toContainText('Kolokvijum 2');
     await expect(zadaci.locator('[data-stavka="uredjaj"]')).toHaveText('Računar: Chrome na Windowsu · Klupa 2 · 3 (Glavna učionica)');
-    await expect(teorija.locator('[data-stavka="uredjaj"]')).toHaveText('Uređaj: Telefon ili lični uređaj (kod)');
+    await expect(teorija.locator('[data-stavka="uredjaj"]')).toHaveText('Uređaj: prijava kodom, kratka sesija (verovatno računar)');
     for (const b of [zadaci, teorija]) {
       await expect(b.locator('[data-stavka="usao"]')).toHaveText(/^Ušao u \d{2}:\d{2}:\d{2}$/);
       await expect(b.locator('[data-stavka="preostalo"]')).toHaveText(/^Preostalo \d+(:\d{2}){1,2}$/);

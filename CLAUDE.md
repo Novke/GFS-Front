@@ -1991,7 +1991,11 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     without the FLIP transform), FLIP 200 ms unless `smanjenoKretanje()`; up to 600 px a bottom sheet (`85vh`). Content: head, student actions
     (Potvrdi indeks at least 48 px, Premesti…, Ukloni sa mesta), exits from the window (`izlasci-iz-prozora.ts` `izlasciIzProzora`, newest
     first, 50 and „Prikaži sve (N)“), a block per test with its actions (at least 44 px; „Pogledaj rad“ opens `PrimerakDialog`), „Na ovom
-    mestu je i“. One `detaljiPrimerka(…, {tiho: true})` per test on opening, again only when that test's signature changes. Actions come
+    mestu je i“. One `detaljiPrimerka(…, {tiho: true})` per test on opening, again only when that test's signature changes. The device
+    line (`tekstUredjaja`): RACUNAR with its learned seat, LTI „Moodle“, KOD „Telefon ili lični uređaj (kod)“, but KOD with
+    `UredjajPrimerka.kratka === true` (optional, last field; server rule of paket B: a code login without „Zapamti me“, `istice` at most
+    1 day after `prvi_ulaz`) „prijava kodom, kratka sesija (verovatno računar)“: the computer has no mark, so the room does not learn it,
+    but the teacher should not look for a phone. Actions come
     out as `RadnjaKartice`; the page runs them and the dialog stays open, except „Premesti…“ and „Ukloni sa mesta“. **Esc in full screen:**
     `PunEkran` (`pun-ekran.ts`, capture listener, `escZatvaraRezim`) leaves Esc to an open CDK overlay that takes it (`overlayUzimaEsc`:
     dialog, menu), so Esc closes only the card; Esc with focus on „Potvrdi indeks“ (no overlay) leaves full screen. A snackbar pane

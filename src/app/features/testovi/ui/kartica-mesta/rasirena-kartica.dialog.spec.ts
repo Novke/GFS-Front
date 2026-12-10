@@ -555,7 +555,13 @@ describe('RasirenaKarticaDialog: blok testa', () => {
   it.each<[string, UredjajPrimerka | null, string]>([
     ['računar sa naučenim mestom', RACUNAR, 'Računar: Chrome na Windowsu · Klupa 2 · 3 (Glavna učionica)'],
     ['računar bez mesta', { nacin: 'RACUNAR', opis: 'Chrome na Windowsu', racunar: null }, 'Računar: Chrome na Windowsu · mesto nije naučeno'],
-    ['kod', { nacin: 'KOD', opis: 'Safari na iPhone-u', racunar: null }, 'Uređaj: Telefon ili lični uređaj (kod)'],
+    ['kod, stariji server bez „kratka“', { nacin: 'KOD', opis: 'Safari na iPhone-u', racunar: null }, 'Uređaj: Telefon ili lični uređaj (kod)'],
+    ['kod, duga sesija („Zapamti me“)', { nacin: 'KOD', opis: 'Safari na iPhone-u', racunar: null, kratka: false },
+      'Uređaj: Telefon ili lični uređaj (kod)'],
+    ['kod, kratka sesija (računar bez „Zapamti me“)', { nacin: 'KOD', opis: 'Chrome na Windowsu', racunar: null, kratka: true },
+      'Uređaj: prijava kodom, kratka sesija (verovatno računar)'],
+    ['računar, „kratka“ se ne gleda', { ...RACUNAR, kratka: false }, 'Računar: Chrome na Windowsu · Klupa 2 · 3 (Glavna učionica)'],
+    ['Moodle, „kratka“ se ne gleda', { nacin: 'LTI', opis: null, racunar: null, kratka: true }, 'Uređaj: Moodle'],
     ['Moodle', { nacin: 'LTI', opis: null, racunar: null }, 'Uređaj: Moodle'],
     ['bez aktivnog uređaja', null, 'Uređaj: —'],
   ])('uređaj: %s', async (_opis, uredjaj, ocekivano) => {

@@ -139,9 +139,15 @@ function izlazaka(n: number): string {
 const PREDAJA: Record<NacinPredaje, string> = { STUDENT: 'Predao u', ISTEK: 'Isteklo u', NASTAVNIK: 'Zatvorio nastavnik u' };
 const KRAJ: Record<'vratio' | 'drugi-uredjaj' | 'test-zavrsen', string> = { vratio: '', 'drugi-uredjaj': ' · prešao na drugi uređaj', 'test-zavrsen': ' · test je završen' };
 
+/**
+ * Tekst uređaja (spec 8.5). KOD kratke sesije (`kratka`, paket B: prijava kodom bez „Zapamti me“) je najverovatnije računar u učionici
+ * na testu bez „samo na računaru“; nema oznaku računara, pa ga učionica ne uči, ali nastavnik ne treba da traži telefon.
+ */
 function tekstUredjaja(u: UredjajPrimerka | null): string {
   if (!u) return 'Uređaj: —';
-  if (u.nacin === 'KOD') return 'Uređaj: Telefon ili lični uređaj (kod)';
+  if (u.nacin === 'KOD') {
+    return u.kratka === true ? 'Uređaj: prijava kodom, kratka sesija (verovatno računar)' : 'Uređaj: Telefon ili lični uređaj (kod)';
+  }
   if (u.nacin === 'LTI') return 'Uređaj: Moodle';
   const mesto = u.racunar ? `${nazivMesta(u.racunar.red, u.racunar.kolona)} (${u.racunar.ucionica})` : 'mesto nije naučeno';
   return `Računar: ${[u.opis, mesto].filter(Boolean).join(' · ')}`;
