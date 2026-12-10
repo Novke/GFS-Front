@@ -5,7 +5,7 @@ import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { RouterLink } from '@angular/router';
-import { EMPTY, finalize, of, switchMap } from 'rxjs';
+import { EMPTY, finalize, map, of, switchMap } from 'rxjs';
 
 import { UcioniceApi } from '../../../../core/api/ucionice.api';
 import type { UcionicaCmd, UcionicaInfo } from '../../../../core/api/ucionice.models';
@@ -72,7 +72,8 @@ export class IzborUcionice {
 
 /**
  * Jednom posle izdanja (spec 8.8, korak 2): kad je ovaj pregledač pamtio raspored druge veličine, a glavna učionica je i dalje 5 × 3,
- * nudi tu veličinu. „Postavi“ menja glavnu učionicu na serveru (manja veličina prvo traži potvrdu smanjenja, kao polja u traci), „Ne“
+ * nudi tu veličinu. „Postavi“ prvo čita sveže stanje (`UcioniceStanje.sveza`, kao polja u traci): naziv ide sa servera, veličina koju
+ * server već ima samo zatvara ponudu, a manja veličina od sveže prvo traži potvrdu smanjenja; pa menja glavnu učionicu na serveru. „Ne“
  * samo zatvara ponudu; oba brišu stare ključeve (`UcioniceStanje.zatvoriPonudu`). Greška ili „Odustani“ ostavljaju ponudu.
  */
 @Component({
@@ -111,10 +112,17 @@ export class TrakaStarogRasporeda {
   protected postavi(p: { redovi: number; kolone: number }): void {
     const g = this.glavna();
     if (!g || this.salje()) return;
-    const cmd: UcionicaCmd = { naziv: g.naziv, redovi: p.redovi, kolone: p.kolone };
     this.salje.set(true);
-    (jeSmanjenje(g, cmd) ? potvrdiSmanjenje(this.dialog, this.api, g, cmd) : of(true)).pipe(
-      switchMap(da => (da ? this.stanje.izmeni(g.id, cmd) : EMPTY)),
+    this.stanje.sveza(g.id).pipe(
+      // obrisana na drugom uređaju: PUT dobija 404 (poruka servera), ponuda ostaje
+      map(s => s ?? g),
+      switchMap(sveza => {
+        const cmd: UcionicaCmd = { naziv: sveza.naziv, redovi: p.redovi, kolone: p.kolone };
+        if (sveza.redovi === p.redovi && sveza.kolone === p.kolone) return of(sveza);
+        return (jeSmanjenje(sveza, cmd) ? potvrdiSmanjenje(this.dialog, this.api, sveza, cmd) : of(true)).pipe(
+          switchMap(da => (da ? this.stanje.izmeni(g.id, cmd) : EMPTY)),
+        );
+      }),
       finalize(() => this.salje.set(false)),
       takeUntilDestroyed(this.unistena),
     ).subscribe({

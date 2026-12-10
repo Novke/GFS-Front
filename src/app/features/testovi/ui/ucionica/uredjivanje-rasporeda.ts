@@ -76,6 +76,8 @@ export class UredjivanjeRasporeda {
     private readonly stanje: {
       readonly izabrana: Signal<UcionicaInfo | null>;
       izmeni(id: number, cmd: UcionicaCmd): Observable<UcionicaInfo>;
+      /** sveže stanje pre izmene (`UcioniceStanje.sveza`): učionica sa servera, `null` kad je više nema */
+      sveza(id: number): Observable<UcionicaInfo | null>;
     },
     private readonly animacija: (promena: () => void) => void = p => p(),
   ) {}
@@ -91,9 +93,11 @@ export class UredjivanjeRasporeda {
   }
 
   /**
-   * Polja „Redova (klupa)“ i „Računara u redu“ (zovu se na blur i na Enter). Prazno ili nebroj vraća staru vrednost; ista vrednost ne
-   * šalje ništa; smanjenje prvo traži potvrdu, a „Odustani“ ili greška servera vraćaju staru vrednost u polje. Dok jedna izmena
-   * traje (Enter pa blur istog polja), drugi poziv se ne šalje; drugo polje tada dobija svoju vrednost nazad.
+   * Polja „Redova (klupa)“ i „Računara u redu“ (zovu se na blur i na Enter). Prazno ili nebroj vraća staru vrednost; ista vrednost kao
+   * u prikazu ne šalje ništa. Inače se prvo čita sveže stanje (`sveza`; učionicu je možda u međuvremenu promenio drugi uređaj, a `PUT`
+   * je cela zamena): naziv i druga dimenzija idu sa servera, vrednost koju server već ima ne šalje ništa, a smanjenje prema svežoj
+   * veličini prvo traži potvrdu. „Odustani“, greška čitanja ili greška servera vraćaju vrednost iz prikaza (posle čitanja: svežu) u
+   * polje. Dok jedna izmena traje (Enter pa blur istog polja), drugi poziv se ne šalje; drugo polje tada dobija svoju vrednost nazad.
    */
   dimenzija(polje: 'redovi' | 'kolone', el: HTMLInputElement): void {
     const u = this.stanje.izabrana();
@@ -115,14 +119,19 @@ export class UredjivanjeRasporeda {
     el.value = String(n);
     if (n === u[polje]) return;
 
-    const cmd: UcionicaCmd = { naziv: u.naziv, redovi: u.redovi, kolone: u.kolone, [polje]: n };
-    const potvrda = jeSmanjenje(u, cmd) ? potvrdiSmanjenje(this.dialog, this.api, u, cmd) : of(true);
     this.menja = el;
-    potvrda.pipe(
-      switchMap(da => {
-        if (da) return this.stanje.izmeni(u.id, cmd);
-        vrati();
-        return EMPTY;
+    this.stanje.sveza(u.id).pipe(
+      // obrisana na drugom uređaju: PUT dobija 404 „Učionica ne postoji.“ (kao kartica u Podešavanjima)
+      map(s => s ?? u),
+      switchMap(sveza => {
+        const cmd: UcionicaCmd = { naziv: sveza.naziv, redovi: sveza.redovi, kolone: sveza.kolone, [polje]: n };
+        if (cmd.redovi === sveza.redovi && cmd.kolone === sveza.kolone) return EMPTY;
+        const potvrda = jeSmanjenje(sveza, cmd) ? potvrdiSmanjenje(this.dialog, this.api, sveza, cmd) : of(true);
+        return potvrda.pipe(switchMap(da => {
+          if (da) return this.stanje.izmeni(u.id, cmd);
+          vrati();
+          return EMPTY;
+        }));
       }),
       finalize(() => {
         this.menja = null;

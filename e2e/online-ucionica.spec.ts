@@ -134,6 +134,38 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     await expect(greska).toHaveCount(0);
   });
 
+  test('veličina iz trake ide preko svežeg stanja: drugi uređaj je u međuvremenu promenio učionicu (naziv i druga dimenzija sa servera, smanjenje prema svežoj)', async ({ page, mock }) => {
+    test.slow();
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    await page.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    await expect(page.locator('[data-mesto]')).toHaveCount(15);
+
+    // drugi uređaj (strana Učionice i računari) preimenuje glavnu i doda dva reda; ovaj prikaz to vidi tek na tiku od 30 s
+    Object.assign(mock.online.ucionice[0], { naziv: 'Sala 12', redovi: 7 });
+    const kolone = page.locator('[data-kolone]');
+    await kolone.fill('4');
+    await kolone.press('Enter');
+    await expect(page.locator('[data-mesto]')).toHaveCount(28);
+    expect(mock.zahteviZa('ucionice/1', 'PUT').map(z => z.telo)).toEqual([{ naziv: 'Sala 12', redovi: 7, kolone: 4 }]);
+    await expect(page.locator('[data-izbor-ucionice]')).toHaveText('Učionica: Sala 12');
+    await expect(page.locator('[data-redovi]')).toHaveValue('7');
+
+    // opet drugi uređaj: 9 redova; 8 je prema prikazu (7) rast, a prema serveru smanjenje, pa traži potvrdu
+    mock.online.ucionice[0].redovi = 9;
+    const redovi = page.locator('[data-redovi]');
+    await redovi.fill('8');
+    await redovi.press('Enter');
+    const dijalog = page.locator('mat-dialog-container');
+    await expect(dijalog).toContainText('Smanjiti učionicu?');
+    await dijalog.locator('[data-odustani]').click();
+    await expect(dijalog).toHaveCount(0);
+    await expect(redovi).toHaveValue('9');
+    await expect(page.locator('[data-mesto]')).toHaveCount(36);
+    expect(mock.zahteviZa('ucionice/1', 'PUT')).toHaveLength(1);
+  });
+
   test('preko celog ekrana: prekriva prozor, sva mesta stanu bez skrolovanja, kartica iznad sloja, Esc', async ({ page, mock }) => {
     test.slow();
     const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);

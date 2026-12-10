@@ -1935,8 +1935,12 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `ucitaj(true)`); `izabrana` = `izabranaUcionica` (an unknown or deleted choice falls back to `glavna`).
     `app-izbor-ucionice` (`izbor-ucionice.ts`): „Učionica: {naziv}“, a menu of `menuitemradio` rooms, „Nova učionica…“
     (`nova-ucionica.dialog.ts`, also used by Podešavanja) and the link „Učionice i računari“ (`/podesavanja/ucionice`, last item, so the
-    full-screen bar stays one row). The size fields of `uredjivanje-rasporeda.ts` send `PUT ucionice/{id}` on blur or Enter; every reduction
-    first asks „Smanjiti učionicu?“ (computers outside the new size from `GET ucionice/{id}/racunari`) and „Odustani“ puts the old value back.
+    full-screen bar stays one row). The size fields of `uredjivanje-rasporeda.ts` send `PUT ucionice/{id}` on blur or Enter. `PUT` is a
+    full replacement and the list may be up to 30 s old (another device or tab may have changed the room), so a changed field first reads
+    `UcioniceStanje.sveza(id)` (a non-quiet `GET ucionice` that drops the tick in flight and puts the list on screen at once; `null` = room
+    gone, then the cached room is sent and the server answers 404, like the Podešavanja card): naziv and the other dimension come from that
+    fresh room, a value the server already has sends nothing, and every reduction **against the fresh size** first asks „Smanjiti učionicu?“
+    (computers outside the new size from `GET ucionice/{id}/racunari`); „Odustani“ or a failed read puts the shown (fresh) value back.
     Dragging (`UredjivanjeRasporeda.spusti`) only returns a `PromenaMesta` for the page to send.
   - **Grid from the console:** `ucionica.model.ts` `rasporedIzServera(u, tabla, studenti)` builds the same `Raspored` shape (so `celijeMreze`,
     `polozaj`, `nerasporedjeni` stay) from the seats in the chosen room; a seat in another room or outside the size counts as no seat here
@@ -1946,7 +1950,9 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   - **Browser keys (U6):** `gfs.ucionica.izbor.v1` (room id) and `gfs.ucionica.tabla.v1` (`{"<ucionicaId>": Orijentacija}`; the board side is
     only a view, per room). Never touched: `gfs.konzola-prikaz.v1`, `gfs.ucionica-uzivo.testovi.v1`, `gfs-racunar`, `gfs-mesto`. Once (spec
     8.8, on the first room list): `preseliStareRasporede(glavna)` copies the board side from the old keys and, when the main room is still
-    5 × 3 and the old layout had another size, `TrakaStarogRasporeda` offers „Postavi“ (`PUT`) or „Ne“; then `obrisiStareRasporede()` deletes
+    5 × 3 and the old layout had another size, `TrakaStarogRasporeda` offers „Postavi“ (`PUT` after the same `sveza` read: fresh naziv, a
+    size the server already has only closes the offer, reduction against the fresh size confirms first; a failed read keeps the offer) or
+    „Ne“; then `obrisiStareRasporede()` deletes
     `gfs.ucionica.raspored.v1.*` and `gfs.ucionica-uzivo.v1` (at once when there is no offer). `ucionica.model.ts` and `ucionica-uzivo.model.ts`
     both export `IZBOR_KLJUC`, `ucitajIzbor` and `sacuvajIzbor` with different meanings (room vs tracked tests): import from the right module.
   - **Učionica uživo, leading and target primerak** (`ucionica-uzivo.model.ts`): `RedTesta` carries `mesto`, `zatvorena`, `pocetak`,

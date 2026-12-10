@@ -53,6 +53,7 @@ function stanjeStub() {
     izmeni: vi.fn((id: number, cmd: UcionicaCmd): Observable<UcionicaInfo> => of({ ...lista().find(u => u.id === id)!, ...cmd })),
     napravi: vi.fn(),
     ucitaj: vi.fn(),
+    sveza: vi.fn((id: number): Observable<UcionicaInfo | null> => of(lista().find(u => u.id === id) ?? null)),
     zatvoriPonudu: vi.fn(),
   };
 }
@@ -381,6 +382,7 @@ describe('Ucionica', () => {
     expect(redovi.getAttribute('aria-describedby')).toBe('ucionica-napomena');
     redovi.value = '4';
     redovi.dispatchEvent(new Event('blur'));
+    expect(stanje.sveza).toHaveBeenCalledWith(1);
     expect(stanje.izmeni).toHaveBeenCalledWith(1, { naziv: 'Glavna učionica', redovi: 4, kolone: 3 });
   });
 

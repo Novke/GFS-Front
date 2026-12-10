@@ -170,6 +170,32 @@ describe('UcioniceStanje', () => {
     expect(st.ucionice()).toEqual([posle, NOVA]);
   });
 
+  it('sveže stanje pre izmene: GET (nije tih) prekida osvežavanje u letu, spisak odmah u prikazu, vraća učionicu (null kad je nema)', async () => {
+    const st = napravi();
+    await vi.advanceTimersByTimeAsync(UCIONICE_MS);
+    const tik = http.expectOne(URL);
+    const rez = vi.fn();
+    st.sveza(1).subscribe(rez);
+    expect(tik.cancelled).toBe(true);
+    const z = http.expectOne(URL);
+    expect(z.request.method).toBe('GET');
+    expect(z.request.context.get(LOCAL_ERRORS)).toBe(false);
+    const promenjena = { ...GLAVNA, naziv: 'Laboratorija A', redovi: 6 };
+    z.flush([promenjena, NOVA]);
+    expect(rez).toHaveBeenCalledExactlyOnceWith(promenjena);
+    expect(st.izabrana()).toEqual(promenjena);
+
+    st.sveza(9).subscribe(rez);
+    http.expectOne(URL).flush([GLAVNA]);
+    expect(rez).toHaveBeenLastCalledWith(null);
+
+    const greska = vi.fn();
+    st.sveza(1).subscribe({ error: greska });
+    http.expectOne(URL).flush({ reason: 'Sistemska greška.' }, { status: 503, statusText: 'Service Unavailable' });
+    expect(greska).toHaveBeenCalled();
+    expect(st.izabrana()).toEqual(GLAVNA);
+  });
+
   it('izmena koju server odbije ne menja ništa', () => {
     const st = napravi();
     const greska = vi.fn();

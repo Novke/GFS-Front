@@ -109,6 +109,7 @@ describe('TrakaStarogRasporeda', () => {
     ponudaVelicine: ReturnType<typeof signal<{ redovi: number; kolone: number } | null>>;
     izmeni: ReturnType<typeof vi.fn>;
     zatvoriPonudu: ReturnType<typeof vi.fn>;
+    sveza: ReturnType<typeof vi.fn>;
   };
 
   async function napravi(ponuda: { redovi: number; kolone: number } | null): Promise<void> {
@@ -117,6 +118,7 @@ describe('TrakaStarogRasporeda', () => {
       ponudaVelicine: signal(ponuda),
       izmeni: vi.fn(() => of({ ...GLAVNA, ...ponuda })),
       zatvoriPonudu: vi.fn(() => stanje.ponudaVelicine.set(null)),
+      sveza: vi.fn((id: number) => of(stanje.ucionice().find(u => u.id === id) ?? null)),
     };
     pripremi([{ provide: UcioniceStanje, useValue: stanje }]);
     http = TestBed.inject(HttpTestingController);
@@ -173,6 +175,51 @@ describe('TrakaStarogRasporeda', () => {
     http.expectOne('api/ucionice/1/racunari').flush([]);
     expect(stanje.izmeni).toHaveBeenCalledWith(1, { naziv: 'Glavna učionica', redovi: 3, kolone: 2 });
     expect(stanje.zatvoriPonudu).toHaveBeenCalledTimes(1);
+  });
+
+  /** drugi uređaj je promenio glavnu učionicu posle poslednjeg osvežavanja: `sveza` je vraća i stavlja u spisak, kao `UcioniceStanje` */
+  function serverJe(glavna: UcionicaInfo): void {
+    stanje.sveza.mockImplementation(() => {
+      stanje.ucionice.set([glavna, NOVA]);
+      return of(glavna);
+    });
+  }
+
+  it('„Postavi“ prvo čita sveže stanje: naziv sa servera, smanjenje prema svežoj veličini traži potvrdu', async () => {
+    await napravi({ redovi: 8, kolone: 4 });
+    serverJe({ ...GLAVNA, naziv: 'Laboratorija A', redovi: 9 });
+    potvrda = false;
+    await klik('[data-stari-postavi]');
+    expect(stanje.sveza).toHaveBeenCalledExactlyOnceWith(1);
+    http.expectOne('api/ucionice/1/racunari').flush([]);
+    await fixture.whenStable();
+    expect(otvori).toHaveBeenCalledTimes(1);
+    expect(stanje.izmeni).not.toHaveBeenCalled();
+    expect(el().querySelector('[data-stari-raspored]')).not.toBeNull();
+
+    potvrda = true;
+    await klik('[data-stari-postavi]');
+    http.expectOne('api/ucionice/1/racunari').flush([]);
+    expect(stanje.izmeni).toHaveBeenCalledExactlyOnceWith(1, { naziv: 'Laboratorija A', redovi: 8, kolone: 4 });
+    expect(stanje.zatvoriPonudu).toHaveBeenCalledTimes(1);
+  });
+
+  it('server već ima tu veličinu: bez potvrde i bez PUT-a, ponuda se zatvara', async () => {
+    await napravi({ redovi: 8, kolone: 4 });
+    serverJe({ ...GLAVNA, redovi: 8, kolone: 4 });
+    await klik('[data-stari-postavi]');
+    expect(otvori).not.toHaveBeenCalled();
+    expect(stanje.izmeni).not.toHaveBeenCalled();
+    expect(stanje.zatvoriPonudu).toHaveBeenCalledTimes(1);
+  });
+
+  it('sveže stanje ne stigne: bez PUT-a, ponuda ostaje', async () => {
+    await napravi({ redovi: 8, kolone: 4 });
+    stanje.sveza.mockReturnValue(throwError(() => ({ status: 503, reason: 'Sistemska greška.' })));
+    await klik('[data-stari-postavi]');
+    expect(stanje.izmeni).not.toHaveBeenCalled();
+    expect(stanje.zatvoriPonudu).not.toHaveBeenCalled();
+    expect(el().querySelector<HTMLButtonElement>('[data-stari-postavi]')!.disabled).toBe(false);
   });
 
   it('greška servera ostavlja ponudu', async () => {

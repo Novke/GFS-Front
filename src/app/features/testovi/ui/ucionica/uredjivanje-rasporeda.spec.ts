@@ -33,6 +33,8 @@ describe('UredjivanjeRasporeda', () => {
   let http: HttpTestingController;
   let izabrana: ReturnType<typeof signal<UcionicaInfo | null>>;
   let izmeni: ReturnType<typeof vi.fn<(id: number, cmd: UcionicaCmd) => Observable<UcionicaInfo>>>;
+  /** `GET ucionice` pre izmene; kao `UcioniceStanje.sveza`, sveže stanje odmah ide u prikaz (`izabrana`) */
+  let sveza: ReturnType<typeof vi.fn<(id: number) => Observable<UcionicaInfo | null>>>;
   let odgovorDijaloga: boolean;
   let open: ReturnType<typeof vi.fn>;
   let animacija: ReturnType<typeof vi.fn<(p: () => void) => void>>;
@@ -41,6 +43,7 @@ describe('UredjivanjeRasporeda', () => {
     localStorage.clear();
     izabrana = signal<UcionicaInfo | null>(GLAVNA);
     izmeni = vi.fn((_id: number, cmd: UcionicaCmd) => of({ ...GLAVNA, ...cmd }));
+    sveza = vi.fn<(id: number) => Observable<UcionicaInfo | null>>(() => of(izabrana()));
     odgovorDijaloga = true;
     open = vi.fn(() => ({ afterClosed: () => of(odgovorDijaloga) }));
     animacija = vi.fn((p: () => void) => p());
@@ -56,7 +59,7 @@ describe('UredjivanjeRasporeda', () => {
   });
 
   function napravi(): UredjivanjeRasporeda {
-    return TestBed.runInInjectionContext(() => new UredjivanjeRasporeda({ izabrana, izmeni }, animacija));
+    return TestBed.runInInjectionContext(() => new UredjivanjeRasporeda({ izabrana, izmeni, sveza }, animacija));
   }
 
   function polje(vrednost: string): HTMLInputElement {
@@ -74,6 +77,73 @@ describe('UredjivanjeRasporeda', () => {
     expect(open).not.toHaveBeenCalled();
     expect(izmeni).toHaveBeenCalledWith(1, { naziv: 'Glavna učionica', redovi: 7, kolone: 3 });
     expect(el.value).toBe('7');
+  });
+
+  /** drugi uređaj je promenio učionicu posle poslednjeg osvežavanja (do 30 s): `sveza` vraća `server` i stavlja ga u prikaz */
+  function serverJe(server: UcionicaInfo | null): void {
+    sveza.mockImplementation(() => {
+      if (server) izabrana.set(server);
+      return of(server);
+    });
+  }
+
+  it('zastareo spisak: pre PUT-a sveže stanje; naziv i nedirnuta dimenzija sa servera, rast prema svežoj bez potvrde', () => {
+    serverJe({ ...GLAVNA, naziv: 'Laboratorija A', redovi: 6 });
+    const u = napravi();
+    const el = polje('4');
+    u.dimenzija('kolone', el);
+    expect(sveza).toHaveBeenCalledExactlyOnceWith(1);
+    expect(open).not.toHaveBeenCalled();
+    expect(izmeni).toHaveBeenCalledExactlyOnceWith(1, { naziv: 'Laboratorija A', redovi: 6, kolone: 4 });
+    expect(el.value).toBe('4');
+  });
+
+  it('rast prema zastarelom spisku, a smanjenje prema svežem: potvrda sa brojem računara; „Odustani“ upisuje svežu vrednost', () => {
+    serverJe({ ...GLAVNA, redovi: 7 });
+    odgovorDijaloga = false;
+    const u = napravi();
+    const el = polje('6');
+    u.dimenzija('redovi', el);
+    http.expectOne('api/ucionice/1/racunari').flush([racunar(7, 1)]);
+    expect(podaciDijaloga().data['tekst']).toBe(`Računari na 1 mesta van nove veličine biće zaboravljeni. ${DRUGA_RECENICA}`);
+    expect(izmeni).not.toHaveBeenCalled();
+    expect(el.value).toBe('7');
+
+    odgovorDijaloga = true;
+    el.value = '6';
+    u.dimenzija('redovi', el);
+    // polje je sad prema svežoj (7): 6 je opet smanjenje
+    http.expectOne('api/ucionice/1/racunari').flush([racunar(7, 1)]);
+    expect(izmeni).toHaveBeenCalledExactlyOnceWith(1, { naziv: 'Glavna učionica', redovi: 6, kolone: 3 });
+  });
+
+  it('server već ima upisanu vrednost: bez potvrde i bez PUT-a', () => {
+    serverJe({ ...GLAVNA, redovi: 6 });
+    const u = napravi();
+    const el = polje('6');
+    u.dimenzija('redovi', el);
+    expect(open).not.toHaveBeenCalled();
+    expect(izmeni).not.toHaveBeenCalled();
+    expect(el.value).toBe('6');
+  });
+
+  it('sveže stanje ne stigne: bez PUT-a, stara vrednost u polje', () => {
+    sveza.mockReturnValue(throwError(() => ({ status: 503, reason: 'Sistemska greška.' })));
+    const u = napravi();
+    const el = polje('7');
+    u.dimenzija('redovi', el);
+    expect(izmeni).not.toHaveBeenCalled();
+    expect(el.value).toBe('5');
+  });
+
+  it('učionice više nema na serveru: PUT ide sa poslednjim poznatim stanjem (server odgovara 404), vrednost se vraća', () => {
+    serverJe(null);
+    izmeni.mockReturnValue(throwError(() => ({ status: 404, reason: 'Učionica ne postoji.' })));
+    const u = napravi();
+    const el = polje('7');
+    u.dimenzija('redovi', el);
+    expect(izmeni).toHaveBeenCalledExactlyOnceWith(1, { naziv: 'Glavna učionica', redovi: 7, kolone: 3 });
+    expect(el.value).toBe('5');
   });
 
   it('vrednost van 1-10 se ograničava, ista vrednost ne šalje ništa', () => {
