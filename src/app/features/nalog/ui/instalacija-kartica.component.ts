@@ -65,7 +65,9 @@ function sakrij(): void {
     :host { display: block; }
     .kartica { margin: 16px 0 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm);
       background: var(--surface); }
-    .kartica.istaknuta { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-soft-ink); }
+    /* --muted na --primary-soft ima kontrast 4,47:1 (< 4,5), pa „Nije tvoj telefon?“ i pomoć uputstva idu bojom kartice */
+    .kartica.istaknuta { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-soft-ink);
+      --muted: var(--primary-soft-ink); }
     h3 { margin: 0 0 4px; font-size: 16px; }
     .uvod { margin: 0; }
     .dugme { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius-sm);
