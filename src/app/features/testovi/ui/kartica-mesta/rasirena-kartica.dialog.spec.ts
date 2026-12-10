@@ -114,6 +114,17 @@ async function pusti(p: Postavka, odgovori: Record<number, DetaljiPrimerka | nul
   await p.fixture.whenStable();
 }
 
+/**
+ * Deklaracije pravila iz stila komponente kome je jedan od selektora tačno `selektor` (bez Angular-ovih `[_ngcontent-…]`). Kompajler
+ * piše `--%NS%ime` za prilagođena svojstva; bez `provideCssVarNamespacing` renderer `%NS%` zamenjuje praznim nizom, pa i ovde.
+ */
+function pravilo(selektor: string): string {
+  const stil = (RasirenaKarticaDialog as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles.join('\n');
+  return [...stil.matchAll(/([^{}]+)\{([^{}]*)\}/gu)]
+    .filter(m => m[1].split(',').some(s => s.replace(/\[_ng(?:content|host)-[^\]]*\]/gu, '').replace(/\s+/gu, ' ').trim() === selektor))
+    .map(m => m[2].replace(/%NS%/gu, '')).join(';');
+}
+
 const blok = (el: HTMLElement, testId: number) => el.querySelector<HTMLElement>(`[data-blok-testa="${testId}"]`)!;
 const stavka = (el: HTMLElement, testId: number, kljuc: string) => tekst(blok(el, testId).querySelector(`[data-stavka="${kljuc}"]`));
 const akcije = (b: HTMLElement) => [...b.querySelectorAll<HTMLElement>('[data-akcija]')].map(x => x.getAttribute('data-akcija'));
@@ -147,9 +158,12 @@ describe('RasirenaKarticaDialog: glava i naslov', () => {
     expect(p.el.querySelector('[data-identitet]')).toBeNull();
   });
 
-  it('X zatvara', async () => {
+  it('X zatvara; dugme je 44 px (sloj stanja ikonice), ne podrazumevanih 40', async () => {
     const p = await napravi(podaci(signal(ana())));
-    p.el.querySelector<HTMLElement>('[data-zatvori-karticu]')!.click();
+    const x = p.el.querySelector<HTMLElement>('[data-zatvori-karticu]')!;
+    expect(x.classList.contains('zatvori')).toBe(true);
+    expect(pravilo('.zatvori')).toMatch(/--mat-icon-button-state-layer-size:\s*44px/u);
+    x.click();
     expect(p.ref.close).toHaveBeenCalledTimes(1);
   });
 });
@@ -208,6 +222,12 @@ describe('RasirenaKarticaDialog: otvaranje kroz MatDialog', () => {
     vi.fn<(k: Keyframe[], o?: KeyframeAnimationOptions) => unknown>(() => ({ cancel: vi.fn(), finished: Promise.resolve() }));
   const medija = (pogodi: (q: string) => boolean) =>
     ((q: string) => ({ matches: pogodi(q), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never;
+  /** Panel ima meru (jsdom daje nule), pa FLIP i pomeranje panela zavise samo od uslova koda, ne od jsdom-a. */
+  const merePanela = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return (this.classList.contains('cdk-overlay-pane')
+      ? { left: 272, top: 184, width: 480, height: 400, right: 752, bottom: 584, x: 272, y: 184 }
+      : { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 }) as DOMRect;
+  });
 
   afterEach(() => {
     TestBed.inject(MatDialog).closeAll();
@@ -259,17 +279,13 @@ describe('RasirenaKarticaDialog: otvaranje kroz MatDialog', () => {
     expect(dialog.openDialogs.length).toBe(1);
   });
 
-  it('desktop: posle otvaranja panel se pomeri nad mesto (updatePosition), FLIP 200 ms iz pravougaonika mesta', async () => {
+  it('desktop: posle otvaranja panel se pomeri nad mesto (updatePosition), FLIP 200 ms iz pravougaonika mesta i nazad pri zatvaranju', async () => {
     provajderi();
     const animate = lazniAnimate();
     Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true });
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return (this.classList.contains('cdk-overlay-pane')
-        ? { left: 272, top: 184, width: 480, height: 400, right: 752, bottom: 584, x: 272, y: 184 }
-        : { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 }) as DOMRect;
-    });
+    merePanela();
     const open = vi.spyOn(TestBed.inject(MatDialog), 'open');
-    await otvori(podaci(signal(ana()), { izvorFlip: { left: 500, top: 300, width: 120, height: 80 } }));
+    const ref = await otvori(podaci(signal(ana()), { izvorFlip: { left: 500, top: 300, width: 120, height: 80 } }));
     expect(open.mock.calls[0][1]).toMatchObject({ enterAnimationDuration: 0, exitAnimationDuration: 200 });
     const pane = document.querySelector<HTMLElement>('.cdk-overlay-pane')!;
     await vi.waitFor(() => expect(pane.style.marginLeft).toBe('320px'));
@@ -277,28 +293,46 @@ describe('RasirenaKarticaDialog: otvaranje kroz MatDialog', () => {
     await vi.waitFor(() => expect(animate).toHaveBeenCalled());
     expect(animate.mock.contexts[0]).toBe(pane);
     expect(animate.mock.calls[0][1]).toMatchObject({ duration: 200 });
+    expect(animate.mock.calls[0][0].at(0)).toMatchObject({ opacity: 0 });
+
+    ref.close();
+    await vi.waitFor(() => expect(animate).toHaveBeenCalledTimes(2));
+    expect(animate.mock.contexts[1]).toBe(pane);
+    // izlaz: panel se vrati u mesto i ostane tamo dok ga Material drži (`exitAnimationDuration`)
+    expect(animate.mock.calls[1][1]).toMatchObject({ duration: 200, fill: 'forwards' });
+    expect(animate.mock.calls[1][0].at(0)).toMatchObject({ transform: 'none', opacity: 1 });
+    expect(animate.mock.calls[1][0].at(-1)).toMatchObject({ opacity: 0 });
   });
 
   it('uz smanjeno kretanje nema FLIP-a', async () => {
     provajderi();
     const animate = lazniAnimate();
     Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true });
+    merePanela();
     window.matchMedia = medija(q => q.includes('reduce'));
     const open = vi.spyOn(TestBed.inject(MatDialog), 'open');
-    await otvori(podaci(signal(ana()), { izvorFlip: { left: 500, top: 300, width: 120, height: 80 } }));
+    const ref = await otvori(podaci(signal(ana()), { izvorFlip: { left: 500, top: 300, width: 120, height: 80 } }));
     expect(open.mock.calls[0][1]?.enterAnimationDuration).toBeUndefined();
+    expect((open.mock.calls[0][1]?.data as PodaciDijaloga | undefined)?.flip).toBe(false);
     TestBed.tick();
+    await new Promise(r => setTimeout(r, 20));
+    ref.close();
+    await new Promise(r => setTimeout(r, 20));
     expect(animate).not.toHaveBeenCalled();
   });
 
-  it('≤ 600 px: donji list, bez pomeranja i bez FLIP-a', async () => {
+  it('≤ 600 px: donji list, bez pomeranja i bez FLIP-a (i kad pregledač ima Element.animate)', async () => {
     provajderi();
+    const animate = lazniAnimate();
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true });
+    merePanela();
     window.matchMedia = medija(q => q === '(max-width: 600px)');
     const open = vi.spyOn(TestBed.inject(MatDialog), 'open');
     const pomeri = vi.spyOn(MatDialogRef.prototype, 'updatePosition');
-    await otvori(podaci(signal(ana()), { izvorFlip: { left: 500, top: 300, width: 120, height: 80 } }));
+    const ref = await otvori(podaci(signal(ana()), { izvorFlip: { left: 500, top: 300, width: 120, height: 80 } }));
     expect(open.mock.calls[0][1]).toMatchObject({ position: { bottom: '0' }, width: '100vw', maxHeight: '85vh', panelClass: 'gfs-donji-list' });
     expect(open.mock.calls[0][1]?.enterAnimationDuration).toBeUndefined();
+    expect((open.mock.calls[0][1]?.data as PodaciDijaloga | undefined)?.flip).toBe(false);
     const pane = document.querySelector<HTMLElement>('.cdk-overlay-pane')!;
     expect(pane.classList.contains('gfs-donji-list')).toBe(true);
     TestBed.tick();
@@ -306,6 +340,22 @@ describe('RasirenaKarticaDialog: otvaranje kroz MatDialog', () => {
     // Material sam postavi `position: {bottom: '0'}`; kartica ne pomera panel nad mesto
     expect(pomeri).not.toHaveBeenCalledWith(expect.objectContaining({ left: expect.anything() }));
     expect(pomeri).not.toHaveBeenCalledWith(expect.objectContaining({ top: expect.anything() }));
+    ref.close();
+    await new Promise(r => setTimeout(r, 20));
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('host je `display: contents` (Material), pa su glava i telo deca površine dijaloga i skroluje se samo telo', async () => {
+    provajderi();
+    await otvori(podaci(signal(ana())));
+    const host = document.querySelector<HTMLElement>('.cdk-overlay-container app-rasirena-kartica')!;
+    expect(host.classList.contains('mat-mdc-dialog-component-host')).toBe(true);
+    expect(host.parentElement?.classList.contains('mat-mdc-dialog-surface')).toBe(true);
+    // kartica ne postavlja `display` hosta (to bi pregazilo Material-ov `display: contents`)
+    const stil = (RasirenaKarticaDialog as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles.join('\n');
+    expect(stil).not.toMatch(/(?:_nghost-|:host)[^{}]*\{[^}]*display/u);
+    expect(pravilo('.telo')).toMatch(/overflow-y:\s*auto/u);
+    expect(pravilo('.telo')).toMatch(/min-height:\s*0/u);
   });
 });
 
@@ -350,10 +400,13 @@ describe('RasirenaKarticaDialog: detalji sa servera', () => {
     expect(stavka(p.el, 2, 'usao')).toBe('Ušao u 10:12:04');
     const ponovo = blok(p.el, 1).querySelector<HTMLButtonElement>('[data-pokusaj-ponovo]')!;
     expect(tekst(ponovo)).toBe('Pokušaj ponovo');
+    ponovo.focus();
     ponovo.click();
     await pusti(p, { 11: det(11) });
     expect(blok(p.el, 1).querySelector('[data-greska-detalja]')).toBeNull();
     expect(stavka(p.el, 1, 'usao')).toBe('Ušao u 10:12:04');
+    // dugme je nestalo sa greškom: fokus je na naslovu bloka, ne na body
+    expect(document.activeElement).toBe(blok(p.el, 1).querySelector('h3'));
   });
 });
 
@@ -408,10 +461,14 @@ describe('RasirenaKarticaDialog: izlasci iz prozora', () => {
     expect(tekst(lista()[0])).toBe('10:29:30 · Teorija 10:10 · 0:05');
     const sve = p.el.querySelector<HTMLButtonElement>('[data-prikazi-sve]')!;
     expect(tekst(sve)).toBe('Prikaži sve (60)');
+    expect(sve.classList.contains('prikazi-sve')).toBe(true);
+    expect(pravilo('.prikazi-sve')).toMatch(/min-height:\s*44px/u);
+    sve.focus();
     sve.click();
     await p.fixture.whenStable();
     expect(lista()).toHaveLength(60);
     expect(p.el.querySelector('[data-prikazi-sve]')).toBeNull();
+    expect(document.activeElement).toBe(p.el.querySelector('[data-izlasci] h3'));
   });
 
   it('bez izlazaka: „Nije izlazio iz prozora.“', async () => {
@@ -546,10 +603,74 @@ describe('RasirenaKarticaDialog: radnje', () => {
     expect(p.ref.close).toHaveBeenCalledTimes(2);
   });
 
-  it('dugmad su bar 44 px, „Potvrdi indeks“ bar 48 px (stil komponente)', () => {
-    const stil = String((RasirenaKarticaDialog as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles.join('\n'));
-    expect(stil).toMatch(/min-height:\s*44px/u);
-    expect(stil).toMatch(/min-height:\s*48px/u);
+  it('dugmad su bar 44 px, „Potvrdi indeks“ bar 48 px (tačna pravila stila komponente)', async () => {
+    expect(pravilo('.dugmad button')).toMatch(/min-height:\s*44px/u);
+    expect(pravilo('.greska button')).toMatch(/min-height:\s*44px/u);
+    expect(pravilo('.dugmad .potvrdi')).toMatch(/min-height:\s*48px/u);
+    expect(pravilo('.jos')).toMatch(/min-height:\s*44px/u);
+    expect(pravilo('.jos')).toMatch(/min-width:\s*44px/u);
+    const p = await napravi(podaci(signal(ana({}, {}))));
+    const potvrdi = p.el.querySelector('[data-radnja="potvrdi"]')!;
+    expect(potvrdi.classList.contains('potvrdi')).toBe(true);
+    expect(potvrdi.parentElement?.classList.contains('dugmad')).toBe(true);
+    expect([...p.el.querySelectorAll('[data-radnja], [data-akcija]')].every(b => b.tagName === 'BUTTON' && b.closest('.dugmad'))).toBe(true);
+  });
+});
+
+describe('RasirenaKarticaDialog: fokus kad radnja ukloni dugme', () => {
+  it('posle „Potvrdi indeks“ dugme nestane, a fokus ide na naslov (h2), ne na body', async () => {
+    const st = signal<StudentUcionice | null>(ana());
+    const p = await napravi(podaci(st));
+    const dugme = p.el.querySelector<HTMLElement>('[data-radnja="potvrdi"]')!;
+    dugme.focus();
+    dugme.click();
+    expect(p.radnje.map(r => r.vrsta)).toEqual(['potvrdi']);
+    st.set(ana({ identitetPotvrdjen: `${DAN}10:14:00` }));
+    await p.fixture.whenStable();
+    expect(p.el.querySelector('[data-radnja="potvrdi"]')).toBeNull();
+    expect(document.activeElement).toBe(p.el.querySelector('h2'));
+  });
+
+  it.each<[string, Partial<StudentKonzole>, Partial<StudentKonzole>]>([
+    ['vrati', { stanje: 'PREDAO' }, { stanje: 'RADI' }],
+    ['povuci', { identitetPotvrdjen: `${DAN}10:14:00` }, { identitetPotvrdjen: null }],
+    ['ponisti', { stanje: 'RADI' }, { stanje: 'PONISTEN' }],
+  ])('„%s“ u bloku testa: dugme nestane, fokus ide na naslov tog bloka (h3)', async (vrsta, pre, posle) => {
+    const st = signal<StudentUcionice | null>(ana({}, pre));
+    const p = await napravi(podaci(st));
+    const dugme = blok(p.el, 2).querySelector<HTMLElement>(`[data-akcija="${vrsta}"]`)!;
+    dugme.focus();
+    dugme.click();
+    st.set(ana({}, posle));
+    await p.fixture.whenStable();
+    expect(blok(p.el, 2).querySelector(`[data-akcija="${vrsta}"]`)).toBeNull();
+    const h3 = blok(p.el, 2).querySelector<HTMLElement>('h3')!;
+    expect(h3.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(h3);
+  });
+
+  it('dugme koje ostane (Produži) zadržava fokus', async () => {
+    const st = signal<StudentUcionice | null>(ana({ stanje: 'RADI' }));
+    const p = await napravi(podaci(st));
+    const dugme = blok(p.el, 1).querySelector<HTMLElement>('[data-akcija="produzi"]')!;
+    dugme.focus();
+    dugme.click();
+    st.set(ana({ stanje: 'RADI', produzenjeMin: 5 }));
+    await p.fixture.whenStable();
+    expect(document.activeElement).toBe(dugme);
+  });
+
+  it('kad je fokus u međuvremenu otišao van kartice (drugi dijalog), ne vraća ga', async () => {
+    const st = signal<StudentUcionice | null>(ana());
+    const p = await napravi(podaci(st));
+    p.el.querySelector<HTMLElement>('[data-radnja="potvrdi"]')!.focus();
+    const drugo = document.createElement('button');
+    drugo.setAttribute('data-test-mreza', '');
+    document.body.appendChild(drugo);
+    drugo.focus();
+    st.set(ana({ identitetPotvrdjen: `${DAN}10:14:00` }));
+    await p.fixture.whenStable();
+    expect(document.activeElement).toBe(drugo);
   });
 });
 

@@ -1,6 +1,6 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, Signal, afterNextRender, computed, effect, inject, linkedSignal, signal,
-  untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, Signal, afterNextRender, afterRenderEffect, computed, effect, inject,
+  linkedSignal, signal, untracked, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -170,7 +170,7 @@ interface BlokTesta {
   selector: 'app-rasirena-kartica',
   imports: [MatButtonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(window:resize)': 'postavi()' },
+  host: { '(window:resize)': 'postavi()', '(focusin)': 'zapamtiFokus($event)' },
   template: `
     @let k = kartica();
     <header class="glava">
@@ -180,7 +180,7 @@ interface BlokTesta {
           <button type="button" class="jos" data-jos [attr.aria-label]="'+' + naMestu().length + ', na ovom mestu je i'" (click)="naOstale()">+{{ naMestu().length }}</button>
         }
         <span class="razmak"></span>
-        <button matIconButton type="button" aria-label="Zatvori" data-zatvori-karticu (click)="zatvori()"><mat-icon svgIcon="close" aria-hidden="true" /></button>
+        <button matIconButton type="button" class="zatvori" aria-label="Zatvori" data-zatvori-karticu (click)="zatvori()"><mat-icon svgIcon="close" aria-hidden="true" /></button>
       </div>
       @if (k?.identitet === 'potvrdjen') {
         <p class="identitet ok" data-identitet>Indeks potvrđen{{ k?.potvrdjenU ? ' u ' + k?.potvrdjenU : '' }}</p>
@@ -209,7 +209,7 @@ interface BlokTesta {
       }
 
       <section class="odeljak" data-izlasci>
-        <h3>Izlasci iz prozora</h3>
+        <h3 tabindex="-1">Izlasci iz prozora</h3>
         @for (t of napoljuSada(); track t.testId) { <p class="sada" data-napolju-sada>{{ t.tekst }}</p> }
         @if (zbir(); as z) { <p data-zbir-izlazaka>{{ z }}</p> }
         @if (redoviIzlazaka().length) {
@@ -219,7 +219,7 @@ interface BlokTesta {
             }
           </ol>
           @if (!sviIzlasci() && izlasci().length > prvih) {
-            <button matButton type="button" data-prikazi-sve (click)="sviIzlasci.set(true)">Prikaži sve ({{ izlasci().length }})</button>
+            <button matButton type="button" class="prikazi-sve" data-prikazi-sve (click)="sviIzlasci.set(true)">Prikaži sve ({{ izlasci().length }})</button>
           }
         } @else if (nijeIzlazio()) {
           <p class="tiho" data-nije-izlazio>Nije izlazio iz prozora.</p>
@@ -228,7 +228,7 @@ interface BlokTesta {
 
       @for (b of blokovi(); track b.r.testId) {
         <section class="odeljak" [attr.data-blok-testa]="b.r.testId">
-          <h3>{{ b.oznaka }}</h3>
+          <h3 tabindex="-1">{{ b.oznaka }}</h3>
           <p class="stanje" data-stanje-testa>{{ b.stanje }}</p>
           <ul class="stavke">
             @for (s of b.stavke; track s.kljuc) { <li [attr.data-stavka]="s.kljuc">{{ s.tekst }}</li> }
@@ -267,10 +267,13 @@ interface BlokTesta {
       }
     </div>
   `,
+  // Host nema `display`: Material mu daje `display: contents` (`mat-mdc-dialog-component-host`), pa su `.glava` i `.telo` deca
+  // površine dijaloga (flex kolona sa `max-height`) i skroluje se samo `.telo`, a glava sa X ostaje vidljiva.
   styles: `
     .glava { padding: 8px 8px 12px 20px; border-bottom: 1px solid var(--line); }
     .red-glave { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; }
     .razmak { flex: 1; }
+    .zatvori { --mat-icon-button-state-layer-size: 44px; }
     .jos { min-height: 44px; min-width: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink);
       font: inherit; font-weight: 700; cursor: pointer; }
     h2 { margin: 2px 0 0; font-size: 22px; line-height: 1.25; }
@@ -283,7 +286,7 @@ interface BlokTesta {
     .nestao, .sada, .greska { color: var(--danger); font-weight: 600; }
     .telo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 20px 20px; }
     .dugmad { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .dugmad button, .greska button { min-height: 44px; }
+    .dugmad button, .greska button, .prikazi-sve { min-height: 44px; }
     .dugmad .potvrdi { min-height: 48px; }
     .opasno { --mat-button-outlined-label-text-color: var(--danger); color: var(--danger); }
     .odeljak { margin-top: 20px; }
@@ -323,6 +326,8 @@ export class RasirenaKarticaDialog {
   private readonly prikazanId = signal(this.p.studentId);
   private readonly detalji = signal<ReadonlyMap<number, StanjeDetalja>>(new Map());
   private readonly zahtevi = new Map<number, Subscription>();
+  /** Poslednji element sa fokusom u kartici i njegov odeljak: radnja koja ga ukloni vraća fokus na naslov odeljka (ne na `body`). */
+  private fokus: { el: HTMLElement; odeljak: HTMLElement | null } | null = null;
 
   private readonly ziv = computed(() => this.pronadji(this.prikazanId()));
   /** Prikazan student; kad nestane iz konzola, ostaje poslednji poznat. */
@@ -464,6 +469,20 @@ export class RasirenaKarticaDialog {
     });
 
     this.ref.beforeClosed().pipe(takeUntilDestroyed()).subscribe(() => this.flipIzlaz());
+
+    // posle „Potvrdi indeks“, „Povuci potvrdu indeksa“, „Vrati u rad“, „Poništi“, „Pokušaj ponovo“ ili „Prikaži sve“ dugme nestane, a
+    // dijalog ostaje otvoren: fokus bi pao na `body` (zamka fokusa ga ne vraća), pa ide na naslov odeljka ili kartice (spec 8.6)
+    afterRenderEffect(() => {
+      this.radnjeStudenta();
+      this.blokovi();
+      this.sviIzlasci();
+      this.vratiFokus();
+    });
+  }
+
+  zapamtiFokus(e: FocusEvent): void {
+    const el = e.target instanceof HTMLElement ? e.target : null;
+    this.fokus = el ? { el, odeljak: el.closest<HTMLElement>('section') } : null;
   }
 
   /** Traži detalje primerka (i „Pokušaj ponovo“); greška ostavlja poslednje učitane i ne ponavlja se sama do nove promene potpisa. */
@@ -493,6 +512,8 @@ export class RasirenaKarticaDialog {
 
   /** Prikaže drugog studenta sa ovog mesta u istoj kartici; fokus na novi naslov. */
   prikazi(id: number): void {
+    // fokus ovde vodi sam (na novi naslov), ne `vratiFokus` (red sa kog je kliknuto nestaje)
+    this.fokus = null;
     this.prikazanId.set(id);
     const telo = this.telo()?.nativeElement;
     if (telo) telo.scrollTop = 0;
@@ -526,6 +547,17 @@ export class RasirenaKarticaDialog {
     return svi.find(s => s?.studentId === id) ?? null;
   }
 
+  /** Fokus je bio u kartici na elementu koji je nestao, a nije otišao drugde: naslov odeljka (`h3`, ako odeljak postoji) ili `h2`. */
+  private vratiFokus(): void {
+    const f = this.fokus;
+    if (!f || f.el.isConnected) return;
+    this.fokus = null;
+    const aktivan = document.activeElement;
+    if (aktivan && aktivan !== document.body && aktivan.isConnected) return;
+    const h3 = f.odeljak?.isConnected ? f.odeljak.querySelector<HTMLElement>(':scope > h3') : null;
+    (h3 ?? this.naslov()?.nativeElement)?.focus();
+  }
+
   private sadaZa(testId: number): number {
     this.tik();
     return this.p.sada?.(testId) ?? Date.now();
@@ -539,6 +571,11 @@ export class RasirenaKarticaDialog {
     this.detalji.update(m => new Map(m).set(pid, s));
   }
 
+  /**
+   * Blok testa (spec 8.5, tačka 4). Odstupanje od teksta speca, namerno: stavke indeksa, uređaja i mesta imaju prefiks („Indeks: Potvrđen
+   * u 10:14“, „Uređaj: Moodle“, „Uređaj: —“, „Mesto: Klupa 2 · 3 · postavio nastavnik u 10:12:04“), po uzoru na „Računar: …“ iz spec
+   * 11.3, jer bez njega stavka u spisku nije jasna („Potvrđen u 10:14“, „—“).
+   */
   private blok(r: RedTesta, det: StanjeDetalja | null, nestao: boolean): BlokTesta {
     const s = r.s;
     const d = det?.d ?? null;
