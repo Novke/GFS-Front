@@ -4,7 +4,7 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 import { DatumPipe } from '../../../shared/util/datum.pipe';
 import { StudentJa } from '../data-access/nalog.models';
-import { oznakaUredjaja } from '../data-access/nalog.pravila';
+import { oznakaUredjaja } from '../data-access/uredjaj.pravila';
 
 /**
  * Tab Ja (spec prijave 5.1 tačka 5, spec studentskog dela 12.5): ime, indeks, grupa i generacija, maska mejla, Moodle,

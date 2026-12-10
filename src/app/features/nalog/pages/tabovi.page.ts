@@ -10,13 +10,13 @@ import { VRSTA_UREDJAJA } from '../../../shared/util/vrsta-uredjaja';
 import { AnketeStudentaStore } from '../data-access/ankete-studenta.store';
 import { CasApi } from '../data-access/cas.api';
 import { NalogApi } from '../data-access/nalog.api';
-import { opisSesije } from '../data-access/nalog.pravila';
 import { PrelazNaRacunar } from '../data-access/prelaz-na-racunar';
 import { NA_TEST_RACUNARA } from '../data-access/racunar.guard';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { CasIzvodjenje, CasUToku } from '../data-access/cas.models';
 import { opisUToku } from '../data-access/cas.pravila';
 import { jeTabCas, odbijenoNaRacunaru, putanjaPrijave, sledeciUpitTrakeMs, status } from '../data-access/portal.pravila';
+import { opisSesije } from '../data-access/uredjaj.pravila';
 import { AnketaListComponent } from '../ui/anketa-list.component';
 import { ZvonoNaloga } from '../ui/zvono-naloga.component';
 
