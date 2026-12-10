@@ -242,6 +242,11 @@ export class MockOnlineTestovi {
   readonly racunari: RacunarM[] = [];
   /** Koliko sledećih `PUT`/`DELETE …/mesto` odgovara 409 `Mesto se upravo menja; pokušaj ponovo.` (zaključavanje, spec 5.1 korak 3). */
   sukobMesta = 0;
+  /**
+   * Sledeći `PUT …/mesto` sa `potvrdi: true` upisuje mesto, a potvrdu ne radi: odgovor nosi `potvrda.greska` sa ovom porukom
+   * (spec 5.1 korak 10, „Mesto je sačuvano; indeks nije potvrđen: …“). Troši se jednim takvim zahtevom.
+   */
+  greskaPotvrdeMesta: string | null = null;
   private sledeciId = 900;
 
   constructor(private readonly o: OkruzenjeOnline) {}
@@ -1116,6 +1121,11 @@ export class MockOnlineTestovi {
       if (s) return s;
       this.smestiNaCiljne(tp.t, tp.pr, { ucionicaId: u.id, red: cmd.red, kolona: cmd.kolona });
       // potvrda posle upisa mesta: neuspeh ne poništava mesto, nego ide u `potvrda.greska` (5.1 korak 10)
+      if (cmd.potvrdi && this.greskaPotvrdeMesta !== null) {
+        const reason = this.greskaPotvrdeMesta;
+        this.greskaPotvrdeMesta = null;
+        return ok({ konzola: this.konzola(tp.t), potvrda: { greska: reason } });
+      }
       const g = cmd.potvrdi ? this.identitet(tp.t, tp.pr, { potvrdjen: true, napomena: cmd.napomena ?? null }) : null;
       return ok({ konzola: this.konzola(tp.t), potvrda: g ? { greska: (g.telo as { reason: string }).reason } : null });
     });

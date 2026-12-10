@@ -22,6 +22,15 @@ async function bezAnimacija(page: Page): Promise<void> {
     .toBe(0);
 }
 
+/** Panel dijaloga je donji list (spec 8.5, 8.6): pun po širini, prilepljen za dno prozora. */
+async function donjiList(page: Page): Promise<void> {
+  const vp = page.viewportSize()!;
+  const b = (await page.locator('.cdk-overlay-pane.gfs-donji-list').boundingBox())!;
+  expect(Math.round(b.x)).toBe(0);
+  expect(Math.round(b.width)).toBe(vp.width);
+  expect(Math.round(b.y + b.height)).toBe(vp.height);
+}
+
 async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
   await bezAnimacija(page);
   const rezultat = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
@@ -264,6 +273,59 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     await expect(page.locator('[data-cilj]')).toHaveCount(0);
     await expect(page.locator('[data-nerasp]')).toHaveCount(0);
     expect(mock.online.mestoStudenta(id)).toMatchObject({ ucionicaId: 1, red: 2, kolona: 1 });
+  });
+
+  test('telefon 360 × 740: „ko je ovde?“ je donji list; mesto sačuvano, a potvrda nije (`potvrda.greska`): poruka, pa „Potvrdi indeks“ sa kartice', async ({ page, mock }) => {
+    test.slow();
+    await page.setViewportSize({ width: 360, height: 740 });
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    mock.online.usaoStudent(id);
+    // server je upisao mesto, a potvrda posle upisa nije uspela (5.1 korak 10)
+    mock.online.greskaPotvrdeMesta = 'Potvrda posle završetka testa traži napomenu.';
+    await page.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    await expect(page.locator('[data-nerasp="1"]')).toBeVisible();
+
+    await page.locator('[data-mesto="1-2"]').click();
+    const koJeOvde = page.locator('mat-dialog-container').filter({ has: page.locator('[data-ko-je-ovde="1-2"]') });
+    await expect(koJeOvde).toBeVisible();
+    await donjiList(page);
+    // tap na red smešta i traži potvrdu indeksa (test traži potvrdu, indeks čeka)
+    await koJeOvde.locator('[data-kandidat="1"] [data-izaberi]').click();
+    await expect(page.locator('.snackbar-greska')).toContainText('Mesto je sačuvano; indeks nije potvrđen: Potvrda posle završetka testa traži napomenu.');
+    await expect(koJeOvde).toHaveCount(0);
+    const mesto = page.locator('[data-mesto="1-2"][data-student="1"]');
+    await expect(mesto).toBeVisible();
+    // kartica sa nepotvrđenim indeksom (na telefonu je to i čip „!“, pa se proverava naziv kartice)
+    await expect(mesto.locator('.kartica')).toHaveAttribute('aria-label', /indeks nije potvrđen/);
+    await expect(page.locator('[data-nerasp]')).toHaveCount(0);
+    expect(mock.zahteviZa(MESTO, 'PUT').map(z => z.telo)).toEqual([{ ucionicaId: 1, red: 1, kolona: 2, potvrdi: true }]);
+    expect(mock.online.mestoStudenta(id)).toMatchObject({ ucionicaId: 1, red: 1, kolona: 2 });
+    expect(mock.online.primerakStudenta(id)!.identitetPotvrdjen).toBeNull();
+    expect(mock.zahteviZa(IDENTITET, 'POST')).toHaveLength(0);
+    await page.locator('.snackbar-greska').getByRole('button', { name: 'Zatvori' }).click();
+    await expect(page.locator('.snackbar-greska')).toHaveCount(0);
+
+    // kartica sa nepotvrđenim indeksom -> donji list -> „Potvrdi indeks“ (jedan test: bez broja testova)
+    await mesto.locator('.kartica').click();
+    const kartica = page.locator('mat-dialog-container').filter({ has: page.locator('[data-zatvori-karticu]') });
+    await expect(kartica).toBeVisible();
+    await donjiList(page);
+    const potvrdi = kartica.locator('[data-radnja="potvrdi"]');
+    await expect(potvrdi).toHaveText('Potvrdi indeks');
+    // mera tek kad se završi animacija otvaranja (dijalog je dotad umanjen)
+    await bezAnimacija(page);
+    expect((await potvrdi.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await potvrdi.click();
+    await expect.poll(() => mock.zahteviZa(IDENTITET, 'POST').length).toBe(1);
+    await expect(potvrdi).toHaveCount(0);
+    await expect(kartica.locator('[data-identitet]')).toHaveText(/^Indeks potvrđen/);
+    expect(mock.online.primerakStudenta(id)!.identitetPotvrdjen).not.toBeNull();
+    await kartica.locator('[data-zatvori-karticu]').click();
+    await expect(kartica).toHaveCount(0);
+    await expect(mesto.locator('.kartica')).toBeFocused();
+    await expect(mesto.locator('.kartica')).not.toHaveAttribute('aria-label', /nije potvrđen/);
   });
 });
 

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
+import { posleOtvaranjaDijaloga } from './dijalog';
 import { expect, test } from './fixture';
 import { proveriKarticu, sacekajIzgled } from './kartica-provera';
 import { NOVA_PODESAVANJA, studentiNajgoreKartice, tipoviKolokvijuma } from './mock-online-testovi';
@@ -17,15 +18,79 @@ import type { MockApi } from './mock-api';
 
 const MESTO = /^test\/\d+\/online\/primerci\/\d+\/mesto$/;
 const IDENTITET = /^test\/\d+\/online\/primerci\/\d+\/identitet$/;
+const DETALJI = /^test\/\d+\/online\/primerci\/\d+\/detalji$/;
+const KONZOLA = /^test\/\d+\/online\/konzola$/;
+const PRODUZI = /^test\/\d+\/online\/produzi$/;
 
-async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
+async function bezAnimacija(page: Page): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).length), { timeout: 5_000 })
     .toBe(0);
-  const rezultat = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-  const ozbiljna = rezultat.violations.filter(v => v.impact === 'serious' || v.impact === 'critical')
+}
+
+/**
+ * axe (`wcag2a`, `wcag2aa`, `wcag21aa`, `wcag22aa`) bez serious/critical nalaza, cela strana ili samo `ukljuci` (otvoren dijalog: sloj
+ * CDK-a); `nested-interactive` (dugme „Potvrdi indeks“ uz `div.kartica[role=button]`, spec 8.6) ne sme ni sa manjim uticajem.
+ */
+async function bezOzbiljnihKrsenja(page: Page, ukljuci?: string): Promise<void> {
+  await bezAnimacija(page);
+  const axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']);
+  const rezultat = await (ukljuci ? axe.include(ukljuci) : axe).analyze();
+  const ozbiljna = rezultat.violations.filter(v => v.impact === 'serious' || v.impact === 'critical' || v.id === 'nested-interactive')
     .map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(' | ')}`);
   expect(ozbiljna).toEqual([]);
+}
+
+/** Raširena kartica (spec 8.5): `MatDialog` sa dugmetom X. */
+const rasirena = (page: Page) => page.locator('mat-dialog-container').filter({ has: page.locator('[data-zatvori-karticu]') });
+/** Dijalog „Klupa r · k: ko je ovde?“ (spec 8.6). */
+const koJeOvde = (page: Page) => page.locator('mat-dialog-container').filter({ has: page.locator('[data-ko-je-ovde]') });
+
+/** Boja teksta elementa je `--danger` (crveno, i dan i noć). */
+function crveno(el: Locator): Promise<boolean> {
+  return el.evaluate((e: HTMLElement) => {
+    const uzor = document.createElement('span');
+    uzor.style.color = 'var(--danger)';
+    e.appendChild(uzor);
+    const boja = getComputedStyle(uzor).color;
+    uzor.remove();
+    return getComputedStyle(e).color === boja;
+  });
+}
+
+/** Tab dok fokus ne stigne na `cilj` (najviše `koraka` puta): cilj je u redosledu tastature. */
+async function tabDo(page: Page, cilj: Locator, koraka = 30): Promise<void> {
+  for (let i = 0; i < koraka; i++) {
+    if (await cilj.evaluate(e => e === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  await expect(cilj).toBeFocused();
+}
+
+/** Svako vidljivo dugme u `koren` je visoko bar `min` px (spec 8.5: 44 px). */
+async function dugmadBar(koren: Locator, min: number): Promise<void> {
+  const visine = await koren.locator('button:visible').evaluateAll(els => els.map(e => ({
+    dugme: (e.getAttribute('data-radnja') ?? e.getAttribute('data-akcija') ?? e.getAttribute('aria-label') ?? e.textContent ?? '').trim(),
+    visina: Math.round(e.getBoundingClientRect().height * 10) / 10,
+  })));
+  expect(visine.length).toBeGreaterThan(0);
+  expect(visine.filter(x => x.visina < min - 0.5)).toEqual([]);
+}
+
+/** Panel dijaloga (`.cdk-overlay-pane`) je donji list: pun po širini, prilepljen za dno prozora. */
+async function donjiList(page: Page): Promise<void> {
+  const vp = page.viewportSize()!;
+  const b = (await page.locator('.cdk-overlay-pane.gfs-donji-list').boundingBox())!;
+  expect(Math.round(b.x)).toBe(0);
+  expect(Math.round(b.width)).toBe(vp.width);
+  expect(Math.round(b.y + b.height)).toBe(vp.height);
+}
+
+/** Primerak studenta (bilo kog, ne samo prijavljenog) na testu moka. */
+function primerak(mock: MockApi, testId: number, studentId: number) {
+  const p = mock.online.testovi.get(testId)?.primerci.find(x => x.studentId === studentId);
+  if (!p) throw new Error(`student ${studentId} nema primerak na testu ${testId}`);
+  return p;
 }
 
 test.describe('online testovi: Učionica uživo', () => {
@@ -189,6 +254,8 @@ test.describe('online testovi: Učionica uživo', () => {
       await bezOzbiljnihKrsenja(page);
       await page.locator('[data-prosiri]').click();
       await expect(page.locator('[data-traka]')).toBeVisible();
+      // pun ekran sa dugmetom „Potvrdi indeks“ uz `div.kartica[role=button]` (spec 8.6): bez `nested-interactive`
+      await expect(page.locator('[data-mesto="1-1"] button.potvrdi-indeks')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
     });
   }
@@ -236,6 +303,444 @@ test.describe('online testovi: Učionica uživo', () => {
       await expect(page.locator('[data-izlazak]').filter({ hasText: kraj }).first()).toBeVisible();
     }
     expect(mock.zahteviZa(/^test\/\d+\/online\/primerci\/\d+\/detalji$/, 'GET').length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+/*
+ * Raširena kartica, „ko je ovde?“, tastatura i Esc (spec 8.5, 8.6, 11.3; Review Focus 6), axe nad dijalozima i jednokratna ponuda
+ * starog rasporeda (spec 8.8). Dva testa istog dana u toku sa potvrdom indeksa: „Kolokvijum 1“ (zadaci, napravljen prvi, pa je ciljni
+ * primerak, spec 8.3) i „Kolokvijum 2“ (teorija).
+ */
+
+/** Dva testa u toku sa potvrdom indeksa; `studenti` su ušli u oba. */
+function dvaTesta(mock: MockApi, studenti: number[] = [1]): { zadaci: number; teorija: number } {
+  const zadaci = mock.online.napravi('U_TOKU', { tipTestaId: 1 }, NOVA_PODESAVANJA);
+  const teorija = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, NOVA_PODESAVANJA);
+  for (const s of studenti) {
+    mock.online.usaoNaTest(zadaci, s);
+    mock.online.usaoNaTest(teorija, s);
+  }
+  return { zadaci, teorija };
+}
+
+/** Isto mesto na oba testa (kao posle prenosa sa servera). */
+function sedi(mock: MockApi, t: { zadaci: number; teorija: number }, studentId: number, red: number, kolona: number,
+  opcije: { ucionicaId?: number; postavljeno?: string } = {}): void {
+  mock.online.postaviMesto(t.zadaci, studentId, red, kolona, opcije);
+  mock.online.postaviMesto(t.teorija, studentId, red, kolona, opcije);
+}
+
+const nule = (n: number, d = 2) => String(n).padStart(d, '0');
+/** Lokalno ISO vreme pre `sekundi` sa milisekundama (kao `postavljeno` servera). */
+function lokalnoPre(sekundi: number): string {
+  const d = new Date(Date.now() - sekundi * 1000);
+  return `${d.getFullYear()}-${nule(d.getMonth() + 1)}-${nule(d.getDate())}T${nule(d.getHours())}:${nule(d.getMinutes())}:${nule(d.getSeconds())}.${nule(d.getMilliseconds(), 3)}`;
+}
+
+/** Samo putanja i telo zabeleženog zahteva. */
+const putanjaITelo = (z: { putanja: string; telo: unknown }) => ({ putanja: z.putanja, telo: z.telo });
+
+/** Klik na karticu mesta `kljuc`: raširena kartica je otvorena i neprozirna. */
+async function otvori(page: Page, kljuc: string): Promise<Locator> {
+  await page.locator(`[data-mesto="${kljuc}"] .kartica`).click();
+  const d = rasirena(page);
+  await expect(d).toBeVisible();
+  await posleOtvaranjaDijaloga(page, d);
+  return d;
+}
+
+test.describe('online testovi: Učionica uživo, raširena kartica i „ko je ovde?“', () => {
+  test('sadržaj: „Napolju je sada od …“ crveno, izlasci najnoviji prvi, blok po testu, uređaj; jedan GET …/detalji po testu', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock);
+    mock.online.napoljeStudent(t.zadaci, 5, 1);
+    mock.online.izasaoStudent(t.teorija, 40, 1);
+    sedi(mock, t, 1, 2, 3);
+    primerak(mock, t.zadaci, 1).uredjaj = {
+      nacin: 'RACUNAR', opis: 'Chrome na Windowsu', racunar: { ucionicaId: 1, ucionica: 'Glavna učionica', red: 2, kolona: 3 },
+    };
+    primerak(mock, t.teorija, 1).uredjaj = { nacin: 'KOD', opis: null, racunar: null };
+    await page.goto('testovi/ucionica');
+    await expect(page.locator('[data-mesto="2-3"][data-student="1"] .kartica.van')).toBeVisible();
+
+    const d = await otvori(page, '2-3');
+    await expect(page.getByRole('dialog', { name: 'Ana Primerović' })).toBeVisible();
+    await expect(d.locator('h2')).toBeFocused();
+    await expect(d.locator('[data-mesto-kartice]')).toHaveText('Klupa 2 · 3 · Glavna učionica');
+    await expect(d.locator('[data-identitet]')).toHaveText('Indeks nije potvrđen');
+    await expect(d.locator('[data-radnja]')).toHaveText(['Potvrdi indeks (na 2 testa)', 'Premesti…', 'Ukloni sa mesta']);
+
+    // izlasci: SADA van „Kolokvijum 1“ (crveno), pa niz najnoviji prvi sa HH:MM:SS, pa zbir
+    const sada = d.locator('[data-napolju-sada]');
+    await expect(sada).toHaveCount(1);
+    await expect(sada).toHaveText(/^Napolju je sada od \d{2}:\d{2}:\d{2} \(0:\d{2}\) · Kolokvijum 1$/);
+    expect(await crveno(sada)).toBe(true);
+    const izlasci = d.locator('[data-izlazak]');
+    await expect(izlasci).toHaveCount(2);
+    await expect(izlasci.nth(0)).toHaveText(/^\d{2}:\d{2}:\d{2} · Kolokvijum 1 · napolju 0:\d{2} \(sada\) još je napolju$/);
+    await expect(izlasci.nth(1)).toHaveText(/^\d{2}:\d{2}:\d{2} · Kolokvijum 2 · 0:40$/);
+    await expect(d.locator('[data-zbir-izlazaka]')).toHaveText('2 izlaska · 40 s');
+
+    // blok po testu, sa detaljima sa servera (uređaj, ulazak) i mestom
+    const zadaci = d.locator(`[data-blok-testa="${t.zadaci}"]`);
+    const teorija = d.locator(`[data-blok-testa="${t.teorija}"]`);
+    await expect(d.locator('[data-blok-testa]')).toHaveCount(2);
+    await expect(zadaci.locator('h3')).toContainText('Kolokvijum 1');
+    await expect(teorija.locator('h3')).toContainText('Kolokvijum 2');
+    await expect(zadaci.locator('[data-stavka="uredjaj"]')).toHaveText('Računar: Chrome na Windowsu · Klupa 2 · 3 (Glavna učionica)');
+    await expect(teorija.locator('[data-stavka="uredjaj"]')).toHaveText('Uređaj: Telefon ili lični uređaj (kod)');
+    for (const b of [zadaci, teorija]) {
+      await expect(b.locator('[data-stavka="usao"]')).toHaveText(/^Ušao u \d{2}:\d{2}:\d{2}$/);
+      await expect(b.locator('[data-stavka="preostalo"]')).toHaveText(/^Preostalo \d+(:\d{2}){1,2}$/);
+      await expect(b.locator('[data-stavka="indeks"]')).toHaveText('Indeks: Nije potvrđen');
+      await expect(b.locator('[data-stavka="mesto"]')).toHaveText(/^Mesto: Klupa 2 · 3 · postavio nastavnik u \d{2}:\d{2}:\d{2}$/);
+      await expect(b.locator('[data-akcija]')).toHaveText(['Pogledaj rad', 'Produži', 'Označi „prepisivao“', 'Poništi']);
+    }
+
+    // jedan GET …/detalji po testu; konzole se osvežavaju (3 s), a potpis reda se ne menja, pa novih zahteva nema
+    const putanje = () => mock.zahteviZa(DETALJI, 'GET').map(z => z.putanja).sort();
+    expect(putanje()).toEqual([
+      `test/${t.zadaci}/online/primerci/${primerak(mock, t.zadaci, 1).primerakId}/detalji`,
+      `test/${t.teorija}/online/primerci/${primerak(mock, t.teorija, 1).primerakId}/detalji`,
+    ].sort());
+    const konzola = mock.zahteviZa(KONZOLA, 'GET').length;
+    await expect.poll(() => mock.zahteviZa(KONZOLA, 'GET').length, { timeout: 12_000 }).toBeGreaterThanOrEqual(konzola + 4);
+    expect(putanje()).toHaveLength(2);
+  });
+
+  test('zamka fokusa; Esc, pozadina i X zatvaraju, fokus se vraća na karticu', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock);
+    sedi(mock, t, 1, 2, 3);
+    await page.goto('testovi/ucionica');
+    const kartica = page.locator('[data-mesto="2-3"] .kartica');
+    await expect(kartica).toBeVisible();
+
+    const d = await otvori(page, '2-3');
+    await expect(d.locator('[data-stavka="usao"]')).toHaveCount(2);
+    const dugmad = d.locator('button:visible');
+    const prvo = d.locator('[data-zatvori-karticu]');
+    await dugmad.last().focus();
+    await page.keyboard.press('Tab');
+    await expect(prvo).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(dugmad.last()).toBeFocused();
+
+    for (const zatvori of ['Esc', 'pozadina', 'X'] as const) {
+      if (zatvori !== 'Esc') await otvori(page, '2-3');
+      if (zatvori === 'Esc') await page.keyboard.press('Escape');
+      else if (zatvori === 'pozadina') await page.mouse.click(4, 4);
+      else await prvo.click();
+      await expect(page.locator('mat-dialog-container'), zatvori).toHaveCount(0);
+      await expect(kartica, zatvori).toBeFocused();
+    }
+  });
+
+  test('pun ekran 1280 × 720: panel ugaonog mesta je ceo u prozoru, centar što bliže mestu; Esc zatvara samo karticu', async ({ page, mock }) => {
+    test.slow();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const t = dvaTesta(mock, [1, 2]);
+    sedi(mock, t, 1, 1, 1);
+    sedi(mock, t, 2, 5, 3);
+    await page.goto('testovi/ucionica');
+    await expect(page.locator('[data-mesto="5-3"][data-student="2"]')).toBeVisible();
+    await page.locator('[data-prosiri]').click();
+    const traka = page.locator('[data-traka]');
+    await expect(traka).toBeVisible();
+
+    for (const kljuc of ['1-1', '5-3']) {
+      const d = await otvori(page, kljuc);
+      await expect(d.locator('[data-stavka="usao"]')).toHaveCount(2);
+      await bezAnimacija(page);
+      const m = (await page.locator(`[data-mesto="${kljuc}"] .kartica`).boundingBox())!;
+      const panel = page.locator('.cdk-overlay-pane.gfs-rasirena-kartica');
+      // ResizeObserver panela ga pomera kad stignu detalji: poslednji položaj
+      await expect.poll(async () => {
+        const p = (await panel.boundingBox())!;
+        const osa = (pocetak: number, velicina: number, v: number, ukupno: number) =>
+          Math.round(Math.max(16, Math.min(pocetak + velicina / 2 - v / 2, ukupno - 16 - v)));
+        return Math.abs(p.x - osa(m.x, m.width, p.width, 1280)) <= 2 && Math.abs(p.y - osa(m.y, m.height, p.height, 720)) <= 2;
+      }, { message: kljuc }).toBe(true);
+      const p = (await panel.boundingBox())!;
+      expect(p.x, kljuc).toBeGreaterThanOrEqual(16 - 1);
+      expect(p.y, kljuc).toBeGreaterThanOrEqual(16 - 1);
+      expect(p.x + p.width, kljuc).toBeLessThanOrEqual(1280 - 16 + 1);
+      expect(p.y + p.height, kljuc).toBeLessThanOrEqual(720 - 16 + 1);
+      await page.keyboard.press('Escape');
+      await expect(d).toHaveCount(0);
+      await expect(traka).toBeVisible();
+    }
+  });
+
+  test('„Produži“: dijalog ostaje otvoren i pokazuje „Produženo +5 min“ samo na tom testu', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock);
+    sedi(mock, t, 1, 2, 3);
+    await page.goto('testovi/ucionica');
+    const d = await otvori(page, '2-3');
+    const zadaci = d.locator(`[data-blok-testa="${t.zadaci}"]`);
+    const produzi = zadaci.locator('[data-akcija="produzi"]');
+    await produzi.click();
+    const unos = page.locator('app-unos-dialog');
+    await expect(unos).toBeVisible();
+    await expect(unos.locator('[data-unos]')).toHaveValue('5');
+    await unos.locator('[data-potvrdi]').click();
+    await expect(unos).toHaveCount(0);
+    await expect(zadaci.locator('[data-stavka="produzeno"]')).toHaveText('Produženo +5 min');
+    await expect(d).toBeVisible();
+    await expect(d.locator(`[data-blok-testa="${t.teorija}"] [data-stavka="produzeno"]`)).toHaveCount(0);
+    expect(mock.zahteviZa(PRODUZI, 'POST').map(putanjaITelo)).toEqual([
+      { putanja: `test/${t.zadaci}/online/produzi`, telo: { minuti: 5, primerakId: primerak(mock, t.zadaci, 1).primerakId } },
+    ]);
+    await expect(produzi).toBeFocused();
+  });
+
+  test('„Premesti…“: traka, tap na slobodno mesto je tačno jedan PUT …/mesto; „Odustani“ ne šalje ništa', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock);
+    sedi(mock, t, 1, 1, 1);
+    await page.goto('testovi/ucionica');
+    await expect(page.locator('[data-mesto="1-1"][data-student="1"]')).toBeVisible();
+
+    let d = await otvori(page, '1-1');
+    await d.locator('[data-radnja="premesti"]').click();
+    await expect(d).toHaveCount(0);
+    const status = page.locator('[data-ponuda] [role="status"]');
+    await expect(status).toHaveText('Premesti Ana Primerović: klikni slobodno mesto.');
+    await expect(page.locator('[data-cilj]')).toHaveCount(14);
+    await expect(page.locator('[data-cilj][data-mesto="2-2"]')).toHaveAttribute('aria-label', 'Klupa 2 · 2: slobodno mesto. Premesti Ana Primerović ovde');
+    await page.locator('[data-ponuda-odustani]').click();
+    await expect(page.locator('[data-cilj]')).toHaveCount(0);
+    await expect(status).toHaveText('');
+    expect(mock.zahteviZa(MESTO)).toEqual([]);
+
+    d = await otvori(page, '1-1');
+    await d.locator('[data-radnja="premesti"]').click();
+    await expect(page.locator('[data-cilj]')).toHaveCount(14);
+    await page.locator('[data-cilj][data-mesto="2-2"]').click();
+    await expect(page.locator('[data-mesto="2-2"][data-student="1"]')).toBeVisible();
+    await expect(page.locator('[data-mesto="1-1"][data-student]')).toHaveCount(0);
+    await expect(page.locator('[data-cilj]')).toHaveCount(0);
+    expect(mock.zahteviZa(MESTO).map(putanjaITelo)).toEqual([{
+      putanja: `test/${t.zadaci}/online/primerci/${primerak(mock, t.zadaci, 1).primerakId}/mesto`,
+      telo: { ucionicaId: 1, red: 2, kolona: 2, potvrdi: false },
+    }]);
+    expect(mock.online.mestoStudenta(t.teorija, 1)).toMatchObject({ ucionicaId: 1, red: 2, kolona: 2 });
+  });
+
+  test('telefon 360 × 740: „ko je ovde?“ (pretraga „kis“, jedan PUT sa potvrdom), kartica je donji list, „Potvrdi indeks“', async ({ page, mock }) => {
+    test.slow();
+    await page.setViewportSize({ width: 360, height: 740 });
+    Object.assign(mock.podaci.studenti.find(s => s.id === 3)!, { prezime: 'Kiš' });
+    const t = dvaTesta(mock, [1, 3, 4]);
+    sedi(mock, t, 1, 2, 1);
+    await page.goto('testovi/ucionica');
+    const ana = page.locator('[data-mesto="2-1"][data-student="1"] .kartica');
+    await expect(ana).toHaveAttribute('aria-label', /indeks nije potvrđen/);
+
+    // „ko je ovde?“ kao donji list; pretraga bez dijakritika; tap na red smešta i potvrđuje indeks jednim pozivom
+    await page.locator('[data-mesto="1-1"]').click();
+    const k = koJeOvde(page);
+    await expect(k).toBeVisible();
+    await donjiList(page);
+    await expect(k.locator('[data-kandidat]')).toHaveCount(2);
+    await k.locator('[data-trazi]').fill('kis');
+    await expect(k.locator('[data-kandidat]')).toHaveCount(1);
+    await k.locator('[data-kandidat="3"] [data-izaberi]').click();
+    await expect(page.locator('.snackbar-uspeh')).toContainText('Vesna Kiš: Klupa 1 · 1, indeks potvrđen.');
+    await expect(k).toHaveCount(0);
+    await expect(page.locator('[data-mesto="1-1"][data-student="3"]')).toBeVisible();
+    expect(mock.zahteviZa(MESTO, 'PUT').map(putanjaITelo)).toEqual([{
+      putanja: `test/${t.zadaci}/online/primerci/${primerak(mock, t.zadaci, 3).primerakId}/mesto`,
+      telo: { ucionicaId: 1, red: 1, kolona: 1, potvrdi: true },
+    }]);
+    expect(primerak(mock, t.zadaci, 3).identitetPotvrdjen).not.toBeNull();
+    await expect(page.locator('.snackbar-uspeh')).toHaveCount(0, { timeout: 10_000 });
+
+    // kartica sa nepotvrđenim indeksom: donji list, dugmad ≥ 44 px, „Potvrdi indeks“ ≥ 48 px
+    await ana.click();
+    const d = rasirena(page);
+    await expect(d).toBeVisible();
+    await posleOtvaranjaDijaloga(page, d);
+    await donjiList(page);
+    await expect(d.locator('[data-stavka="usao"]')).toHaveCount(2);
+    // mera tek kad se završi animacija otvaranja (dijalog je dotad umanjen)
+    await bezAnimacija(page);
+    await dugmadBar(d, 44);
+    const potvrdi = d.locator('[data-radnja="potvrdi"]');
+    await expect(potvrdi).toHaveText('Potvrdi indeks (na 2 testa)');
+    expect((await potvrdi.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await potvrdi.click();
+    await expect.poll(() => mock.zahteviZa(IDENTITET, 'POST').length).toBe(2);
+    await expect(d.locator('[data-identitet]')).toHaveText(/^Indeks potvrđen/);
+    await expect(potvrdi).toHaveCount(0);
+  });
+
+  test('tastatura: Tab do kartice, Enter otvara, Escape zatvara i fokus je na kartici; u punom ekranu Tab do „Potvrdi indeks“ i Enter', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock);
+    sedi(mock, t, 1, 1, 1);
+    await page.goto('testovi/ucionica');
+    const kartica = page.locator('[data-mesto="1-1"] .kartica');
+    await expect(kartica).toBeVisible();
+
+    await page.locator('[data-prosiri]').focus();
+    await tabDo(page, kartica, 60);
+    await page.keyboard.press('Enter');
+    const d = rasirena(page);
+    await expect(d).toBeVisible();
+    await expect(d.locator('h2')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(d).toHaveCount(0);
+    await expect(kartica).toBeFocused();
+
+    // pun ekran: dugme „Potvrdi indeks“ je posle kartice u redosledu tastature; Enter potvrđuje na oba testa, fokus ostaje na kartici
+    await page.locator('[data-prosiri]').click();
+    const traka = page.locator('[data-traka]');
+    await expect(traka).toBeVisible();
+    const dugme = page.locator('[data-mesto="1-1"] button.potvrdi-indeks');
+    await expect(dugme).toBeVisible();
+    await expect(dugme).toHaveAccessibleName('Potvrdi indeks: Ana Primerović');
+    await tabDo(page, dugme, 60);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => mock.zahteviZa(IDENTITET, 'POST').length).toBe(2);
+    await expect(dugme).toHaveCount(0);
+    await expect(kartica).toBeFocused();
+    await expect(page.locator('mat-dialog-container')).toHaveCount(0);
+    await expect(traka).toBeVisible();
+  });
+
+  test('escZatvaraSamoRasirenuKarticu: u punom ekranu Esc zatvara samo raširenu karticu, fokus na kartici ispod', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock);
+    sedi(mock, t, 1, 1, 1);
+    await page.goto('testovi/ucionica');
+    await page.locator('[data-prosiri]').click();
+    const traka = page.locator('[data-traka]');
+    await expect(traka).toBeVisible();
+    const d = await otvori(page, '1-1');
+    await page.keyboard.press('Escape');
+    await expect(d).toHaveCount(0);
+    await expect(traka).toBeVisible();
+    await expect(page.locator('[data-pun]')).toHaveCount(1);
+    await expect(page.locator('[data-mesto="1-1"] .kartica')).toBeFocused();
+  });
+
+  test('escSaDugmetaZatvaraPunEkran: Esc sa fokusom na „Potvrdi indeks“ (bez sloja) zatvara pun ekran i ne potvrđuje', async ({ page, mock }) => {
+    test.slow();
+    const t = dvaTesta(mock);
+    sedi(mock, t, 1, 1, 1);
+    await page.goto('testovi/ucionica');
+    await page.locator('[data-prosiri]').click();
+    const traka = page.locator('[data-traka]');
+    await expect(traka).toBeVisible();
+    const dugme = page.locator('[data-mesto="1-1"] button.potvrdi-indeks');
+    await dugme.focus();
+    await expect(dugme).toBeFocused();
+    await expect(page.locator('.cdk-overlay-container .cdk-overlay-pane')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(traka).toHaveCount(0);
+    await expect(page.locator('[data-pun]')).toHaveCount(0);
+    await expect(page.locator('[data-prosiri]')).toBeFocused();
+    expect(mock.zahteviZa(IDENTITET, 'POST')).toEqual([]);
+  });
+
+  for (const tema of ['dan', 'noć'] as const) {
+    for (const ekran of [{ ime: 'desktop', width: 1280, height: 800 }, { ime: 'telefon', width: 360, height: 740 }] as const) {
+      test(`axe, ${tema}, ${ekran.ime}: raširena kartica sa „Na ovom mestu je i“ i „ko je ovde?“`, async ({ page, mock }) => {
+        test.slow();
+        await page.setViewportSize({ width: ekran.width, height: ekran.height });
+        await page.emulateMedia({ colorScheme: tema === 'noć' ? 'dark' : 'light' });
+        mock.online.ucionice.push({ id: 2, naziv: 'Računarska 2', redovi: 4, kolone: 3 });
+        const t = dvaTesta(mock, [1, 2, 3, 4]);
+        mock.online.napoljeStudent(t.zadaci, 20, 1);
+        mock.online.izasaoStudent(t.teorija, 75, 1);
+        // Ana i Bojan na istom mestu (Ana poslednja): „+1“ i „Na ovom mestu je i“; Vesna potvrđena bez mesta; Goran u drugoj učionici
+        sedi(mock, t, 2, 2, 3, { postavljeno: lokalnoPre(600) });
+        sedi(mock, t, 1, 2, 3);
+        primerak(mock, t.zadaci, 3).identitetPotvrdjen = lokalnoPre(300).slice(0, 19);
+        primerak(mock, t.teorija, 3).identitetPotvrdjen = lokalnoPre(300).slice(0, 19);
+        sedi(mock, t, 4, 1, 1, { ucionicaId: 2 });
+        await page.goto('testovi/ucionica');
+        await expect(page.locator('[data-mesto="2-3"][data-student="1"]')).toBeVisible();
+
+        const d = await otvori(page, '2-3');
+        if (ekran.ime === 'telefon') await donjiList(page);
+        await expect(d.locator('[data-ostali] [data-na-mestu="2"]')).toBeVisible();
+        await expect(d.locator('[data-stavka="usao"]')).toHaveCount(2);
+        await expect(d.locator('[data-napolju-sada]')).toHaveCount(1);
+        await bezOzbiljnihKrsenja(page, '.cdk-overlay-container');
+        await page.keyboard.press('Escape');
+        await expect(d).toHaveCount(0);
+
+        await page.locator('[data-mesto="1-1"]').click();
+        const k = koJeOvde(page);
+        await expect(k).toBeVisible();
+        if (ekran.ime === 'telefon') await donjiList(page);
+        await expect(k.locator('[data-kandidat="3"] [data-potvrdjen]')).toHaveText('indeks ✓');
+        await expect(k.locator('[data-kandidat="4"][data-deo="druga-ucionica"] [data-sada-u]')).toContainText('Računarska 2');
+        await posleOtvaranjaDijaloga(page, k);
+        await bezOzbiljnihKrsenja(page, '.cdk-overlay-container');
+      });
+    }
+  }
+});
+
+test.describe('online testovi: Učionica uživo, stari raspored iz pregledača (spec 8.8)', () => {
+  test.beforeEach(async ({ page, mock }) => {
+    mock.online.napravi('U_TOKU', { tipTestaId: 1 }, NOVA_PODESAVANJA);
+    // samo pri prvom otvaranju kartice (ponovno učitavanje ne vraća stare ključeve)
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('e2e-stari-raspored')) return;
+      sessionStorage.setItem('e2e-stari-raspored', '1');
+      localStorage.setItem('gfs.ucionica-uzivo.v1', JSON.stringify({ redovi: 8, kolone: 4, tabla: 'dole', mesta: { '1-1': 1 } }));
+      localStorage.setItem('gfs.ucionica.raspored.v1.77', JSON.stringify({ redovi: 3, kolone: 3, tabla: 'levo', mesta: {} }));
+      localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica');
+    });
+  });
+
+  const kljucevi = (page: Page) => page.evaluate(() => ({
+    uzivo: localStorage.getItem('gfs.ucionica-uzivo.v1'),
+    test: localStorage.getItem('gfs.ucionica.raspored.v1.77'),
+    tabla: localStorage.getItem('gfs.ucionica.tabla.v1'),
+    prikaz: localStorage.getItem('gfs.konzola-prikaz.v1'),
+  }));
+
+  test('„Postavi“: jedna ponuda 8 × 4, PUT /ucionice/1, stari ključevi obrisani, tabla preneta', async ({ page, mock }) => {
+    await page.goto('testovi/ucionica');
+    const traka = page.locator('[data-stari-raspored]');
+    await expect(traka.locator('[role="status"]')).toHaveText(
+      'Ovaj pregledač je pamtio raspored 8 × 4 (klupa × računara u redu). Postavi „Glavna učionica“ na 8 × 4?');
+    await expect(page.locator('[data-mesto]')).toHaveCount(15);
+    await traka.locator('[data-stari-postavi]').click();
+    await expect(traka).toHaveCount(0);
+    await expect(page.locator('[data-mesto]')).toHaveCount(32);
+    expect(mock.zahteviZa('ucionice/1', 'PUT').map(z => z.telo)).toEqual([{ naziv: 'Glavna učionica', redovi: 8, kolone: 4 }]);
+    const k = await kljucevi(page);
+    expect(k.uzivo).toBeNull();
+    expect(k.test).toBeNull();
+    expect(JSON.parse(k.tabla ?? 'null')).toEqual({ 1: 'dole' });
+    expect(k.prikaz).toBe('ucionica');
+    await expect(page.locator('[data-rotiraj]')).toContainText('tabla: dole');
+
+    await page.reload();
+    await expect(page.locator('[data-mesto]')).toHaveCount(32);
+    await expect(page.locator('[data-stari-raspored]')).toHaveCount(0);
+    expect(mock.zahteviZa('ucionice/1', 'PUT')).toHaveLength(1);
+  });
+
+  test('„Ne“: bez PUT-a, stari ključevi obrisani, učionica ostaje 5 × 3', async ({ page, mock }) => {
+    await page.goto('testovi/ucionica');
+    const traka = page.locator('[data-stari-raspored]');
+    await expect(traka).toBeVisible();
+    await traka.locator('[data-stari-ne]').click();
+    await expect(traka).toHaveCount(0);
+    await expect(page.locator('[data-mesto]')).toHaveCount(15);
+    expect(mock.zahteviZa('ucionice/1', 'PUT')).toEqual([]);
+    const k = await kljucevi(page);
+    expect(k.uzivo).toBeNull();
+    expect(k.test).toBeNull();
+    expect(k.prikaz).toBe('ucionica');
   });
 });
 
