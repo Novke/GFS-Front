@@ -62,6 +62,8 @@ export function tabIzUrla(url: string): TabNaloga {
  *   odjava samo ovog pregledača, pa `/test`), jer pregledač u učionici može da drži tuđu zaostalu sesiju;
  * - ispod nje traka „Prijavljen: Ime · <opis>” sa „Odjavi se” (`opisSesije`): na računaru za svaku sesiju osim RACUNAR, na
  *   telefonu samo za kratku sesiju. Bez `role="status"`: sadržaj je stalan, a ne vest.
+ * - Obe čekaju `SesijaStudenta.ja`; na računaru ga ljuska sama pita kad strana nije Početna ili Ja (`ucitajJa`), da vraćena kartica
+ *   pregledača u učionici (npr. `/nalog/predmet/3`) ne pokazuje tuđi nalog bez njih. Telefon ne dobija nov zahtev.
  */
 @Component({
   selector: 'app-nalog-tabovi',
@@ -193,6 +195,7 @@ export class NalogTabovi {
 
   private naCasu = false;
   private zahtev: Subscription | null = null;
+  private zahtevJa: Subscription | null = null;
   private tajmer: ReturnType<typeof setTimeout> | null = null;
   private broj429 = 0;
   private gotovo = false;
@@ -212,6 +215,7 @@ export class NalogTabovi {
     this.router.events.pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed(destroyRef)).subscribe(e => {
       const pre = this.tab();
       this.url.set(e.urlAfterRedirects);
+      this.ucitajJa();
       if (this.tab() === 'cas') {
         this.stani();
         this.izvodjenje.set(null);
@@ -230,10 +234,32 @@ export class NalogTabovi {
       this.gotovo = true;
       this.dokument.removeEventListener('visibilitychange', slusalac);
       this.stani();
+      this.zahtevJa?.unsubscribe();
     });
+    this.ucitajJa();
     if (this.tab() !== 'cas') {
       this.upit();
     }
+  }
+
+  /**
+   * Računar (T21): kartica „Radiš test u učionici?” i traka „Odjavi se” crtaju se tek kad je `SesijaStudenta.ja` poznat, a njega
+   * čitaju samo Početna, Ja i `/test`. Pregledač u učionici koji posle restarta vrati karticu na `/nalog/predmet/3` ili `/nalog/cas`
+   * (zajedno sa kolačićem) bi inače pokazivao tuđi nalog bez njih, pa ljuska tada sama pita `GET ja`: jednom, i ponovo tek na
+   * sledećoj strani ljuske ako nije uspelo (401 obrađuje upit časa ljuske ili strana Čas). Odgovor sa sesijom RACUNAR vodi na test
+   * (efekat u konstruktoru). Telefon ne pita: kartice tamo nema, a njegova mreža (i čekiranje cele učionice iza jednog NAT-a) ostaje
+   * ista; Početna i Ja ga čitaju same.
+   */
+  private ucitajJa(): void {
+    const tab = this.tab();
+    if (this.gotovo || this.vrsta !== 'racunar' || this.sesija.ja() !== null || tab === 'pocetna' || tab === 'ja'
+      || (this.zahtevJa && !this.zahtevJa.closed)) {
+      return;
+    }
+    this.zahtevJa = this.nalog.ja().subscribe({
+      next: ja => this.sesija.ja.set(ja),
+      error: () => undefined,
+    });
   }
 
   /** RACUNAR sesija: „Nisi ti? Odjavi“ odjavljuje ovaj računar i vraća na `/test` za sledećeg studenta. */

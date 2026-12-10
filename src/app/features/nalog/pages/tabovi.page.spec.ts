@@ -17,6 +17,8 @@ const CAS = 'api/public/nalog/cas';
 const ZVONO = 'api/public/nalog/obavestenja';
 /** Kartica „Radiš test u učionici?” u ljusci (T21, spec 5.2): pita samo na računaru, za sesiju koja nije RACUNAR. */
 const TEST_U_TOKU = 'api/public/nalog/test-u-toku';
+/** Na računaru ljuska sama čita `ja` kad ga nijedna strana još nije pročitala (kartica i traka „Odjavi se” zavise od njega). */
+const JA = 'api/public/nalog/ja';
 
 @Component({ template: '<h2>strana</h2>' })
 class Strana {}
@@ -321,12 +323,15 @@ describe('NalogTabovi', () => {
       localStorage.clear();
     });
 
-    it('bez studenta (ja još nije poznat): nema kartice ni zahteva', async () => {
+    it('bez studenta (ja još nije poznat): nema kartice ni zahteva dok ljuska ne sazna ko je prijavljen', async () => {
       vrsta = 'racunar';
       await harness.navigateByUrl('/nalog/predmeti');
       http.expectOne(CAS).flush({});
+      http.expectOne(JA).flush(null, { status: 503, statusText: 'Service Unavailable' });
+      harness.detectChanges();
       http.expectNone(TEST_U_TOKU);
       expect(document.querySelector('app-test-u-toku-kartica')).toBeNull();
+      expect(odjavaTraka()).toBeNull();
     });
 
     it('naRacunaru false: nema kartice', async () => {
@@ -342,6 +347,75 @@ describe('NalogTabovi', () => {
       kartica()!.querySelector<HTMLButtonElement>('[data-test-u-toku-dugme]')!.click();
       expect(prelaz.pokreni).toHaveBeenCalledOnce();
       expect(prelaz.odjavi).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ljuska sama čita `ja` na računaru (T21: pregledač u učionici vraćen na stranu van Početne i Ja)', () => {
+    it.each(['/nalog/predmet/3', '/nalog/cas', '/nalog/predmeti'])('računar, %s: jedan GET ja, pa kartica i traka „Odjavi se”', async url => {
+      vrsta = 'racunar';
+      await harness.navigateByUrl(url);
+      if (url !== '/nalog/cas') {
+        http.expectOne(CAS).flush({});
+      }
+      http.expectOne(JA).flush(student('KOD', true));
+      harness.detectChanges();
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: true });
+      harness.detectChanges();
+      expect(kartica()).not.toBeNull();
+      expect(odjavaTraka()?.textContent).toContain('· do zatvaranja pregledača');
+      expect(TestBed.inject(SesijaStudenta).ja()?.ime).toBe('Ana');
+      // sledeća strana ljuske ne pita ponovo
+      await harness.navigateByUrl('/nalog/predmeti');
+      http.match(CAS).forEach(r => r.flush({}));
+      http.expectNone(JA);
+    });
+
+    it.each(['/nalog/pocetna', '/nalog/ja'])('računar, %s: ljuska ne pita (strana čita `ja` sama)', async url => {
+      vrsta = 'racunar';
+      await harness.navigateByUrl(url);
+      http.expectOne(CAS).flush({});
+      http.expectNone(JA);
+    });
+
+    it('telefon: ljuska ne pita GET ja (mreža telefona i čekiranje cele učionice ostaju isti)', async () => {
+      await harness.navigateByUrl('/nalog/predmet/3');
+      http.expectOne(CAS).flush({});
+      http.expectNone(JA);
+    });
+
+    it('poznat `ja`: ljuska ne pita', async () => {
+      vrsta = 'racunar';
+      TestBed.inject(SesijaStudenta).ja.set(student('KOD'));
+      await harness.navigateByUrl('/nalog/predmet/3');
+      http.expectOne(CAS).flush({});
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: false });
+      http.expectNone(JA);
+    });
+
+    it('neuspeh (mreža): bez trake, ponovo tek na sledećoj strani ljuske', async () => {
+      vrsta = 'racunar';
+      await harness.navigateByUrl('/nalog/predmet/3');
+      http.expectOne(CAS).flush({});
+      http.expectOne(JA).error(new ProgressEvent('error'));
+      harness.detectChanges();
+      expect(odjavaTraka()).toBeNull();
+      http.expectNone(JA);
+      await harness.navigateByUrl('/nalog/cas');
+      http.expectOne(JA).flush(student('LTI'));
+      harness.detectChanges();
+      expect(odjavaTraka()?.textContent).toContain('· preko Moodle-a');
+      http.expectOne(TEST_U_TOKU).flush({ naRacunaru: false });
+    });
+
+    it('RACUNAR bez oznake u pregledaču: odgovor `ja` vodi nazad na test', async () => {
+      vrsta = 'racunar';
+      await harness.navigateByUrl('/nalog/cas');
+      http.expectOne(ZVONO).flush({ novo: false, stavke: [] });
+      http.expectOne(JA).flush(student('RACUNAR'));
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe('/nalog/test');
+      expect(TestBed.inject(SesijaStudenta).racunarUPregledacu()).toBe(true);
+      localStorage.clear();
     });
   });
 });

@@ -6,10 +6,12 @@ import type { StudentJa } from './nalog.models';
 const KLJUC_RACUNARA = 'gfs-racunar';
 
 /**
- * Poslednji `GET api/public/nalog/ja` u ovom tabu (postavljaju ga Početna, Ja i strana `/test`), bez sopstvenog zahteva. Iz njega
+ * Poslednji `GET api/public/nalog/ja` u ovom tabu (postavljaju ga Početna, Ja, strana `/test` i, samo na računaru, ljuska tabova
+ * kad ga nijedna strana još nije pročitala), bez sopstvenog zahteva. Iz njega
  * ljuska tabova zna da je sesija **RACUNAR** (prijava računara u laboratoriji, online testovi faza 2): tada nema ponude za
- * instalaciju ni push-a, a stalno stoji „Prijavljen: Ime · Nisi ti? Odjavi“. Ograničenje: traka se pojavi tek kad je `ja`
- * poznat (Početna ga čita odmah posle prijave, pa je to praktično uvek).
+ * instalaciju ni push-a, a stalno stoji „Prijavljen: Ime · Nisi ti? Odjavi“. Ograničenje: trake i kartica „Radiš test u učionici?”
+ * pojave se tek kad je `ja` poznat (Početna ga čita odmah posle prijave, a na računaru i ljuska na svakoj strani, pa je to
+ * praktično uvek; telefon koji uđe pravo na drugu stranu ljuske čeka Početnu ili Ja).
  *
  * Oznaka računara (9.12.2026, računar vidi samo test): strana `/test` je postavlja posle prijave računara, a briše je svaka odjava
  * računara i izbor testa kad sesija nije RACUNAR. Čuvar `samoTestNaRacunaru` po njoj šalje računar na test i kad `ja` još nije

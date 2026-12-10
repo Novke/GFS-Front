@@ -53,7 +53,8 @@ export const NALOG_RUTE: Route[] = [
   },
   {
     path: '',
-    // svaka strana ljuske (i prelaz između tabova): jedan `GET ja` po tabu pregledača, posle iz `SesijaStudenta`
+    // svaka strana ljuske (i prelaz između tabova); čuvar ne šalje zahtev: odlučuje po `SesijaStudenta.ja` ili oznaci računara,
+    // a `ja` čitaju Početna, Ja i, na računaru kad ga nema, sama ljuska (jedan `GET ja`)
     canActivateChild: [samoTestNaRacunaru],
     loadComponent: () => import('./pages/tabovi.page').then(x => x.NalogTabovi),
     children: [
