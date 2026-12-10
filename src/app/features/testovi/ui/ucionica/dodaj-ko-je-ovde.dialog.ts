@@ -168,20 +168,28 @@ export class DodajKoJeOvdeDialog {
    * Smešta studenta (jedan poziv). Posle uspeha zatvara dijalog sa odgovorom i javlja „Ana Kiš: Klupa 2 · 3[, indeks potvrđen].“; kad je
    * mesto upisano, a potvrda nije uspela, javlja grešku kroz red grešaka. Greška poziva ostavlja dijalog otvoren (poruku daje interceptor).
    * Odgovor koji stigne posle zatvaranja (Esc) i dalje javlja ishod, ali ne zatvara ponovo.
+   *
+   * Tap pravi tačno jedan poziv (spec 8.6): posle odgovora `salje` ostaje `true`, jer se dijalog još zatvara (izlazna animacija), a spisak
+   * se posle zamene konzole već pomerio, pa bi dupli tap smestio drugog studenta na isto mesto. Dijalog koji se zatvara (ili je zatvoren)
+   * ne šalje ništa. Dugmad se opet otvaraju samo posle greške, ili kad se poziv završi bez odgovora.
    */
   izaberi(st: StudentUcionice, potvrdi: boolean): void {
-    if (this.salje()) return;
+    if (this.salje() || this.ref.getState() !== MatDialogState.OPEN) return;
     this.salje.set(true);
     const ime = `${st.ime} ${st.prezime}`;
+    let odgovoreno = false;
     this.p.postavi(st, potvrdi).pipe(take(1)).subscribe({
       next: odg => {
+        odgovoreno = true;
         if (this.ref.getState() === MatDialogState.OPEN) this.ref.close(odg);
         const greska = odg.potvrda?.greska;
         if (greska) this.obavestenja.greska(`Mesto je sačuvano; indeks nije potvrđen: ${greska}`);
         else this.obavestenja.uspeh(potvrdi ? `${ime}: ${this.p.naziv}, indeks potvrđen.` : `${ime}: ${this.p.naziv}.`);
       },
       error: () => this.salje.set(false),
-      complete: () => this.salje.set(false),
+      complete: () => {
+        if (!odgovoreno) this.salje.set(false);
+      },
     });
   }
 

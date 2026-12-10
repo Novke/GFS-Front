@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { MatIconRegistry } from '@angular/material/icon';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 import { Mock, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationStore } from '../../../../core/state/notification.store';
@@ -307,6 +307,37 @@ describe('DodajKoJeOvdeDialog', () => {
     tok.complete();
     await p.fixture.whenStable();
     expect(p.ref.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('posle odgovora dugmad ostaju onemogućena dok se dijalog zatvara, a drugi tap (dupli tap) ne šalje drugi poziv', async () => {
+    const postavi = vi.fn<Postavi>(() => of(odgovor()));
+    const p = await napravi(podaci({ postavi }));
+    red(p, 1).querySelector<HTMLButtonElement>('button[data-izaberi]')!.click();
+    await p.fixture.whenStable();
+    expect(postavi).toHaveBeenCalledTimes(1);
+    expect(p.fixture.componentInstance.salje()).toBe(true);
+    expect([...p.el.querySelectorAll<HTMLButtonElement>('li button')].every(b => b.disabled)).toBe(true);
+    p.fixture.componentInstance.izaberi(st(3), false);
+    expect(postavi).toHaveBeenCalledTimes(1);
+    expect(p.ref.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('dijalog koji se zatvara (Esc) ne šalje ništa ni kad poziv nije u toku', async () => {
+    const postavi = vi.fn<Postavi>(() => of(odgovor()));
+    const p = await napravi(podaci({ postavi }));
+    p.ref.close();
+    p.fixture.componentInstance.izaberi(st(1), true);
+    expect(postavi).not.toHaveBeenCalled();
+    expect(p.uspeh).not.toHaveBeenCalled();
+  });
+
+  it('poziv se završi bez odgovora: dijalog ostaje otvoren i dugmad opet rade', async () => {
+    const postavi = vi.fn<Postavi>(() => EMPTY);
+    const p = await napravi(podaci({ postavi }));
+    red(p, 1).querySelector<HTMLButtonElement>('button[data-izaberi]')!.click();
+    await p.fixture.whenStable();
+    expect(p.ref.close).not.toHaveBeenCalled();
+    expect([...p.el.querySelectorAll<HTMLButtonElement>('li button')].some(b => b.disabled)).toBe(false);
   });
 
   it('greška poziva (npr. 409): dijalog ostaje otvoren, dugmad opet rade, dijalog ne piše svoju poruku (to radi interceptor)', async () => {
