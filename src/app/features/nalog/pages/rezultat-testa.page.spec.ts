@@ -83,8 +83,27 @@ describe('RezultatTestaPage', () => {
     fixture.detectChanges();
     await stabilno();
     expect(zavrsi).toHaveBeenCalledTimes(1);
+    expect(el().querySelector('app-rezultat-testa')).toBeNull(); // rezultat testa 11 se ne prikazuje kao rezultat testa 12
     http.expectOne('api/public/nalog/testovi/12/rezultat?pregled=1').flush({ ...REZULTAT, testId: 12 });
     await stabilno();
     expect([...new Map(posete.map(p => [p.poseta, p.objekatId])).values()]).toEqual([11, 12]);
+  });
+
+  it('404 za jedan test, pa uspeh za sledeći u istoj strani: rezultat bez stare greške, tačno jedan merač i to za drugi test', async () => {
+    await otvori();
+    http.expectOne('api/public/nalog/testovi/11/rezultat?pregled=1')
+      .flush({ reason: 'Nije pronađeno.' }, { status: 404, statusText: 'Not Found' });
+    await stabilno();
+    expect(el().querySelector('[data-greska]')).not.toBeNull();
+    fixture.componentRef.setInput('id', '12');
+    fixture.detectChanges();
+    await stabilno();
+    expect(el().querySelector('[data-greska]')).toBeNull(); // stara greška ne ostaje dok se novi rezultat učitava
+    http.expectOne('api/public/nalog/testovi/12/rezultat?pregled=1').flush({ ...REZULTAT, testId: 12 });
+    await stabilno();
+    expect(el().querySelector('[data-greska]')).toBeNull();
+    expect(el().querySelector('app-rezultat-testa')).not.toBeNull();
+    expect(new Set(posete.map(p => p.poseta)).size).toBe(1);
+    expect(posete.every(p => p.vrsta === 'REZULTAT_TESTA' && p.objekatId === 12)).toBe(true);
   });
 });

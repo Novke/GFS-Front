@@ -203,7 +203,11 @@ export class MaterijalPage {
     return iframe;
   }
 
-  /** Prvo učitavanje okvira koji je još na strani: server je zabeležio otvaranje, pa merač sme da šalje (spec 4.2). */
+  /**
+   * Prvo učitavanje okvira koji je još na strani: server je zabeležio otvaranje, pa merač sme da šalje (spec 4.2).
+   * Prvi `load` stiže i kad `/prikaz` odgovori 401/403/404; to ne smeta, jer server tada nema zabeleženo otvaranje
+   * (posetu odbacuje sa 204), a 401/403 zaustavljaju merač.
+   */
   private zapocniMerenje(f: FajlKratko, iframe: HTMLIFrameElement): void {
     if (this.okvirMaterijala !== iframe) {
       return;

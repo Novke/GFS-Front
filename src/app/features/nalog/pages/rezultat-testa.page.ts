@@ -60,6 +60,9 @@ export class RezultatTestaPage {
         this.zahtev?.unsubscribe();
         this.merac?.zavrsi();
         this.merac = null;
+        // Nov :id u istoj strani: ni greška ni rezultat prethodnog testa ne ostaju dok se učitava novi.
+        this.greska.set(null);
+        this.r.set(null);
         this.zahtev = this.api.rezultat(id, true).subscribe({
           next: r => {
             this.r.set(r);
