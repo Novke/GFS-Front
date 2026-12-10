@@ -1,25 +1,27 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { Observable, Subscription } from 'rxjs';
+import { EMPTY, Observable, Subscription, finalize, tap } from 'rxjs';
 
+import { NotificationStore } from '../../../core/state/notification.store';
 import { StatusChip } from '../../../shared/ui/status-chip';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
-import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
+import { KonzolaTesta, PostavljenoMesto, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
   KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, jeVanTestaSada, vanTestaTekst, vremeIzIso,
 } from '../data-access/online.pravila';
+import { PrimerakDialog } from './primerak-dialog';
 import { RacunarDialog } from './racunar-dialog';
 import { RadnjeTesta } from './radnje-testa';
-import { PonudaMesta } from './ucionica/ponuda-mesta';
-import {
-  PrikazKonzole, imaSlobodnihMesta, rasporedKljuc, sacuvajPrikaz, ucitajPrikaz, ucitajRaspored, usliBezMesta,
-} from './ucionica/ucionica.model';
+import { kratakNaziv, porukaPotvrde } from './ucionica-uzivo/ucionica-uzivo.model';
+import { PonudaMesta, SmestiNaMesto } from './ucionica/ponuda-mesta';
+import { PrikazKonzole, imaSlobodnihMesta, sacuvajPrikaz, ucitajPrikaz, usliBezMesta } from './ucionica/ucionica.model';
 import { Ucionica, UcionicaPrekidac, UcionicaRadnja } from './ucionica/ucionica';
+import { UcioniceStanje } from './ucionica/ucionice-stanje';
 import { PracenjeUlazaka } from './ucionica/ulasci';
 
 /** Ušao, nije poništen, a indeks nije potvrđen (isto što broji server u `cekajuPotvrdu`). */
@@ -51,10 +53,14 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
  *
  * Izlasci: red studenta koji je ukupno bio van testa bar `PRAG_IZLASKA_S` s je narandžast (tokeni upozorenja), a oznaka
  * „⚠ izašao N× (X s)“ podebljana; brojač „Izlazili: N“ (bar jedan izlazak) filtrira kao „Čekaju potvrdu“.
+ *
+ * Mesta (spec 8.2, 8.3): učionice daje `UcioniceStanje` (jedno za stranu), mesta su u konzoli (`StudentKonzole.mesto`). Smeštanje i
+ * uklanjanje idu na server (`PUT`/`DELETE …/mesto`), a odgovor zamenjuje konzolu; greška (npr. 409) ostavlja poslednju konzolu.
  */
 @Component({
   selector: 'app-online-konzola',
   imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac, PonudaMesta],
+  providers: [UcioniceStanje],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (k(); as k) {
@@ -84,8 +90,8 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
         }
       </div>
       @if (prikaz() === 'ucionica') {
-        <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
-                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
+        <app-ucionica [testId]="testId()" [konzola]="k" [naziv]="naziv()" [sadaMs]="sada() + pomak()" [pracenje]="pracenje()"
+                      [postavi]="postaviFn" (radnja)="ucionicaRadnja($event)" />
       } @else {
       <div class="tabela-okvir">
         <table class="tabela">
@@ -160,8 +166,8 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
         </table>
       </div>
       <!-- ponuda „Gde sedi?“ u prikazu Tabela: neblokirajući pop-up u uglu, ne uzima fokus -->
-      <app-ponuda-mesta [student]="ponudjen()" [studenti]="k.studenti" [kljuc]="rasporedKljuc(testId())" [jos]="josPonude()"
-                        (kasnije)="pracenje().skloni($event)" (postavljen)="postavljenIzPonude($event)" (otvoriUcionicu)="otvoriUcionicu()" />
+      <app-ponuda-mesta [student]="ponudjen()" [studenti]="k.studenti" [ucionica]="ucioniceStanje.izabrana()" [jos]="josPonude()"
+                        (kasnije)="pracenje().skloni($event)" (smesti)="smestiIzPonude($event)" (otvoriUcionicu)="otvoriUcionicu()" />
       }
       <mat-menu #meni="matMenu">
         <ng-template matMenuContent let-s="s">
@@ -234,9 +240,13 @@ export class OnlineKonzola {
   private readonly radnje = inject(RadnjeTesta);
   private readonly dialog = inject(MatDialog);
   private readonly dokument = inject(DOCUMENT);
+  private readonly obavestenja = inject(NotificationStore);
+  protected readonly ucioniceStanje = inject(UcioniceStanje);
   protected readonly k = signal<KonzolaTesta | null>(null);
-  private readonly pomak = signal(0);
-  private readonly sada = signal(Date.now());
+  protected readonly pomak = signal(0);
+  protected readonly sada = signal(Date.now());
+  /** studenti čija izmena mesta upravo traje (dupli klik ili prevlačenje ne šalju drugi zahtev) */
+  private readonly menjaMesto = new Set<number>();
   protected readonly formatPoena = formatPoena;
   private zahtev?: Subscription;
   protected readonly stanjePrimerka = (s: StudentKonzole) => NAZIV_STANJA_PRIMERKA[s.stanje];
@@ -244,13 +254,12 @@ export class OnlineKonzola {
   private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());
-  protected readonly rasporedKljuc = rasporedKljuc;
   /** ponuda „Gde sedi?“ (jedna po testu; živi dok je konzola otvorena, i kad se menja prikaz) */
   protected readonly pracenje = computed(() => {
     this.testId();
     return new PracenjeUlazaka();
   });
-  /** ušli bez mesta i ima li slobodnih mesta, po rasporedu iz pregledača pri poslednjem osvežavanju */
+  /** ušli bez mesta (`mesto == null` ili van veličine izabrane učionice) i ima li slobodnih mesta, pri poslednjoj konzoli */
   private readonly bezMesta = signal<{ ids: readonly number[]; slobodno: boolean }>({ ids: [], slobodno: false });
   private readonly redPonude = computed(() => this.pracenje().aktivni(this.bezMesta().ids));
   /** student kome se u prikazu Tabela nudi mesto (u prikazu Učionica ponudu prikazuje mreža) */
@@ -260,8 +269,9 @@ export class OnlineKonzola {
     return this.k()?.studenti.find(s => s.studentId === id) ?? null;
   });
   protected readonly josPonude = computed(() => (this.ponudjen() ? this.redPonude().length - 1 : 0));
-  protected readonly vremeStudenta = (s: StudentKonzole): string => this.vreme(s);
-  protected readonly vanTekstStudenta = (s: StudentKonzole): string => this.vanTekst(s);
+  /** `PUT …/mesto` za dijalog „ko je ovde?“ u Učionici (dijalog sam javlja ishod) */
+  protected readonly postaviFn = (studentId: number, red: number, kolona: number, potvrdi: boolean): Observable<PostavljenoMesto> =>
+    this.postaviMesto(studentId, red, kolona, potvrdi);
   protected readonly dugoIzlazio = dugoIzlazio;
   protected readonly vanSada = vanSada;
   /** filter „Čekaju potvrdu“ ili „Izlazili“ (jedan u isto vreme; drugi klik na isti ga skida) */
@@ -279,10 +289,7 @@ export class OnlineKonzola {
   }
 
   constructor() {
-    const upit = () => {
-      if (this.dokument.visibilityState === 'hidden' || (this.zahtev && !this.zahtev.closed)) return;
-      this.zahtev = this.api.konzola(this.testId(), { tiho: true }).subscribe({ next: k => this.primi(k), error: () => undefined });
-    };
+    const upit = () => this.upit();
     const t = setInterval(upit, KONZOLA_MS);
     const tik = setInterval(() => this.sada.set(Date.now()), 1_000);
     const slusalac = () => upit();
@@ -297,6 +304,17 @@ export class OnlineKonzola {
       this.testId();
       queueMicrotask(upit);
     });
+    // druga izabrana učionica (ili prvi spisak): ponuda „Gde sedi?“ se računa nad njom
+    effect(() => {
+      this.ucioniceStanje.izabrana();
+      const k = untracked(this.k);
+      if (k) untracked(() => this.proveriUlaske(k));
+    });
+  }
+
+  private upit(): void {
+    if (this.dokument.visibilityState === 'hidden' || (this.zahtev && !this.zahtev.closed)) return;
+    this.zahtev = this.api.konzola(this.testId(), { tiho: true }).subscribe({ next: k => this.primi(k), error: () => undefined });
   }
 
   private primi(k: KonzolaTesta): void {
@@ -308,18 +326,51 @@ export class OnlineKonzola {
     }
   }
 
-  /** posle svakog osvežavanja: ko je ušao bez mesta prvi put (od otvaranja konzole) ide u red ponude „Gde sedi?“ */
+  /** posle svake konzole: ko je ušao bez mesta prvi put (od otvaranja konzole) ide u red ponude „Gde sedi?“; ko dobije mesto ispada */
   private proveriUlaske(k: KonzolaTesta): void {
-    const r = ucitajRaspored(this.testId());
-    const ids = usliBezMesta(k.studenti, r).map(s => s.studentId);
+    const u = this.ucioniceStanje.izabrana();
+    const ids = usliBezMesta(k.studenti, u).map(s => s.studentId);
     this.pracenje().azuriraj(ids);
-    this.bezMesta.set({ ids, slobodno: imaSlobodnihMesta(r, k.studenti) });
+    this.bezMesta.set({ ids, slobodno: u ? imaSlobodnihMesta(u, k.studenti) : false });
   }
 
-  protected postavljenIzPonude(studentId: number): void {
-    this.pracenje().skloni(studentId);
-    const k = this.k();
-    if (k) this.proveriUlaske(k);
+  /**
+   * `PUT …/mesto` na primerak studenta u izabranoj učionici; odgovor zamenjuje konzolu. Osvežavanje koje upravo leti se prekida (njegov
+   * odgovor bi mogao biti stariji). Bez studenta ili učionice: ništa.
+   */
+  private postaviMesto(studentId: number, red: number, kolona: number, potvrdi: boolean): Observable<PostavljenoMesto> {
+    const s = this.k()?.studenti.find(x => x.studentId === studentId);
+    const u = this.ucioniceStanje.izabrana();
+    if (!s || !u) return EMPTY;
+    this.zahtev?.unsubscribe();
+    return this.api.postaviMesto(this.testId(), s.primerakId, { ucionicaId: u.id, red, kolona, potvrdi }).pipe(tap(o => this.primi(o.konzola)));
+  }
+
+  /** Smeštanje iz ponude, prevlačenja ili „Premesti…“; grešku (npr. 409) javlja interceptor, a mreža ostaje kakvu je dala poslednja konzola. */
+  private smesti(studentId: number, red: number, kolona: number, potvrdi: boolean): void {
+    if (this.menjaMesto.has(studentId)) return;
+    this.menjaMesto.add(studentId);
+    this.postaviMesto(studentId, red, kolona, potvrdi).pipe(finalize(() => this.menjaMesto.delete(studentId))).subscribe({
+      next: o => {
+        if (o.potvrda?.greska) this.obavestenja.greska(`Mesto je sačuvano; indeks nije potvrđen: ${o.potvrda.greska}`);
+      },
+      error: () => undefined,
+    });
+  }
+
+  private ukloniMesto(studentId: number): void {
+    const s = this.k()?.studenti.find(x => x.studentId === studentId);
+    if (!s || this.menjaMesto.has(studentId)) return;
+    this.menjaMesto.add(studentId);
+    this.zahtev?.unsubscribe();
+    this.api.ukloniMesto(this.testId(), s.primerakId).pipe(finalize(() => this.menjaMesto.delete(studentId))).subscribe({
+      next: k => this.primi(k),
+      error: () => undefined,
+    });
+  }
+
+  protected smestiIzPonude(e: SmestiNaMesto): void {
+    this.smesti(e.studentId, e.red, e.kolona, false);
   }
 
   protected otvoriUcionicu(): void {
@@ -369,16 +420,38 @@ export class OnlineKonzola {
     this.akcija(this.radnje.povuci(this.testId(), s));
   }
 
-  /** Radnje sa kartice u prikazu „Učionica“: iste metode kao red tabele. */
+  /** Radnje sa kartice i mreže u prikazu „Učionica“: iste metode kao red tabele, plus mesto i pregled primerka. */
   protected ucionicaRadnja(r: UcionicaRadnja): void {
     switch (r.vrsta) {
-      case 'potvrdi': this.potvrdi(r.student); break;
+      case 'potvrdi': this.potvrdiSaUcionice(r.student); break;
       case 'povuci': this.povuci(r.student); break;
       case 'produzi': this.produzi(r.student); break;
       case 'vrati': this.vrati(r.student); break;
       case 'ponisti': this.ponisti(r.student); break;
-      case 'prepisivao': this.prepisivao(r.student, r.vrednost ?? false); break;
+      case 'prepisivao': this.prepisivao(r.student, r.vrednost); break;
+      case 'pogledaj': this.pogledaj(r.student); break;
+      case 'smesti': this.smesti(r.studentId, r.red, r.kolona, r.potvrdi); break;
+      case 'ukloni-mesto': this.ukloniMesto(r.studentId); break;
     }
+  }
+
+  /** „Potvrdi indeks“ sa kartice: isti poziv kao u tabeli, plus poruka „Indeks potvrđen: Ana Kiš (Teorija).“ */
+  private potvrdiSaUcionice(s: StudentKonzole): void {
+    this.radnje.potvrdi(this.testId(), s, !!this.k()?.smena.zatvorena).subscribe({
+      next: k => {
+        this.primi(k);
+        const ishod = { testId: this.testId(), kratak: kratakNaziv(this.naziv()), greska: null };
+        this.obavestenja.uspeh(porukaPotvrde(`${s.ime} ${s.prezime}`, [ishod]).tekst);
+      },
+      error: () => undefined,
+    });
+  }
+
+  /** „Pogledaj“ sa raširene kartice: pregled primerka; posle izmene u njemu konzola se odmah osvežava. */
+  private pogledaj(s: StudentKonzole): void {
+    PrimerakDialog.otvori(this.dialog, this.testId(), s.primerakId).subscribe(izmenjen => {
+      if (izmenjen) this.upit();
+    });
   }
 
   protected prijaviRacunar(): void {

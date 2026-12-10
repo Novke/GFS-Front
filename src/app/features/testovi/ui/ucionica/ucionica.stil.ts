@@ -6,7 +6,7 @@
 export const STIL_UCIONICE = `
     :host { display: block; }
     .tiho { color: var(--ink-2); }
-    .podesavanja { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 10px; font-size: 13px; color: var(--ink-2); }
+    .podesavanja { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; font-size: 13px; color: var(--ink-2); }
     .podesavanja label { display: flex; align-items: center; gap: 6px; }
     .podesavanja input { width: 56px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
     .nerasp { margin-bottom: 12px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -27,9 +27,6 @@ export const STIL_UCIONICE = `
       grid-template-rows: repeat(var(--redova, 5), var(--visina-mesta, 9.5rem)); gap: 8px; }
     /* preko celog ekrana (fixed, iznad shell-a; CDK overlay je na 1000): sva mesta staju bez skrolovanja */
     .koren.pun { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg); color: var(--ink); }
-    .traka { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; }
-    .traka .naslov { font-size: 15px; }
-    .razmak { flex: 1; }
     .pun .okvir { flex: 1; min-height: 0; }
     .pun .mreza-okvir { overflow: hidden; padding: 0; }
     .pun .mreza { height: 100%; gap: 4px; grid-template-columns: repeat(var(--kolone, 3), minmax(0, 1fr)); grid-template-rows: repeat(var(--redova, 5), minmax(0, 1fr)); }
@@ -62,4 +59,17 @@ export const STIL_PONUDE = `
     .mesto.prazno.cilj { border: 2px dashed var(--primary); background: var(--primary-soft); color: var(--primary-soft-ink); }
     .mesto.prazno.cilj .tiho { color: var(--primary-soft-ink); font-weight: 600; }
     @media (prefers-reduced-motion: reduce) { .nerasp li.novo { animation: none; } }
+`;
+
+/**
+ * Traka punog ekrana (jedan red: zbirovi se skraćuju sa „…“, pun tekst je u `title`, dugmad se ne skupljaju), napomena uz polja veličine
+ * i red „U učionici „…“: N“ ispod trake „Nisu raspoređeni“. Poseban stil zbog budžeta stila komponente (4 kB).
+ */
+export const STIL_TRAKE = `
+    .traka { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 12px; font-size: 14px; }
+    .traka > * { flex-shrink: 0; }
+    .traka .naslov { font-size: 15px; }
+    .traka .zbirovi { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .napomena { flex-basis: 100%; margin: 0; font-size: 12px; }
+    .druga { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 13px; }
 `;

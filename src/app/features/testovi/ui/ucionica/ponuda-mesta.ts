@@ -1,29 +1,35 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import { StudentKonzole } from '../../data-access/online.models';
-import {
-  Raspored, celijeMreze, dimenzijeEkrana, postavi, sacuvajRasporedPoKljucu, ucitajRasporedPoKljucu,
-} from './ucionica.model';
+import type { UcionicaInfo } from '../../../../core/api/ucionice.models';
+import { MestoInfo, StudentKonzole } from '../../data-access/online.models';
+import { Raspored, celijeMreze, dimenzijeEkrana, rasporedIzServera, ucitajTablu } from './ucionica.model';
 
 /** Ono što ponuda prikazuje o studentu. */
 export type StudentPonude = Pick<StudentKonzole, 'studentId' | 'ime' | 'prezime' | 'indeks'>;
 
 export const tekstPonude = (s: StudentPonude): string => `Ušao: ${s.prezime} ${s.ime} (${s.indeks}). Gde sedi?`;
 
+/** Šta traka nudi: novog studenta bez mesta („Gde sedi?“) ili premeštanje sa raširene kartice („Premesti…“). */
+export type RezimPonude = 'gde-sedi' | 'premesti';
+
 /**
- * Traka ponude u prikazu Učionica (i u „Proširi“, i na strani Učionica uživo): „Ušao: Kiš Ana (GD1). Gde sedi? Klikni slobodno
- * mesto.“, brojač „još N“ i „Kasnije“. Tekst je u `role="status"` koji postoji i kad nema ponude, pa čitač ekrana javi novog
- * studenta jednom, a fokus ostaje gde je bio.
+ * Traka ponude u prikazu Učionica (i u „Proširi“, i na strani Učionica uživo). `gde-sedi`: „Ušao: Kiš Ana (GD1). Gde sedi? Klikni
+ * slobodno mesto.“, brojač „još N“ i „Kasnije“. `premesti`: „Premesti Ana Kiš: klikni slobodno mesto.“ i „Odustani“. Tekst je u
+ * `role="status"` koji postoji i kad nema ponude, pa čitač ekrana javi novog studenta jednom, a fokus ostaje gde je bio.
  */
 @Component({
   selector: 'app-ucionica-ponuda',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ponuda" [class.ima]="student()" data-ponuda>
-      <span role="status">{{ student() ? tekst() + ' Klikni slobodno mesto.' : '' }}</span>
+      <span role="status">{{ tekst() }}</span>
       @if (student(); as s) {
-        @if (jos() > 0) { <span class="jos" data-ponuda-jos>još {{ jos() }}</span> }
-        <button type="button" class="dugme" (click)="kasnije.emit(s.studentId)" data-ponuda-kasnije>Kasnije</button>
+        @if (rezim() === 'premesti') {
+          <button type="button" class="dugme" (click)="odustani.emit()" data-ponuda-odustani>Odustani</button>
+        } @else {
+          @if (jos() > 0) { <span class="jos" data-ponuda-jos>još {{ jos() }}</span> }
+          <button type="button" class="dugme" (click)="kasnije.emit(s.studentId)" data-ponuda-kasnije>Kasnije</button>
+        }
       }
     </div>
   `,
@@ -40,14 +46,25 @@ export class UcionicaPonuda {
   readonly student = input<StudentPonude | null>(null);
   /** koliko još čeka posle ovog */
   readonly jos = input(0);
+  readonly rezim = input<RezimPonude>('gde-sedi');
   readonly kasnije = output<number>();
-  protected readonly tekst = computed(() => { const s = this.student(); return s ? tekstPonude(s) : ''; });
+  /** samo u režimu `premesti` */
+  readonly odustani = output<void>();
+  protected readonly tekst = computed(() => {
+    const s = this.student();
+    if (!s) return '';
+    return this.rezim() === 'premesti' ? `Premesti ${s.ime} ${s.prezime}: klikni slobodno mesto.` : `${tekstPonude(s)} Klikni slobodno mesto.`;
+  });
 }
 
+/** Klik na slobodno mesto u pop-upu; mesto upisuje roditelj (`PUT …/mesto`), pop-up ne menja ništa sam. */
+export interface SmestiNaMesto { studentId: number; red: number; kolona: number; }
+
 /**
- * Neblokirajući pop-up u uglu (prikaz Tabela konzole): „Ušao: Kiš Ana (GD1). Gde sedi?“ i mala mreža učionice u istoj orijentaciji,
- * sa slobodnim mestima na klik. Ne krade fokus (nije dijalog); tekst je `role="status"`. Raspored čita i piše pod `kljuc`
- * (isti `localStorage` kao prikaz Učionica), pa postavljen student odmah ima mesto i tamo.
+ * Neblokirajući pop-up u uglu (prikaz Tabela konzole): „Ušao: Kiš Ana (GD1). Gde sedi?“ i mala mreža izabrane učionice u istoj
+ * orijentaciji (strana table iz pregledača), sa slobodnim mestima na klik. Ne krade fokus (nije dijalog); tekst je `role="status"`.
+ * Zauzeta mesta su mesta studenata sa servera (`mesto` iz konzole); klik samo javlja mesto (`smesti`), a mreža se menja tek kad
+ * stigne nova konzola.
  */
 @Component({
   selector: 'app-ponuda-mesta',
@@ -56,16 +73,17 @@ export class UcionicaPonuda {
     <!-- status postoji i bez ponude: čitač ekrana javi novog studenta jednom, fokus se ne pomera -->
     <span role="status" class="sr-only">{{ tekst() }}</span>
     @if (student(); as st) {
+    @if (raspored(); as r) {
     <aside class="kutija" aria-labelledby="ponuda-naslov" data-ponuda-kutija>
       <p id="ponuda-naslov" class="naslov" aria-hidden="true">{{ tekst() }}</p>
-      <div class="okvir" [class]="'okvir o-' + raspored().tabla">
+      <div class="okvir" [class]="'okvir o-' + r.tabla">
         <div class="mreza" role="group" aria-label="Slobodna mesta" [style.--kolone]="ekran().kolona" [style.--redova]="ekran().redova">
           @for (c of celije(); track c.kljuc) {
             @if (c.student) {
               <span class="mesto zauzeto" [style.grid-row]="c.ekranRed" [style.grid-column]="c.ekranKolona" aria-hidden="true"></span>
             } @else {
               <button type="button" class="mesto slobodno" [style.grid-row]="c.ekranRed" [style.grid-column]="c.ekranKolona"
-                      [attr.aria-label]="c.naziv + ': postavi ' + ime()" [attr.data-ponuda-mesto]="c.kljuc" (click)="postaviNa(c.kljuc)">
+                      [attr.aria-label]="c.naziv + ': postavi ' + ime()" [attr.data-ponuda-mesto]="c.kljuc" (click)="postaviNa(c.red, c.kolona)">
                 {{ c.red }}·{{ c.kolona }}
               </button>
             }
@@ -80,6 +98,7 @@ export class UcionicaPonuda {
         <button type="button" class="dugme glavno" (click)="otvoriUcionicu.emit()" data-ponuda-ucionica>Otvori Učionicu</button>
       </div>
     </aside>
+    }
     }
   `,
   styles: `
@@ -110,32 +129,31 @@ export class UcionicaPonuda {
 export class PonudaMesta {
   /** `null`: nema ponude (ostaje samo prazan status) */
   readonly student = input<StudentPonude | null>(null);
-  /** svi studenti sa spiska (mesto studenta kog nema na spisku je slobodno, kao u mreži) */
-  readonly studenti = input.required<readonly Pick<StudentKonzole, 'studentId'>[]>();
-  /** ključ rasporeda u `localStorage` */
-  readonly kljuc = input.required<string>();
+  /** svi studenti sa spiska, sa mestom sa servera (mesto studenta kog nema na spisku je slobodno, kao u mreži) */
+  readonly studenti = input.required<readonly { studentId: number; mesto?: MestoInfo | null }[]>();
+  /** izabrana učionica (`UcioniceStanje`); `null` dok spisak učionica nije učitan: tada nema mreže */
+  readonly ucionica = input<UcionicaInfo | null>(null);
   readonly jos = input(0);
   readonly kasnije = output<number>();
   readonly otvoriUcionicu = output<void>();
-  /** javlja `studentId` posle postavljanja (raspored je već sačuvan) */
-  readonly postavljen = output<number>();
+  readonly smesti = output<SmestiNaMesto>();
 
-  /** čita se ponovo za svakog novog studenta (raspored je mogao da se promeni u prikazu Učionica) */
-  protected readonly raspored = linkedSignal<Raspored>(() => {
+  /** strana table se čita ponovo za svakog novog studenta (mogla je da se promeni u prikazu Učionica) */
+  protected readonly raspored = computed<Raspored | null>(() => {
     this.student();
-    return ucitajRasporedPoKljucu(this.kljuc());
+    const u = this.ucionica();
+    return u ? rasporedIzServera(u, ucitajTablu(u.id), this.studenti()) : null;
   });
-  protected readonly ekran = computed(() => dimenzijeEkrana(this.raspored().tabla, this.raspored().redovi, this.raspored().kolone));
-  protected readonly celije = computed(() => celijeMreze(this.raspored(), this.studenti()));
+  protected readonly ekran = computed(() => {
+    const r = this.raspored();
+    return r ? dimenzijeEkrana(r.tabla, r.redovi, r.kolone) : { redova: 0, kolona: 0 };
+  });
+  protected readonly celije = computed(() => { const r = this.raspored(); return r ? celijeMreze(r, this.studenti()) : []; });
   protected readonly tekst = computed(() => { const s = this.student(); return s ? tekstPonude(s) : ''; });
   protected readonly ime = computed(() => { const s = this.student(); return s ? `${s.ime} ${s.prezime}` : ''; });
 
-  protected postaviNa(kljuc: string): void {
+  protected postaviNa(red: number, kolona: number): void {
     const s = this.student();
-    if (!s) return;
-    const r = postavi(ucitajRasporedPoKljucu(this.kljuc()), kljuc, s.studentId);
-    sacuvajRasporedPoKljucu(this.kljuc(), r);
-    this.raspored.set(r);
-    this.postavljen.emit(s.studentId);
+    if (s) this.smesti.emit({ studentId: s.studentId, red, kolona });
   }
 }

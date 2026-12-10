@@ -341,12 +341,19 @@ export function jeUsao(s: Pick<StudentKonzole, 'stanje'>): boolean {
   return s.stanje === 'CEKA' || s.stanje === 'RADI' || s.stanje === 'PREDAO';
 }
 
-/** Ušli studenti bez mesta u vidljivoj mreži, redom spiska. */
-export function usliBezMesta<T extends Pick<StudentKonzole, 'studentId' | 'stanje'>>(studenti: readonly T[], r: Raspored): T[] {
-  return nerasporedjeni(studenti.filter(jeUsao), r);
+/**
+ * Ušli studenti „bez mesta“ za izabranu učionicu `u`, redom spiska: `mesto == null` iz konzole, ili mesto u `u` van njene veličine koju prikaz
+ * zna (spec 8.2). Ko sedi u drugoj učionici nije „bez mesta“ (ispod trake ga broji „U učionici „…“: N“). Pre prvog spiska učionica (`u == null`)
+ * važi samo `mesto == null`.
+ */
+export function usliBezMesta<T extends Pick<StudentKonzole, 'studentId' | 'stanje'> & { mesto?: MestoInfo | null }>(
+  studenti: readonly T[], u: GraniceUcionice | null,
+): T[] {
+  return studenti.filter(s => jeUsao(s) && (s.mesto == null || (!!u && s.mesto.ucionicaId === u.id && !mestoUUcionici(s.mesto, u))));
 }
 
-/** Ima bar jedno mesto bez studenta sa spiska (mesto studenta kog nema na spisku je slobodno, kao u mreži). */
-export function imaSlobodnihMesta(r: Raspored, studenti: readonly Pick<StudentKonzole, 'studentId'>[]): boolean {
-  return celijeMreze(r, studenti).some(c => c.student === null);
+/** Ima bar jedno mesto učionice `u` bez studenta (broje se različita mesta u `u` i unutar njene veličine; ostala mesta se ne broje). */
+export function imaSlobodnihMesta(u: GraniceUcionice, studenti: readonly { mesto?: MestoInfo | null }[]): boolean {
+  const zauzeta = new Set(studenti.filter(s => mestoUUcionici(s.mesto, u)).map(s => kljucMesta(s.mesto!.red, s.mesto!.kolona)));
+  return zauzeta.size < u.redovi * u.kolone;
 }

@@ -1,13 +1,14 @@
 import { signal } from '@angular/core';
 
 /**
- * Ponuda „Gde sedi?“ (Učionica jednog testa i Učionica uživo): pri svakom osvežavanju konzole roditelj javlja ušle studente bez mesta.
+ * Ponuda „Gde sedi?“ (Učionica jednog testa i Učionica uživo): pri svakom osvežavanju konzole roditelj javlja ušle studente bez mesta
+ * („bez mesta“ = `mesto == null` iz konzole ili mesto van veličine izabrane učionice, `usliBezMesta`; mesto menja samo server).
  * Ko se tu pojavi prvi put, ide na kraj reda ponude; red se nudi jedan po jedan (glava reda), sa brojačem ostalih.
  * - Prvo osvežavanje je polazno stanje: ko je već ušao pre otvaranja strane ne iskače (stoji u traci „Nisu raspoređeni“).
  * - Svaki student se nudi najviše jednom po otvaranju strane: „Kasnije“ ga skida iz reda, a ostaje u traci bez novog iskakanja
  *   (i kad ga nastavnik kasnije skine sa mesta).
- * - Ko u međuvremenu dobije mesto (ili više nije ušao bez mesta) izlazi iz reda pri sledećem osvežavanju; prikaz ga skriva odmah,
- *   jer red filtrira trenutnim spiskom bez mesta (`aktivni`).
+ * - Ko u međuvremenu dobije mesto na serveru (nastavnik, računar ili drugi uređaj) izlazi iz reda pri sledećem osvežavanju; prikaz
+ *   ga skriva odmah, jer red filtrira trenutnim spiskom bez mesta (`aktivni`).
  */
 export class PracenjeUlazaka {
   /** `studentId` redom ponude */
