@@ -1,19 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
-import { EMPTY, Observable, of, switchMap } from 'rxjs';
+import { EMPTY, Observable, finalize, of, switchMap, tap } from 'rxjs';
 
 import { NotificationStore } from '../../../core/state/notification.store';
 import { EmptyState, SkeletonRows } from '../../../shared/ui/list-states';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
-import { KonzolaTesta, OnlineTest } from '../data-access/online.models';
-import { formatSata, vanTestaTekst } from '../data-access/online.pravila';
+import { KonzolaTesta, OnlineTest, PostavljenoMesto } from '../data-access/online.models';
+import { PrimerakDialog } from '../ui/primerak-dialog';
 import { RadnjeTesta } from '../ui/radnje-testa';
+import { UcioniceStanje } from '../ui/ucionica/ucionice-stanje';
 import { MrezaUzivo, RadnjaUzivo } from '../ui/ucionica-uzivo/mreza-uzivo';
 import { potvrdiNaSvim } from '../ui/ucionica-uzivo/potvrda-svuda';
 import { TrakaTesta } from '../ui/ucionica-uzivo/traka-testa';
-import { RedTesta, StudentUcionice, TestUcionice, ciljeviPotvrde, danasIso, porukaPotvrde } from '../ui/ucionica-uzivo/ucionica-uzivo.model';
+import {
+  RedTesta, StudentUcionice, TestUcionice, ciljeviPotvrde, ciljniRed, danasIso, porukaPotvrde, vodeciRed,
+} from '../ui/ucionica-uzivo/ucionica-uzivo.model';
 import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje';
 
 /**
@@ -21,12 +25,14 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
  * „1. kolokvijum – teorija“, svaki sa svojim satom od ulaska studenta). Gore traka po ponuđenom testu (prati, stanje, brojači, tok:
  * Otvori ulaz, Pokreni, Produži svima, Završi smenu), ispod mreža učionice sa karticom po studentu spojenom preko praćenih testova.
  * Radnje idu istim dijalozima i pozivima kao konzola testa (`RadnjeTesta`); „Potvrdi indeks“ sa kartice potvrđuje na svim
- * praćenim testovima na kojima student čeka potvrdu. Konzole se čitaju kao u konzoli testa (3 s, dok je strana vidljiva).
+ * praćenim testovima na kojima student čeka potvrdu. Mesta su na serveru (izabrana učionica iz `UcioniceStanje`): smeštanje ide na
+ * ciljni primerak studenta (`ciljniRed`), uklanjanje na vodeći (`vodeciRed`), a posle svake promene mesta odmah se osvežavaju konzole
+ * svih praćenih testova. Konzole se čitaju kao u konzoli testa (3 s, dok je strana vidljiva).
  */
 @Component({
   selector: 'app-ucionica-uzivo',
   imports: [EmptyState, MatButton, MrezaUzivo, PageHeader, RouterLink, SkeletonRows, TrakaTesta],
-  providers: [UcionicaUzivoStanje],
+  providers: [UcionicaUzivoStanje, UcioniceStanje],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header naslov="Učionica uživo" podnaslov="Online testovi koji su u toku, na jednom ekranu: kartica po studentu, red po testu">
@@ -62,8 +68,8 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
       }
     }
 
-    <app-mreza-uzivo [studenti]="stanje.studenti()" [zbirovi]="stanje.zbirovi()" [vreme]="vreme" [vanTekst]="vanTekst" [spremno]="stanje.spremno()"
-                     [osnova]="stanje.osnova()" (radnja)="radnja($event)" />
+    <app-mreza-uzivo [studenti]="stanje.studenti()" [zbirovi]="stanje.zbirovi()" [oznake]="stanje.nazivi()" [slova]="stanje.slova()"
+                     [sada]="sada" [spremno]="stanje.spremno()" [osnova]="stanje.osnova()" [postavi]="postavi" (radnja)="radnja($event)" />
   `,
   styles: `
     :host { display: block; }
@@ -79,6 +85,10 @@ export class UcionicaUzivoStrana {
   private readonly api = inject(OnlineTestoviApi);
   private readonly radnje = inject(RadnjeTesta);
   private readonly obavestenja = inject(NotificationStore);
+  private readonly dialog = inject(MatDialog);
+  private readonly ucionice = inject(UcioniceStanje);
+  /** studenti čija promena mesta upravo traje (drugi klik dok PUT/DELETE leti se ne šalje) */
+  private readonly menjaMesto = new Set<number>();
 
   protected readonly danas = danasIso();
   /** Završeni testovi se ne nude dok ih nastavnik ne otvori ovim dugmetom (praćen završen test ostaje: njegovi studenti su u mreži). */
@@ -92,14 +102,12 @@ export class UcionicaUzivoStrana {
   /** test čija radnja toka je u toku (dugmad trake su tada isključena) */
   protected readonly radi = signal<number | null>(null);
 
-  /** isti sat kao kolona „Vreme“ konzole: individualni rok, po satu servera tog testa */
-  protected readonly vreme = (r: RedTesta): string => {
-    if (r.rokMs === null || (r.s.stanje !== 'RADI' && r.s.stanje !== 'CEKA')) return '—';
-    return formatSata(this.stanje.ostatakMs(r.testId, r.rokMs));
-  };
+  /** sat servera testa za kartice (epoch ms) */
+  protected readonly sada = (testId: number): number => this.stanje.serverSada(testId);
 
-  /** „Van testa 0:42“ po satu servera tog testa */
-  protected readonly vanTekst = (r: RedTesta): string => vanTestaTekst(r.s.napoljuOdMs ?? 0, this.stanje.serverSada(r.testId));
+  /** „ko je ovde?“ u mreži: dijalog sam javlja ishod, strana samo šalje poziv i prima konzolu */
+  protected readonly postavi = (st: StudentUcionice, red: number, kolona: number, potvrdi: boolean): Observable<PostavljenoMesto> =>
+    this.postaviMesto(st, red, kolona, potvrdi);
 
   protected prati(t: TestUcionice): boolean {
     return this.stanje.praceni().some(x => x.testId === t.testId);
@@ -139,21 +147,61 @@ export class UcionicaUzivoStrana {
     o.subscribe(k => this.stanje.primi(k));
   }
 
-  /** Radnje sa kartice: po testu istim metodama kao konzola; „Potvrdi indeks“ na svim testovima. */
+  /** Radnje sa kartice i mreže: po testu istim metodama kao konzola; „Potvrdi indeks“ na svim testovima; mesta na serveru. */
   protected radnja(r: RadnjaUzivo): void {
-    if (r.vrsta === 'potvrdi-sve') {
-      this.potvrdiSve(r.student);
-      return;
-    }
-    const red = r.red;
-    if (!red) return;
     switch (r.vrsta) {
-      case 'povuci': this.konzola(this.radnje.povuci(red.testId, red.s)); break;
-      case 'produzi': this.konzola(this.radnje.produzi(red.testId, red.s)); break;
-      case 'vrati': this.konzola(this.radnje.vrati(red.testId, red.s)); break;
-      case 'ponisti': this.konzola(this.radnje.ponisti(red.testId, red.s)); break;
-      case 'prepisivao': this.konzola(this.radnje.prepisivao(red.testId, red.s, r.vrednost ?? false)); break;
+      case 'potvrdi-sve': this.potvrdiSve(r.student); break;
+      case 'smesti': this.smesti(r.student, r.red, r.kolona, r.potvrdi); break;
+      case 'ukloni-mesto': this.ukloniMesto(r.student); break;
+      case 'pogledaj': this.pogledaj(r.red); break;
+      case 'povuci': this.konzola(this.radnje.povuci(r.red.testId, r.red.s)); break;
+      case 'produzi': this.konzola(this.radnje.produzi(r.red.testId, r.red.s)); break;
+      case 'vrati': this.konzola(this.radnje.vrati(r.red.testId, r.red.s)); break;
+      case 'ponisti': this.konzola(this.radnje.ponisti(r.red.testId, r.red.s)); break;
+      case 'prepisivao': this.konzola(this.radnje.prepisivao(r.red.testId, r.red.s, r.vrednost)); break;
     }
+  }
+
+  /**
+   * `PUT …/mesto` na ciljni primerak studenta (spec 8.3) u izabranoj učionici; odgovor zamenjuje konzolu tog testa, a posle promene se
+   * osvežavaju konzole svih praćenih testova (`promenaMesta`). Bez ciljnog primerka ili učionice: ništa.
+   */
+  private postaviMesto(st: StudentUcionice, red: number, kolona: number, potvrdi: boolean): Observable<PostavljenoMesto> {
+    const r = ciljniRed(st);
+    const u = this.ucionice.izabrana();
+    if (!r || !u) return EMPTY;
+    return this.stanje.promenaMesta(this.api.postaviMesto(r.testId, r.primerakId, { ucionicaId: u.id, red, kolona, potvrdi }))
+      .pipe(tap(o => this.stanje.primi(o.konzola)));
+  }
+
+  /** Smeštanje iz ponude, prevlačenja ili „Premesti…“; grešku (npr. 409) javlja interceptor, a mreža ostaje kakvu je dala poslednja konzola. */
+  private smesti(st: StudentUcionice, red: number, kolona: number, potvrdi: boolean): void {
+    if (this.menjaMesto.has(st.studentId)) return;
+    this.menjaMesto.add(st.studentId);
+    this.postaviMesto(st, red, kolona, potvrdi).pipe(finalize(() => this.menjaMesto.delete(st.studentId))).subscribe({
+      next: o => {
+        if (o.potvrda?.greska) this.obavestenja.greska(`Mesto je sačuvano; indeks nije potvrđen: ${o.potvrda.greska}`);
+      },
+      error: () => undefined,
+    });
+  }
+
+  /** `DELETE …/mesto` na vodeći primerak (onaj čije mesto kartica pokazuje); posle se osvežavaju sve praćene konzole. */
+  private ukloniMesto(st: StudentUcionice): void {
+    const r = vodeciRed(st);
+    if (!r?.mesto || this.menjaMesto.has(st.studentId)) return;
+    this.menjaMesto.add(st.studentId);
+    this.stanje.promenaMesta(this.api.ukloniMesto(r.testId, r.primerakId)).pipe(finalize(() => this.menjaMesto.delete(st.studentId))).subscribe({
+      next: k => this.stanje.primi(k),
+      error: () => undefined,
+    });
+  }
+
+  /** „Pogledaj“ sa raširene kartice: pregled primerka tog testa; posle izmene u njemu konzole se odmah osvežavaju. */
+  private pogledaj(red: RedTesta): void {
+    PrimerakDialog.otvori(this.dialog, red.testId, red.primerakId).subscribe(izmenjen => {
+      if (izmenjen) this.stanje.upitKonzola();
+    });
   }
 
   /**

@@ -1,15 +1,27 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconRegistry } from '@angular/material/icon';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TestListItem } from '../../../core/api/testovi.models';
+import type { UcionicaInfo } from '../../../core/api/ucionice.models';
 import { NotificationStore } from '../../../core/state/notification.store';
 import { KonzolaTesta } from '../data-access/online.models';
-import { konzolaTesta, stKonzole } from '../ui/ucionica-uzivo/ucionica-uzivo.testing';
-import { RASPORED_KLJUC, danasIso } from '../ui/ucionica-uzivo/ucionica-uzivo.model';
+import { MeraTeksta } from '../ui/kartica-mesta/mera-teksta';
+import { NASLOV_KARTICE_ID } from '../ui/kartica-mesta/rasirena-kartica.dialog';
+import { danasIso } from '../ui/ucionica-uzivo/ucionica-uzivo.model';
+import { konzolaTesta, mestoInfo, stKonzole, ucionicaInfo } from '../ui/ucionica-uzivo/ucionica-uzivo.testing';
 import { UcionicaUzivoStrana } from './ucionica-uzivo';
+
+/* Strana „Učionica uživo“ (spec 8.3, 11.2): mesta sa servera, kartica po studentu, raširena kartica, potvrda na svim testovima. */
+
+const DAN = '2026-12-09T';
 
 function stavka(id: number, naziv: string, o: Partial<TestListItem> = {}): TestListItem {
   return {
@@ -20,23 +32,50 @@ function stavka(id: number, naziv: string, o: Partial<TestListItem> = {}): TestL
 }
 
 const strana = (content: TestListItem[]) => ({ content, page: { size: 100, number: 0, totalElements: content.length, totalPages: 1 } });
+const jeKonzola = (url: string, testId?: number) => (testId === undefined ? url.endsWith('/online/konzola') : url.endsWith(`test/${testId}/online/konzola`));
+const tekst = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/\s+/gu, ' ').trim();
+
+/**
+ * Dva praćena testa (1 = Zadaci, 2 = Teorija). Ana (student 1) je ušla u oba i sedi na Klupi 1 · 1 glavne učionice (mesto sa servera,
+ * na primerku 10 testa 1); na testu 2 je njen primerak 11. Bora (student 2) je ušao samo u test 1 i nema mesto.
+ */
+const dveKonzole = (anaSedi = true) => [
+  konzolaTesta(1, [
+    stKonzole(1, { popunjeno: 7, ukupnoPolja: 13, napustanja: 1, napustanjaSekundi: 6, mesto: anaSedi ? mestoInfo(1, 1, 1, `${DAN}10:12:00`) : null }),
+    stKonzole(2),
+  ], { cekajuPotvrdu: 2 }),
+  konzolaTesta(2, [
+    stKonzole(1, { primerakId: 11, stanje: 'PREDAO', poeni: 18, napustanja: 1, napustanjaSekundi: 6 }),
+    stKonzole(2, { primerakId: 21, stanje: 'NIJE_USAO' }),
+  ], { cekajuPotvrdu: 1 }),
+];
 
 describe('Učionica uživo (strana)', () => {
   beforeEach(() => {
     localStorage.clear();
-    // Ana (1) sedi na prvom mestu, Bora (2) nema mesto
-    localStorage.setItem(RASPORED_KLJUC, JSON.stringify({ redovi: 5, kolone: 3, tabla: 'levo', mesta: { '1-1': 1 } }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        { provide: MeraTeksta, useValue: { verzija: signal(0), mera: (t: string, tezina: number) => t.length * (tezina === 400 ? 0.55 : 0.6) } },
+      ],
+    });
+    vi.spyOn(TestBed.inject(MatIconRegistry), 'getNamedSvgIcon')
+      .mockReturnValue(of(document.createElementNS('http://www.w3.org/2000/svg', 'svg')));
   });
   afterEach(() => {
+    TestBed.inject(MatDialog).closeAll();
     TestBed.inject(HttpTestingController).verify();
+    vi.restoreAllMocks();
     document.querySelectorAll('.cdk-overlay-container').forEach(e => e.remove());
   });
 
-  async function napravi(konzole: KonzolaTesta[]) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+  /** otvara stranu: spisak učionica (glavna 5 × 3), spisak testova i prve konzole praćenih testova */
+  async function napravi(konzole: KonzolaTesta[], ucionice: UcionicaInfo[] = [ucionicaInfo(1, 5, 3)]) {
     const http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(UcionicaUzivoStrana);
     f.detectChanges();
+    http.expectOne(r => r.url.endsWith('ucionice')).flush(ucionice);
     const spisak = http.expectOne(r => r.url.endsWith('test/pretraga'));
     expect(spisak.request.params.get('pregledan')).toBe('false');
     expect(spisak.request.params.get('size')).toBe('100');
@@ -46,18 +85,28 @@ describe('Učionica uživo (strana)', () => {
     ]));
     f.detectChanges();
     await new Promise(r => setTimeout(r));
-    for (const k of konzole) http.expectOne(r => r.url.endsWith(`test/${k.testId}/online/konzola`)).flush(k);
+    for (const k of konzole) http.expectOne(r => jeKonzola(r.url, k.testId)).flush(k);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     return { f, el, http };
   }
 
-  const dveKonzole = () => [
-    konzolaTesta(1, [stKonzole(1, { popunjeno: 7, ukupnoPolja: 13, napustanja: 1, napustanjaSekundi: 6 }), stKonzole(2)], { cekajuPotvrdu: 2 }),
-    konzolaTesta(2, [stKonzole(1, { stanje: 'PREDAO', poeni: 18, napustanja: 1, napustanjaSekundi: 6 }), stKonzole(2, { stanje: 'NIJE_USAO' })], { cekajuPotvrdu: 1 }),
-  ];
+  /** raširena kartica mesta (klik na karticu), sa pušten detaljima primeraka */
+  async function otvoriKarticu(f: ComponentFixture<UcionicaUzivoStrana>, http: HttpTestingController, kljuc: string): Promise<void> {
+    document.querySelector<HTMLElement>(`[data-mesto="${kljuc}"] .kartica`)!.click();
+    await vi.waitFor(() => expect(document.getElementById(NASLOV_KARTICE_ID)).toBeTruthy());
+    f.detectChanges();
+    pustiDetalje(f, http);
+  }
 
-  it('prati testove u toku, nudi današnji u pripremi; jedna kartica po studentu sa redom po testu, narandžasta preko oba testa', async () => {
+  function pustiDetalje(f: ComponentFixture<UcionicaUzivoStrana>, http: HttpTestingController): void {
+    http.match(r => r.url.includes('/detalji')).forEach(r => r.flush({
+      primerakId: 10, usao: `${DAN}10:12:04`, predato: null, nacinPredaje: null, uredjaj: null, dogadjaji: [],
+    }));
+    f.detectChanges();
+  }
+
+  it('prati testove u toku, nudi današnji u pripremi; kartica po studentu na mestu sa servera, red po testu, narandžasta preko oba testa', async () => {
     const { el, f } = await napravi(dveKonzole());
     const trake = [...el.querySelectorAll('[data-traka-testa]')].map(t => t.getAttribute('data-traka-testa'));
     expect(trake).toEqual(['1', '2', '4']);
@@ -76,39 +125,135 @@ describe('Učionica uživo (strana)', () => {
 
     const ana = el.querySelector('[data-mesto="1-1"]')!;
     expect(ana.getAttribute('data-student')).toBe('1');
-    const redovi = [...ana.querySelectorAll('[data-red-testa]')];
-    expect(redovi.map(r => r.querySelector('.kratak')!.textContent)).toEqual(['Zadaci', 'Teorija']);
-    expect(redovi[0].textContent).toContain('7/13');
-    expect(redovi[0].classList).toContain('radi');
-    expect(redovi[1].textContent).toContain('predao');
-    expect(redovi[1].textContent).toContain('18/20');
-    expect(ana.hasAttribute('data-napolju')).toBe(true);
-    expect(ana.querySelector('[data-ukupno-napolju]')!.textContent).toContain('12 s');
-    expect(ana.querySelector('[data-indeks]')!.getAttribute('data-indeks')).toBe('ceka');
+    expect(ana.querySelector('app-kartica-mesta')).toBeTruthy();
+    expect(ana.querySelectorAll('[data-red]')).toHaveLength(2);
+    const kartica = ana.querySelector('.kartica')!;
+    // 6 s + 6 s van testa preko oba testa: narandžasta
+    expect(kartica.classList).toContain('dugo');
+    expect(kartica.getAttribute('aria-label')).toBe('Klupa 1 · 1: Ime1 Prez1, indeks nije potvrđen. Otvori detalje');
     // Bora je ušao u jedan test i nema mesto: u traci „Nisu raspoređeni“
     expect([...el.querySelectorAll('[data-nerasp]')].map(x => x.getAttribute('data-nerasp'))).toEqual(['2']);
+    // nema starog rasporeda u pregledaču ni menija kartice
+    expect(el.querySelector('[data-isprazni]')).toBeNull();
   });
 
-  it('„Potvrdi indeks“ potvrđuje na oba testa, redom; delimična greška imenuje test koji nije uspeo', async () => {
-    const { f, el, http } = await napravi(dveKonzole());
+  it('„Potvrdi indeks“ iz raširene kartice potvrđuje na oba testa, redom; delimična greška imenuje test koji nije uspeo', async () => {
+    const { f, http } = await napravi(dveKonzole());
     const greska = vi.spyOn(TestBed.inject(NotificationStore), 'greska');
-    (el.querySelector('[data-mesto="1-1"]') as HTMLElement).click();
-    f.detectChanges();
-    await f.whenStable();
-    const potvrdi = document.querySelector<HTMLElement>('[data-akcija-potvrdi-sve]')!;
-    expect(potvrdi.textContent).toContain('na 2 testa');
-    // radnje su grupisane po testu
-    expect([...document.querySelectorAll('[data-grupa-testa]')].map(g => g.getAttribute('aria-label'))).toEqual(['Zadaci', 'Teorija']);
+    await otvoriKarticu(f, http, '1-1');
+    // blok po praćenom testu u raširenoj kartici
+    expect([...document.querySelectorAll('[data-blok-testa] h3')].map(h => tekst(h))).toEqual(['Zadaci', 'Teorija']);
+    const potvrdi = document.querySelector<HTMLElement>('[data-radnja="potvrdi"]')!;
+    expect(tekst(potvrdi)).toBe('Potvrdi indeks (na 2 testa)');
     potvrdi.click();
     f.detectChanges();
     const prvi: TestRequest = http.expectOne(r => r.url.endsWith('test/1/online/primerci/10/identitet'));
     expect(prvi.request.body).toEqual({ potvrdjen: true, napomena: null });
     // drugi tek posle prvog (server zaključava povezane primerke)
-    http.expectNone(r => r.url.endsWith('test/2/online/primerci/10/identitet'));
+    http.expectNone(r => r.url.endsWith('test/2/online/primerci/11/identitet'));
     prvi.flush(dveKonzole()[0]);
-    http.expectOne(r => r.url.endsWith('test/2/online/primerci/10/identitet'))
+    http.expectOne(r => r.url.endsWith('test/2/online/primerci/11/identitet'))
       .flush({ reason: 'Evidentiranje je završeno.' }, { status: 409, statusText: 'Conflict' });
     expect(greska).toHaveBeenCalledWith('Indeks nije potvrđen na testu Teorija: Evidentiranje je završeno. Potvrđen je na: Zadaci.');
+    pustiDetalje(f, http);
+  });
+
+  it('„Gde sedi?“: ko uđe između osvežavanja je „novo“; klik na mesto šalje PUT na ciljni primerak, pa se osvežavaju sve praćene konzole', async () => {
+    const { f, el, http } = await napravi(dveKonzole());
+    expect(el.querySelector('[data-novo]')).toBeNull();
+    expect(el.querySelector('[data-cilj]')).toBeNull();
+
+    // sledeće osvežavanje: Ceca (3) je ušla u test 1
+    document.dispatchEvent(new Event('visibilitychange'));
+    const [k1, k2] = dveKonzole();
+    k1.studenti.push(stKonzole(3, { ime: 'Ceca', prezime: 'Cvetić', indeks: 'GD3', stanje: 'CEKA' }));
+    http.expectOne(r => jeKonzola(r.url, 1)).flush(k1);
+    http.expectOne(r => jeKonzola(r.url, 2)).flush(k2);
+    http.expectOne(r => r.url.endsWith('test/pretraga')).flush(strana([stavka(1, '1. kolokvijum – zadaci'), stavka(2, '1. kolokvijum – teorija')]));
+    f.detectChanges();
+    // nov spisak odmah osvežava konzole praćenih testova (isti podaci)
+    await new Promise(r => setTimeout(r));
+    http.match(r => jeKonzola(r.url)).forEach(r => r.flush(jeKonzola(r.request.url, 1) ? k1 : k2));
+    f.detectChanges();
+    expect(el.querySelector('[data-novo]')!.getAttribute('data-nerasp')).toBe('3');
+    expect(el.querySelector('[data-ponuda] [role="status"]')!.textContent).toContain('Ušao: Cvetić Ceca (GD3). Gde sedi?');
+    expect(el.querySelectorAll('[data-cilj]')).toHaveLength(14);
+
+    el.querySelector<HTMLButtonElement>('[data-cilj][data-mesto="2-1"]')!.click();
+    f.detectChanges();
+    const put = http.expectOne(r => r.method === 'PUT' && r.url.endsWith('test/1/online/primerci/30/mesto'));
+    expect(put.request.body).toEqual({ ucionicaId: 1, red: 2, kolona: 1, potvrdi: false });
+    // ništa unapred: mreža se ne menja dok ne stigne odgovor, a osvežavanje se ne šalje dok PUT leti
+    expect(el.querySelector('[data-mesto="2-1"]')!.hasAttribute('data-student')).toBe(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.match(r => r.url.endsWith('test/pretraga')).forEach(r => r.flush(strana([stavka(1, '1. kolokvijum – zadaci'), stavka(2, '1. kolokvijum – teorija')])));
+    f.detectChanges();
+    await new Promise(r => setTimeout(r));
+    http.expectNone(r => jeKonzola(r.url));
+    // drugi klik na isto mesto dok PUT leti: nema drugog zahteva
+    el.querySelector<HTMLButtonElement>('[data-cilj][data-mesto="2-1"]')!.click();
+    http.expectNone(r => r.method === 'PUT');
+
+    const posle = dveKonzole();
+    posle[0].studenti.push(stKonzole(3, { ime: 'Ceca', prezime: 'Cvetić', indeks: 'GD3', stanje: 'CEKA', mesto: mestoInfo(1, 2, 1, `${DAN}10:20:00`) }));
+    put.flush({ konzola: posle[0], potvrda: null });
+    f.detectChanges();
+    // posle promene mesta: konzole svih praćenih testova
+    const osvezene = http.match(r => jeKonzola(r.url));
+    expect(osvezene.map(r => r.request.url.match(/test\/(\d+)\//u)![1]).sort()).toEqual(['1', '2']);
+    for (const r of osvezene) r.flush(jeKonzola(r.request.url, 1) ? posle[0] : posle[1]);
+    f.detectChanges();
+    expect(el.querySelector('[data-mesto="2-1"]')!.getAttribute('data-student')).toBe('3');
+    expect(el.querySelector('[data-novo]')).toBeNull();
+    expect(el.querySelector('[data-cilj]')).toBeNull();
+  });
+
+  it('smeštanje kroz „ko je ovde?“ potvrđuje indeks na ciljnom primerku; grešku potvrde javlja dijalog jednom, mesto ostaje', async () => {
+    const { f, el, http } = await napravi(dveKonzole());
+    const greska = vi.spyOn(TestBed.inject(NotificationStore), 'greska');
+    el.querySelector<HTMLElement>('[data-mesto="1-2"]')!.click();
+    f.detectChanges();
+    await vi.waitFor(() => expect(tekst(document.querySelector('h2[mat-dialog-title]'))).toBe('Klupa 1 · 2: ko je ovde?'));
+    document.querySelector<HTMLElement>('[data-kandidat="2"] [data-izaberi]')!.click();
+    const put = http.expectOne(r => r.method === 'PUT' && r.url.endsWith('test/1/online/primerci/20/mesto'));
+    expect(put.request.body).toEqual({ ucionicaId: 1, red: 1, kolona: 2, potvrdi: true });
+    const posle = dveKonzole();
+    posle[0].studenti[1] = stKonzole(2, { mesto: mestoInfo(1, 1, 2, `${DAN}10:21:00`) });
+    put.flush({ konzola: posle[0], potvrda: { greska: 'Smena je zatvorena.' } });
+    f.detectChanges();
+    http.match(r => jeKonzola(r.url)).forEach(r => r.flush(jeKonzola(r.request.url, 1) ? posle[0] : posle[1]));
+    f.detectChanges();
+    expect(el.querySelector('[data-mesto="1-2"]')!.getAttribute('data-student')).toBe('2');
+    expect(greska).toHaveBeenCalledExactlyOnceWith('Mesto je sačuvano; indeks nije potvrđen: Smena je zatvorena.');
+  });
+
+  it('„Ukloni sa mesta“: DELETE na vodeći primerak (onaj sa mestom), pa osvežavanje svih praćenih konzola', async () => {
+    const { f, el, http } = await napravi(dveKonzole());
+    await otvoriKarticu(f, http, '1-1');
+    document.querySelector<HTMLElement>('[data-radnja="ukloni-mesto"]')!.click();
+    f.detectChanges();
+    const del = http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('test/1/online/primerci/10/mesto'));
+    const posle = dveKonzole(false);
+    del.flush(posle[0]);
+    f.detectChanges();
+    const osvezene = http.match(r => jeKonzola(r.url));
+    expect(osvezene).toHaveLength(2);
+    for (const r of osvezene) r.flush(jeKonzola(r.request.url, 1) ? posle[0] : posle[1]);
+    f.detectChanges();
+    pustiDetalje(f, http);
+    expect(el.querySelector('[data-mesto="1-1"]')!.hasAttribute('data-student')).toBe(false);
+    expect([...el.querySelectorAll('[data-nerasp]')].map(x => x.getAttribute('data-nerasp')).sort()).toEqual(['1', '2']);
+  });
+
+  it('radnja testa iz raširene kartice ide na primerak tog testa („Označi prepisivanje“ na Teoriji)', async () => {
+    const { f, http } = await napravi(dveKonzole());
+    await otvoriKarticu(f, http, '1-1');
+    document.querySelector<HTMLElement>('[data-blok-testa="2"] [data-akcija="prepisivao"]')!.click();
+    f.detectChanges();
+    const zahtev = http.expectOne(r => r.url.includes('test/2/online/primerci/11/prepisivao'));
+    zahtev.flush(dveKonzole()[1]);
+    f.detectChanges();
+    pustiDetalje(f, http);
   });
 
   it('isključen test se ne prati: nestaje iz kartice, izbor se pamti', async () => {
@@ -118,40 +263,10 @@ describe('Učionica uživo (strana)', () => {
     f.detectChanges();
     await new Promise(r => setTimeout(r));
     // praćen ostaje samo test 1 (njegova konzola se odmah osvežava); test 2 se više ne čita
-    http.match(r => r.url.endsWith('test/1/online/konzola')).forEach(r => r.flush(dveKonzole()[0]));
-    http.expectNone(r => r.url.endsWith('test/2/online/konzola'));
+    http.match(r => jeKonzola(r.url, 1)).forEach(r => r.flush(dveKonzole()[0]));
+    http.expectNone(r => jeKonzola(r.url, 2));
     f.detectChanges();
-    const ana = el.querySelector('[data-mesto="1-1"]')!;
-    expect([...ana.querySelectorAll('[data-red-testa]')].map(r => r.getAttribute('data-red-testa'))).toEqual(['1']);
+    expect(el.querySelector('[data-mesto="1-1"]')!.querySelectorAll('[data-red]')).toHaveLength(1);
     expect(JSON.parse(localStorage.getItem('gfs.ucionica-uzivo.testovi.v1')!)).toEqual({ 2: false });
-  });
-
-  it('„Gde sedi?“: ko je već ušao ne iskače; ko uđe između osvežavanja je „novo“, jedan klik na mesto ga postavlja', async () => {
-    const { f, el, http } = await napravi(dveKonzole());
-    expect(el.querySelector('[data-novo]')).toBeNull();
-    expect(el.querySelector('[data-cilj]')).toBeNull();
-
-    // sledeće osvežavanje: Ceca (3) je ušla u test 1
-    document.dispatchEvent(new Event('visibilitychange'));
-    const [k1, k2] = dveKonzole();
-    k1.studenti.push(stKonzole(3, { ime: 'Ceca', prezime: 'Cvetić', indeks: 'GD3', stanje: 'CEKA' }));
-    http.expectOne(r => r.url.endsWith('test/1/online/konzola')).flush(k1);
-    http.expectOne(r => r.url.endsWith('test/2/online/konzola')).flush(k2);
-    http.expectOne(r => r.url.endsWith('test/pretraga')).flush(strana([stavka(1, '1. kolokvijum – zadaci'), stavka(2, '1. kolokvijum – teorija')]));
-    f.detectChanges();
-    // nov spisak odmah osvežava konzole praćenih testova (isti podaci)
-    await new Promise(r => setTimeout(r));
-    http.match(r => r.url.endsWith('/online/konzola')).forEach(r => r.flush(r.request.url.endsWith('test/1/online/konzola') ? k1 : k2));
-    f.detectChanges();
-    expect(el.querySelector('[data-novo]')!.getAttribute('data-nerasp')).toBe('3');
-    expect(el.querySelector('[data-ponuda] [role="status"]')!.textContent).toContain('Ušao: Cvetić Ceca (GD3). Gde sedi?');
-    const ciljevi = el.querySelectorAll<HTMLButtonElement>('[data-cilj]');
-    expect(ciljevi.length).toBe(14);
-    el.querySelector<HTMLButtonElement>('[data-cilj][data-mesto="2-1"]')!.click();
-    f.detectChanges();
-    expect(el.querySelector('[data-mesto="2-1"]')!.getAttribute('data-student')).toBe('3');
-    expect(el.querySelector('[data-novo]')).toBeNull();
-    expect(el.querySelector('[data-cilj]')).toBeNull();
-    expect(JSON.parse(localStorage.getItem(RASPORED_KLJUC)!).mesta).toEqual({ '1-1': 1, '2-1': 3 });
   });
 });

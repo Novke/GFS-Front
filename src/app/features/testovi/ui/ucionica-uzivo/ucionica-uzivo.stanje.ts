@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription, defer, finalize } from 'rxjs';
 
 import { TestoviApi } from '../../../../core/api/testovi.api';
 import { OnlineTestoviApi } from '../../data-access/online-testovi.api';
@@ -18,7 +18,8 @@ const aktivno = (s: StanjeOnline) => s === 'ULAZ' || s === 'U_TOKU';
  * Stanje strane „Učionica uživo“ (daje ga strana u `providers`): spisak ponuđenih online testova (`GET test/pretraga`, neevidentirani,
  * na `SPISAK_MS`), izbor „prati“ po testu (pamti se u pregledaču) i konzole praćenih testova. Konzole se čitaju **istim mehanizmom i
  * ritmom kao konzola testa** (`OnlineKonzola`): `GET test/{id}/online/konzola` na `KONZOLA_MS` dok je strana vidljiva, odmah po
- * povratku na tab, najviše jedan zahtev po testu u letu. Novog toka događaja nema.
+ * povratku na tab, najviše jedan zahtev po testu u letu. Novog toka događaja nema. Posle svake promene mesta (`promenaMesta`) konzole
+ * svih praćenih testova se čitaju odmah (spec 8.3: server prenosi mesto na ostale testove studenta).
  */
 @Injectable()
 export class UcionicaUzivoStanje {
@@ -66,6 +67,9 @@ export class UcionicaUzivoStanje {
 
   private spisak?: Subscription;
   private readonly uLetu = new Map<number, Subscription>();
+  /** promene mesta u letu: dok traju, konzole se ne čitaju (odgovor bi mogao biti stariji od promene) */
+  private mestaULetu = 0;
+  private unisteno = false;
 
   constructor() {
     const tikKonzola = setInterval(() => this.upitKonzola(), KONZOLA_MS);
@@ -77,6 +81,7 @@ export class UcionicaUzivoStanje {
     };
     this.dokument.addEventListener('visibilitychange', vidljivost);
     inject(DestroyRef).onDestroy(() => {
+      this.unisteno = true;
       clearInterval(tikKonzola);
       clearInterval(tikSpisak);
       clearInterval(sat);
@@ -127,14 +132,30 @@ export class UcionicaUzivoStanje {
   }
 
   upitKonzola(): void {
-    if (this.skriveno()) return;
+    if (this.unisteno || this.skriveno()) return;
     for (const t of this.praceni()) this.upitKonzole(t.testId);
   }
 
   private upitKonzole(testId: number): void {
     const z = this.uLetu.get(testId);
-    if (z && !z.closed) return;
+    if (this.mestaULetu > 0 || (z && !z.closed)) return;
     this.uLetu.set(testId, this.api.konzola(testId, { tiho: true }).subscribe({ next: k => this.primi(k), error: () => undefined }));
+  }
+
+  /**
+   * Promena mesta (`PUT`/`DELETE …/mesto`) pri pretplati: čitanja konzola koja upravo lete se prekidaju (njihov odgovor bi mogao biti
+   * stariji), nova se ne šalju dok promena traje, a posle nje (uspeh ili greška) konzole svih praćenih testova se čitaju odmah.
+   */
+  promenaMesta<T>(zahtev: Observable<T>): Observable<T> {
+    return defer(() => {
+      this.uLetu.forEach(z => z.unsubscribe());
+      this.uLetu.clear();
+      this.mestaULetu++;
+      return zahtev.pipe(finalize(() => {
+        this.mestaULetu--;
+        if (this.mestaULetu === 0) this.upitKonzola();
+      }));
+    });
   }
 
   /** Nova konzola testa (iz upita ili odgovora radnje): podaci, pomak sata i stanje testa u spisku. */

@@ -482,11 +482,13 @@ export interface ZbirTesta {
   cekajuPotvrdu: number;
   potvrdaIdentiteta: boolean;
   izlazili: number;
+  /** test je završen (`KonzolaTesta.stanje === 'ZAVRSEN'`): u traci punog ekrana ide na kraj kao „{oznaka}: završen“ */
+  zavrsen: boolean;
 }
 
 export function zbirTesta(testId: number, kratak: string, k: KonzolaTesta): ZbirTesta {
   return {
     testId, kratak, usli: k.usli, predalo: k.predalo, ukupno: k.ukupno, cekajuPotvrdu: k.cekajuPotvrdu,
-    potvrdaIdentiteta: k.potvrdaIdentiteta, izlazili: k.studenti.filter(s => s.napustanja > 0).length,
+    potvrdaIdentiteta: k.potvrdaIdentiteta, izlazili: k.studenti.filter(s => s.napustanja > 0).length, zavrsen: k.stanje === 'ZAVRSEN',
   };
 }
