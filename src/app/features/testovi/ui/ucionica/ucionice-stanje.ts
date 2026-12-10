@@ -9,6 +9,11 @@ import { izabranaUcionica, obrisiStareRasporede, preseliStareRasporede, sacuvajI
 
 /** Osvežavanje spiska učionica dok je strana vidljiva (spec 8.1: druga strana ili drugi nastavnik je mogao da je promeni). */
 export const UCIONICE_MS = 30_000;
+/**
+ * Dok spisak još nije stigao (prvo učitavanje nije uspelo, npr. server se diže posle prekida), pokušava se ovoliko često, kao tik
+ * konzole: bez spiska mreža nema nijedno mesto.
+ */
+export const UCIONICE_PONOVO_MS = 3_000;
 
 const ista = (a: UcionicaInfo | null, b: UcionicaInfo | null): boolean =>
   a === b || (!!a && !!b && a.id === b.id && a.naziv === b.naziv && a.redovi === b.redovi && a.kolone === b.kolone
@@ -17,7 +22,8 @@ const ista = (a: UcionicaInfo | null, b: UcionicaInfo | null): boolean =>
 /**
  * Učionice za prikaz „Učionica“ (konzola testa i Učionica uživo; daje ga strana u `providers`): spisak sa servera (`GET ucionice`),
  * izbor učionice (pamti se u pregledaču, nepoznat izbor = glavna) i izmene (`PUT`, `POST`), posle kojih se spisak odmah učitava ponovo.
- * Učitava pri pokretanju i na `UCIONICE_MS` dok je strana vidljiva, tiho i najviše jedan zahtev u letu. Pri prvom spisku jednom
+ * Učitava pri pokretanju i na `UCIONICE_MS` dok je strana vidljiva, tiho i najviše jedan zahtev u letu; dok prvi spisak ne stigne, i na
+ * `UCIONICE_PONOVO_MS` i odmah pri povratku na karticu (`greska` tada nudi „Pokušaj ponovo“). Pri prvom spisku jednom
  * prenosi stari raspored iz pregledača (spec 8.8, `preseliStareRasporede`); ponuda veličine ostaje u `ponudaVelicine` dok je
  * nastavnik ne prihvati ili odbije (`zatvoriPonudu`).
  */
@@ -33,24 +39,41 @@ export class UcioniceStanje {
   readonly izabrana = computed(() => izabranaUcionica(this.lista(), this.izbor()), { equal: ista });
   /** veličina iz starog rasporeda ovog pregledača za glavnu učionicu (8.8), dok nastavnik ne kaže „Postavi“ ili „Ne“ */
   readonly ponudaVelicine = signal<{ redovi: number; kolone: number } | null>(null);
+  /** prvo učitavanje (i svako ponavljanje do prvog spiska) nije uspelo; prikaz tada umesto „Učitavanje…“ nudi „Pokušaj ponovo“ */
+  private readonly neuspeh = signal(false);
+  readonly greska = this.neuspeh.asReadonly();
 
   private preseljeno = false;
+  /** stigao je bar jedan spisak */
+  private ucitano = false;
   private zahtev?: Subscription;
 
   constructor() {
+    const vidljiva = () => this.dokument.visibilityState === 'visible';
     const tik = setInterval(() => {
-      if (this.dokument.visibilityState === 'visible') this.ucitaj();
+      if (vidljiva()) this.ucitaj();
     }, UCIONICE_MS);
+    const ponovo = setInterval(() => {
+      if (!this.ucitano && vidljiva()) this.ucitaj();
+    }, UCIONICE_PONOVO_MS);
+    // povratak na karticu bez spiska ne čeka sledeći tik
+    const povratak = () => {
+      if (!this.ucitano && vidljiva()) this.ucitaj();
+    };
+    this.dokument.addEventListener('visibilitychange', povratak);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tik);
+      clearInterval(ponovo);
+      this.dokument.removeEventListener('visibilitychange', povratak);
       this.zahtev?.unsubscribe();
     });
     this.ucitaj(false, false);
   }
 
   /**
-   * Učitava spisak; dok jedan zahtev leti, novi se ne šalje (osim posle sopstvene izmene: tada stari odgovor može biti zastareo pa se
-   * prekida). Greška ostavlja poslednji spisak; prvo učitavanje nije tiho (bez spiska prikaz učionice nema šta da nacrta).
+   * Učitava spisak; dok jedan zahtev leti, novi se ne šalje (osim posle sopstvene izmene ili „Pokušaj ponovo“: tada se stari prekida).
+   * Greška ostavlja poslednji spisak; dok spiska nema, postavlja `greska` (ponavljanje ide na `UCIONICE_PONOVO_MS`). Prvo učitavanje
+   * nije tiho (bez spiska prikaz učionice nema šta da nacrta, a globalna poruka kaže zašto); ponavljanja jesu.
    */
   ucitaj(prinudno = false, tiho = true): void {
     if (this.zahtev && !this.zahtev.closed) {
@@ -59,7 +82,9 @@ export class UcioniceStanje {
     }
     this.zahtev = this.api.spisak({ tiho }).subscribe({
       next: lista => this.primi(lista),
-      error: () => undefined,
+      error: () => {
+        if (!this.ucitano) this.neuspeh.set(true);
+      },
     });
   }
 
@@ -102,6 +127,8 @@ export class UcioniceStanje {
         this.ponudaVelicine.set(preseliStareRasporede(glavna));
       }
     }
+    this.ucitano = true;
+    this.neuspeh.set(false);
     this.lista.set(lista);
   }
 }

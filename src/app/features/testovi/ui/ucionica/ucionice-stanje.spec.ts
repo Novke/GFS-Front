@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_ERRORS } from '../../../../core/api/api-error';
 import type { UcionicaInfo } from '../../../../core/api/ucionice.models';
 import { IZBOR_KLJUC, ucitajTablu } from './ucionica.model';
-import { UCIONICE_MS, UcioniceStanje } from './ucionice-stanje';
+import { UCIONICE_MS, UCIONICE_PONOVO_MS, UcioniceStanje } from './ucionice-stanje';
 
 const GLAVNA: UcionicaInfo = { id: 1, naziv: 'Glavna učionica', redovi: 5, kolone: 3, glavna: true, racunara: 0 };
 const NOVA: UcionicaInfo = { id: 2, naziv: 'Nova učionica', redovi: 4, kolone: 6, glavna: false, racunara: 3 };
@@ -81,6 +81,71 @@ describe('UcioniceStanje', () => {
     vidljivost = 'visible';
     await vi.advanceTimersByTimeAsync(UCIONICE_MS);
     http.expectOne(URL).flush([GLAVNA, NOVA]);
+  });
+
+  it('prvo učitavanje ne uspe: greška, pa tiho ponovo na 3 s dok je strana vidljiva, dok spisak ne stigne; onda samo na 30 s', async () => {
+    const st = TestBed.inject(UcioniceStanje);
+    const prvi = http.expectOne(URL);
+    expect(prvi.request.context.get(LOCAL_ERRORS)).toBe(false); // prvo nije tiho: globalna poruka kaže zašto
+    expect(st.greska()).toBe(false);
+    prvi.flush({ reason: 'Sistemska greška.' }, { status: 503, statusText: 'Service Unavailable' });
+    expect(st.greska()).toBe(true);
+    expect(st.izabrana()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(UCIONICE_PONOVO_MS - 1);
+    http.expectNone(URL);
+    await vi.advanceTimersByTimeAsync(1);
+    const drugi = http.expectOne(URL);
+    expect(drugi.request.context.get(LOCAL_ERRORS)).toBe(true);
+    drugi.error(new ProgressEvent('error'));
+    expect(st.greska()).toBe(true);
+
+    vidljivost = 'hidden';
+    await vi.advanceTimersByTimeAsync(UCIONICE_PONOVO_MS * 4);
+    http.expectNone(URL);
+    vidljivost = 'visible';
+    await vi.advanceTimersByTimeAsync(UCIONICE_PONOVO_MS);
+    http.expectOne(URL).flush([GLAVNA, NOVA]);
+    expect(st.greska()).toBe(false);
+    expect(st.izabrana()).toEqual(GLAVNA);
+
+    await vi.advanceTimersByTimeAsync(UCIONICE_MS - UCIONICE_PONOVO_MS * 7 - 1);
+    http.expectNone(URL);
+    // greška osvežavanja kad spisak već postoji: mreža ostaje, bez poruke i bez bržeg ponavljanja
+    await vi.advanceTimersByTimeAsync(UCIONICE_PONOVO_MS * 7 + 1);
+    http.expectOne(URL).flush({ reason: 'Sistemska greška.' }, { status: 503, statusText: 'Service Unavailable' });
+    expect(st.greska()).toBe(false);
+    expect(st.izabrana()).toEqual(GLAVNA);
+    await vi.advanceTimersByTimeAsync(UCIONICE_PONOVO_MS * 3);
+    http.expectNone(URL);
+  });
+
+  it('povratak na karticu: bez spiska učitava odmah, sa spiskom čeka tik od 30 s', async () => {
+    const st = TestBed.inject(UcioniceStanje);
+    http.expectOne(URL).flush({ reason: 'Sistemska greška.' }, { status: 503, statusText: 'Service Unavailable' });
+    vidljivost = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(URL);
+    vidljivost = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    const z = http.expectOne(URL);
+    expect(z.request.context.get(LOCAL_ERRORS)).toBe(true);
+    z.flush([GLAVNA, NOVA]);
+    expect(st.izabrana()).toEqual(GLAVNA);
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectNone(URL);
+  });
+
+  it('„Pokušaj ponovo“ (ucitaj(true)) šalje odmah i prekida zahtev koji visi', async () => {
+    const st = TestBed.inject(UcioniceStanje);
+    http.expectOne(URL).flush({ reason: 'Sistemska greška.' }, { status: 503, statusText: 'Service Unavailable' });
+    await vi.advanceTimersByTimeAsync(UCIONICE_PONOVO_MS);
+    const visi = http.expectOne(URL);
+    st.ucitaj(true);
+    expect(visi.cancelled).toBe(true);
+    http.expectOne(URL).flush([GLAVNA]);
+    expect(st.greska()).toBe(false);
   });
 
   it('posle uništenja nema više osvežavanja', async () => {

@@ -1929,7 +1929,10 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     {poruka}“.
   - **Rooms on screen:** `ui/ucionica/ucionice-stanje.ts` (`UcioniceStanje`, `@Injectable()`, in the `providers` of `online-konzola` and
     `pages/ucionica-uzivo`): `GET ucionice` at start, at once after every own change (a request in flight is dropped) and every
-    `UCIONICE_MS` (30 s) while the page is visible; `izabrana` = `izabranaUcionica` (an unknown or deleted choice falls back to `glavna`).
+    `UCIONICE_MS` (30 s) while the page is visible; until the first list arrives (a spot outage: the console recovers on its 3 s tick)
+    also every `UCIONICE_PONOVO_MS` (3 s) and at once on return to the tab, quietly, and `greska` replaces „Učitavanje učionica…“ with
+    „Spisak učionica nije stigao; pokušavam ponovo.“ plus „Pokušaj ponovo“ (`data-greska-ucionica`, `data-ucionice-ponovo`,
+    `ucitaj(true)`); `izabrana` = `izabranaUcionica` (an unknown or deleted choice falls back to `glavna`).
     `app-izbor-ucionice` (`izbor-ucionice.ts`): „Učionica: {naziv}“, a menu of `menuitemradio` rooms, „Nova učionica…“
     (`nova-ucionica.dialog.ts`, also used by Podešavanja) and the link „Učionice i računari“ (`/podesavanja/ucionice`, last item, so the
     full-screen bar stays one row). The size fields of `uredjivanje-rasporeda.ts` send `PUT ucionice/{id}` on blur or Enter; every reduction

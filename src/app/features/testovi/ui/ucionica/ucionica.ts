@@ -174,6 +174,11 @@ const oznakaMesta = (st: StudentUcionice): string | null => {
           </div>
           <div class="tabla" data-tabla>Tabla</div>
         </div>
+      } @else if (stanje.greska()) {
+        <p class="tiho" data-greska-ucionica>
+          Spisak učionica nije stigao; pokušavam ponovo.
+          <button type="button" class="dugme" (click)="stanje.ucitaj(true)" data-ucionice-ponovo>Pokušaj ponovo</button>
+        </p>
       } @else {
         <p class="tiho" data-ucitavanje-ucionica>Učitavanje učionica…</p>
       }

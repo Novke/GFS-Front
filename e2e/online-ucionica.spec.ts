@@ -107,6 +107,33 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     await expect(page.locator('[data-primerak]').first()).toBeVisible();
   });
 
+  test('server se diže posle prekida: prvi spisak učionica ne stigne, mreža nudi „Pokušaj ponovo“ i vraća se sama za nekoliko sekundi', async ({ page, mock }) => {
+    test.slow();
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    mock.online.predaoStudent(id, { 1: '13', 2: 2 });
+    mock.online.postaviMesto(id, 1, 1, 1);
+    let radi = false;
+    mock.na('GET', 'ucionice', (_z, _p, dalje) => (radi ? dalje() : { status: 503, telo: { reason: 'Sistemska greška.' } }));
+    await page.addInitScript(() => localStorage.setItem('gfs.konzola-prikaz.v1', 'ucionica'));
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    const greska = page.locator('[data-greska-ucionica]');
+    await expect(greska).toContainText('Spisak učionica nije stigao; pokušavam ponovo.');
+    await expect(greska.locator('[data-ucionice-ponovo]')).toHaveText('Pokušaj ponovo');
+    await expect(page.locator('[data-mesto]')).toHaveCount(0);
+    // ponavlja na ~3 s (ne tek na tiku od 30 s), a „Pokušaj ponovo“ šalje odmah
+    await expect.poll(() => mock.zahteviZa('ucionice', 'GET').length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+    const pre = mock.zahteviZa('ucionice', 'GET').length;
+    await greska.locator('[data-ucionice-ponovo]').click();
+    await expect.poll(() => mock.zahteviZa('ucionice', 'GET').length).toBeGreaterThan(pre);
+    await expect(greska).toBeVisible();
+
+    radi = true;
+    await expect(page.locator('[data-mesto="1-1"][data-student="1"]')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[data-mesto]')).toHaveCount(15);
+    await expect(greska).toHaveCount(0);
+  });
+
   test('preko celog ekrana: prekriva prozor, sva mesta stanu bez skrolovanja, kartica iznad sloja, Esc', async ({ page, mock }) => {
     test.slow();
     const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);

@@ -48,6 +48,7 @@ function stanjeStub() {
     ucionice: lista.asReadonly(),
     izabrana: computed(() => lista().find(u => u.id === izbor()) ?? null),
     ponudaVelicine: signal<{ redovi: number; kolone: number } | null>(null),
+    greska: signal(false),
     izaberi: vi.fn((id: number) => izbor.set(id)),
     izmeni: vi.fn((id: number, cmd: UcionicaCmd): Observable<UcionicaInfo> => of({ ...lista().find(u => u.id === id)!, ...cmd })),
     napravi: vi.fn(),
@@ -456,6 +457,24 @@ describe('Ucionica', () => {
     const { q } = napravi();
     expect(tekst(q('[data-ucitavanje-ucionica]'))).toBe('Učitavanje učionica…');
     expect(q('[data-mesto]')).toBeNull();
+  });
+
+  it('prvo učitavanje spiska nije uspelo: umesto „Učitavanje…“ tekst i „Pokušaj ponovo“ (novo učitavanje odmah); spisak vraća mrežu', () => {
+    const lista = stanje.lista();
+    stanje.lista.set([]);
+    stanje.greska.set(true);
+    const { f, q } = napravi();
+    expect(q('[data-ucitavanje-ucionica]')).toBeNull();
+    expect(q('[data-mesto]')).toBeNull();
+    expect(tekst(q('[data-greska-ucionica]'))).toBe('Spisak učionica nije stigao; pokušavam ponovo. Pokušaj ponovo');
+    q<HTMLButtonElement>('[data-ucionice-ponovo]')!.click();
+    expect(stanje.ucitaj).toHaveBeenCalledExactlyOnceWith(true);
+
+    stanje.lista.set(lista);
+    stanje.greska.set(false);
+    f.detectChanges();
+    expect(q('[data-greska-ucionica]')).toBeNull();
+    expect(q('[data-mesto]')).toBeTruthy();
   });
 
   it('traka punog ekrana: jedan red od 1280 px naviše, a uže se prelama; dug naslov se skraćuje sa „…“ (Zatvori ostaje u prozoru)', () => {
