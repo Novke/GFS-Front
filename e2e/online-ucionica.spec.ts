@@ -297,8 +297,9 @@ test.describe('online test: konzola, prikaz Učionica', () => {
     await expect(koJeOvde).toHaveCount(0);
     const mesto = page.locator('[data-mesto="1-2"][data-student="1"]');
     await expect(mesto).toBeVisible();
-    // kartica sa nepotvrđenim indeksom (na telefonu je to i čip „!“, pa se proverava naziv kartice)
+    // kartica sa nepotvrđenim indeksom: naziv za čitač i vidljiva oznaka (na telefonu je to i samo čip „!“, ali uvek sa klasom `.ceka`)
     await expect(mesto.locator('.kartica')).toHaveAttribute('aria-label', /indeks nije potvrđen/);
+    await expect(mesto.locator('.kartica .ceka').first()).toBeVisible();
     await expect(page.locator('[data-nerasp]')).toHaveCount(0);
     expect(mock.zahteviZa(MESTO, 'PUT').map(z => z.telo)).toEqual([{ ucionicaId: 1, red: 1, kolona: 2, potvrdi: true }]);
     expect(mock.online.mestoStudenta(id)).toMatchObject({ ucionicaId: 1, red: 1, kolona: 2 });

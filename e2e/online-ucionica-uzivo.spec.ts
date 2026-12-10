@@ -537,6 +537,7 @@ test.describe('online testovi: Učionica uživo, raširena kartica i „ko je ov
     await page.goto('testovi/ucionica');
     const ana = page.locator('[data-mesto="2-1"][data-student="1"] .kartica');
     await expect(ana).toHaveAttribute('aria-label', /indeks nije potvrđen/);
+    await expect(ana.locator('.ceka').first()).toBeVisible();
 
     // „ko je ovde?“ kao donji list; pretraga bez dijakritika; tap na red smešta i potvrđuje indeks jednim pozivom
     await page.locator('[data-mesto="1-1"]').click();
