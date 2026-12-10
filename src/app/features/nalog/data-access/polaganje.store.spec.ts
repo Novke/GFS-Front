@@ -304,6 +304,21 @@ describe('PolaganjeStore', () => {
       expect(store.greska()).toBe('Pogrešan ulazni kod.');
     });
 
+    it('prvo čitanje na zastoju (503), ponovno čitanje 403 „samo na računaru“: samoNaRacunaru i poruka servera', () => {
+      store.ucitaj(7);
+      http.expectOne(URL).flush(null, { status: 503, statusText: 'Service Unavailable' });
+      expect(store.greska()).toBe('Test nije učitan.');
+      expect(store.samoNaRacunaru()).toBe(false);
+      expect(store.nedostupan()).toBe(true);
+      vi.advanceTimersByTime(2_000);
+      zabranjeno('Test se radi na računaru u učionici.');
+      expect(store.samoNaRacunaru()).toBe(true);
+      expect(store.greska()).toBe('Test se radi na računaru u učionici.');
+      expect(store.nedostupan()).toBe(false);
+      vi.advanceTimersByTime(60_000);
+      http.expectNone(URL);
+    });
+
     it('uspeh: nije samoNaRacunaru, ni posle ranijeg 403', () => {
       expect(store.samoNaRacunaru()).toBe(false);
       store.ucitaj(7);

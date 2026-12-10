@@ -256,6 +256,11 @@ export const PolaganjeStore = signalStore(
           if (s === 401) patchState(store, { odjavljen: true });
           // primerak je preuzeo drugi uređaj (ili nova prijava ovog računara): strana nudi „Nastavi na ovom računaru“
           if (s === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) patchState(store, { zakljucano: true });
+          // strana nije učitana zbog zastoja, a server se vratio sa „samo na računaru“: ista poruka i dugme kao u `ucitaj`
+          if (s === 403 && store.polaganje() === null && razlogServera(e) === PORUKA_SAMO_RACUNAR) {
+            vezaVracena(false);
+            patchState(store, { greska: PORUKA_SAMO_RACUNAR, samoNaRacunaru: true });
+          }
           if (serverNedostupan(s)) {
             vezaPrekinuta();
             citajPonovo();
