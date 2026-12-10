@@ -50,6 +50,22 @@ const dveKonzole = (anaSedi = true) => [
   ], { cekajuPotvrdu: 1 }),
 ];
 
+/**
+ * Ana (student 1) je ušla u oba testa, a vodeći i ciljni primerak joj se razlikuju (spec 8.3): na testu 1 (primerak 10) indeks čeka potvrdu,
+ * pa je on ciljni; na testu 2 (primerak 11) indeks je potvrđen, a mesto je postavljeno kasnije, pa je on vodeći (kartica i mesto). Isto mesto
+ * `gde` na oba primerka (`null` = bez mesta). Bora (student 2) je ušao samo u test 1 i nema mesto.
+ */
+const razlicitiPrimerci = (gde: { ucionicaId: number; red: number; kolona: number } | null = { ucionicaId: 1, red: 1, kolona: 1 }) => {
+  const mesto = (vreme: string) => (gde ? mestoInfo(gde.ucionicaId, gde.red, gde.kolona, `${DAN}${vreme}`) : null);
+  return [
+    konzolaTesta(1, [stKonzole(1, { mesto: mesto('10:05:00') }), stKonzole(2)], { cekajuPotvrdu: 2 }),
+    konzolaTesta(2, [
+      stKonzole(1, { primerakId: 11, identitetPotvrdjen: `${DAN}10:14:00`, mesto: mesto('10:12:00') }),
+      stKonzole(2, { primerakId: 21, stanje: 'NIJE_USAO' }),
+    ]),
+  ];
+};
+
 describe('Učionica uživo (strana)', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -239,6 +255,61 @@ describe('Učionica uživo (strana)', () => {
     const osvezene = http.match(r => jeKonzola(r.url));
     expect(osvezene).toHaveLength(2);
     for (const r of osvezene) r.flush(jeKonzola(r.request.url, 1) ? posle[0] : posle[1]);
+    f.detectChanges();
+    pustiDetalje(f, http);
+    expect(el.querySelector('[data-mesto="1-1"]')!.hasAttribute('data-student')).toBe(false);
+    expect([...el.querySelectorAll('[data-nerasp]')].map(x => x.getAttribute('data-nerasp')).sort()).toEqual(['1', '2']);
+  });
+
+  it('vodeći i ciljni primerak se razlikuju: „Premesti…“ šalje PUT na ciljni (test 1, indeks čeka), ne na vodeći', async () => {
+    const { f, el, http } = await napravi(razlicitiPrimerci());
+    expect(el.querySelector('[data-mesto="1-1"]')!.getAttribute('data-student')).toBe('1');
+    await otvoriKarticu(f, http, '1-1');
+    document.querySelector<HTMLElement>('[data-radnja="premesti"]')!.click();
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-cilj][data-mesto="2-1"]')!.click();
+    f.detectChanges();
+    const put = http.expectOne(r => r.method === 'PUT');
+    expect(put.request.url).toMatch(/test\/1\/online\/primerci\/10\/mesto$/u);
+    expect(put.request.body).toEqual({ ucionicaId: 1, red: 2, kolona: 1, potvrdi: false });
+    const posle = razlicitiPrimerci({ ucionicaId: 1, red: 2, kolona: 1 });
+    put.flush({ konzola: posle[0], potvrda: null });
+    f.detectChanges();
+    http.match(r => jeKonzola(r.url)).forEach(r => r.flush(jeKonzola(r.request.url, 1) ? posle[0] : posle[1]));
+    f.detectChanges();
+    pustiDetalje(f, http);
+    expect(el.querySelector('[data-mesto="2-1"]')!.getAttribute('data-student')).toBe('1');
+  });
+
+  it('vodeći i ciljni primerak se razlikuju: „ko je ovde?“ šalje PUT na ciljni (test 1) sa potvrdom indeksa', async () => {
+    // Ana sedi u Učionici 2 (vodeći, test 2), pa je u „ko je ovde?“ glavne učionice među studentima iz druge učionice
+    const { f, el, http } = await napravi(razlicitiPrimerci({ ucionicaId: 2, red: 3, kolona: 3 }), [ucionicaInfo(1, 5, 3), ucionicaInfo(2, 5, 3)]);
+    el.querySelector<HTMLElement>('[data-mesto="1-2"]')!.click();
+    f.detectChanges();
+    await vi.waitFor(() => expect(tekst(document.querySelector('h2[mat-dialog-title]'))).toBe('Klupa 1 · 2: ko je ovde?'));
+    document.querySelector<HTMLElement>('[data-kandidat="1"][data-deo="druga-ucionica"] [data-izaberi]')!.click();
+    const put = http.expectOne(r => r.method === 'PUT');
+    expect(put.request.url).toMatch(/test\/1\/online\/primerci\/10\/mesto$/u);
+    expect(put.request.body).toEqual({ ucionicaId: 1, red: 1, kolona: 2, potvrdi: true });
+    const posle = razlicitiPrimerci({ ucionicaId: 1, red: 1, kolona: 2 });
+    put.flush({ konzola: posle[0], potvrda: null });
+    f.detectChanges();
+    http.match(r => jeKonzola(r.url)).forEach(r => r.flush(jeKonzola(r.request.url, 1) ? posle[0] : posle[1]));
+    f.detectChanges();
+    expect(el.querySelector('[data-mesto="1-2"]')!.getAttribute('data-student')).toBe('1');
+  });
+
+  it('vodeći i ciljni primerak se razlikuju: „Ukloni sa mesta“ šalje DELETE na vodeći (test 2, novije mesto), ne na ciljni', async () => {
+    const { f, el, http } = await napravi(razlicitiPrimerci());
+    await otvoriKarticu(f, http, '1-1');
+    document.querySelector<HTMLElement>('[data-radnja="ukloni-mesto"]')!.click();
+    f.detectChanges();
+    const del = http.expectOne(r => r.method === 'DELETE');
+    expect(del.request.url).toMatch(/test\/2\/online\/primerci\/11\/mesto$/u);
+    const posle = razlicitiPrimerci(null);
+    del.flush(posle[1]);
+    f.detectChanges();
+    http.match(r => jeKonzola(r.url)).forEach(r => r.flush(jeKonzola(r.request.url, 1) ? posle[0] : posle[1]));
     f.detectChanges();
     pustiDetalje(f, http);
     expect(el.querySelector('[data-mesto="1-1"]')!.hasAttribute('data-student')).toBe(false);
