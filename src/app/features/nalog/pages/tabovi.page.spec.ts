@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import type { StudentJa } from '../data-access/nalog.models';
+import { KLJUC_DANA_APLIKACIJE, zaboraviUcitavanjeZaTest } from '../data-access/ucenje/dogadjaji-naloga';
+import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { NalogTabovi, tabIzUrla } from './tabovi.page';
 
 const CAS = 'api/public/nalog/cas';
@@ -27,6 +29,8 @@ const NA_CASU = {
 describe('NalogTabovi', () => {
   let harness: RouterTestingHarness;
   let http: HttpTestingController;
+  /** Podaci o učenju (spec 4.1): događaji aplikacije idu kroz `UcenjeApi.javiDogadjaj` (fetch keepalive), ovde lažni. */
+  let ucenje: { javiDogadjaj: ReturnType<typeof vi.fn> };
 
   const el = () => harness.routeNativeElement!.closest('app-nalog-tabovi') ?? document.querySelector('app-nalog-tabovi')!;
   const traka = () => document.querySelector('[data-traka]');
@@ -35,10 +39,14 @@ describe('NalogTabovi', () => {
   const aktivan = () => document.querySelector('nav.tabovi a[aria-current="page"]')?.getAttribute('data-tab');
 
   beforeEach(async () => {
+    zaboraviUcitavanjeZaTest();
+    localStorage.removeItem(KLJUC_DANA_APLIKACIJE);
+    ucenje = { javiDogadjaj: vi.fn(async () => true) };
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: UcenjeApi, useValue: ucenje },
         provideRouter([
           {
             path: 'nalog',
@@ -64,7 +72,18 @@ describe('NalogTabovi', () => {
     vi.useRealTimers();
     http.match(ZVONO).forEach(r => r.flush({ novo: false, stavke: [] }));
     http.verify();
+    vi.unstubAllGlobals();
+    localStorage.removeItem(KLJUC_DANA_APLIKACIJE);
+    zaboraviUcitavanjeZaTest();
   });
+
+  /** Instalirana aplikacija (`display-mode: standalone`); jsdom nema `matchMedia`, pa je bez ovoga obična kartica. */
+  const uAplikaciji = () =>
+    vi.stubGlobal('matchMedia', (upit: string) => ({ matches: upit === '(display-mode: standalone)', media: upit }));
+  const prijavljen = async () => {
+    http.expectOne(ZVONO).flush({ novo: false, stavke: [] });
+    await harness.fixture.whenStable();
+  };
 
   it.each([
     ['/nalog/cas', 'cas'],
@@ -183,6 +202,81 @@ describe('NalogTabovi', () => {
     harness.detectChanges();
     expect(document.querySelector('[data-anketa-list]')).toBeNull();
   });
+  describe('podaci o učenju: aplikacija (spec 4.1)', () => {
+    it('APLIKACIJA tek kad zvono potvrdi prijavu, jednom dnevno (ni posle povratka u prvi plan)', async () => {
+      uAplikaciji();
+      await harness.navigateByUrl('/nalog/pocetna');
+      http.expectOne(CAS).flush({});
+      await harness.fixture.whenStable();
+      expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
+      await prijavljen();
+      expect(ucenje.javiDogadjaj.mock.calls).toEqual([['APLIKACIJA']]);
+      document.dispatchEvent(new Event('visibilitychange'));
+      http.expectOne(CAS).flush({});
+      await harness.fixture.whenStable();
+      expect(ucenje.javiDogadjaj).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(KLJUC_DANA_APLIKACIJE)).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+    });
+
+    it('povratak u prvi plan novog dana (aplikacija ostala otvorena): javlja ponovo', async () => {
+      uAplikaciji();
+      localStorage.setItem(KLJUC_DANA_APLIKACIJE, '2000-01-01');
+      await harness.navigateByUrl('/nalog/pocetna');
+      http.expectOne(CAS).flush({});
+      await prijavljen();
+      expect(ucenje.javiDogadjaj).toHaveBeenCalledTimes(1);
+      // simulacija novog dana: ono što je ovo učitavanje zapamtilo se briše
+      zaboraviUcitavanjeZaTest();
+      localStorage.setItem(KLJUC_DANA_APLIKACIJE, '2000-01-01');
+      document.dispatchEvent(new Event('visibilitychange'));
+      http.expectOne(CAS).flush({});
+      await harness.fixture.whenStable();
+      expect(ucenje.javiDogadjaj.mock.calls).toEqual([['APLIKACIJA'], ['APLIKACIJA']]);
+    });
+
+    it('zvono dobije 401 (student nije prijavljen): ništa se ne javlja', async () => {
+      uAplikaciji();
+      await harness.navigateByUrl('/nalog/predmeti');
+      http.expectOne(ZVONO).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      http.expectOne(CAS).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
+      await harness.fixture.whenStable();
+      window.dispatchEvent(new Event('appinstalled'));
+      expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
+    });
+
+    it('obična kartica pregledača (nije aplikacija): APLIKACIJA se ne javlja', async () => {
+      await harness.navigateByUrl('/nalog/pocetna');
+      http.expectOne(CAS).flush({});
+      await prijavljen();
+      expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
+    });
+
+    it('appinstalled posle prijave javlja APLIKACIJA_INSTALIRANA; posle izlaska iz naloga više ne', async () => {
+      await harness.navigateByUrl('/nalog/pocetna');
+      http.expectOne(CAS).flush({});
+      window.dispatchEvent(new Event('appinstalled'));
+      expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
+      await prijavljen();
+      window.dispatchEvent(new Event('appinstalled'));
+      expect(ucenje.javiDogadjaj.mock.calls).toEqual([['APLIKACIJA_INSTALIRANA']]);
+      await harness.navigateByUrl('/uzivo/123456');
+      window.dispatchEvent(new Event('appinstalled'));
+      expect(ucenje.javiDogadjaj).toHaveBeenCalledTimes(1);
+    });
+
+    it('računar sa oznakom u pregledaču: ni posle zvona ništa (server ionako odbija sve van testa)', async () => {
+      uAplikaciji();
+      TestBed.inject(SesijaStudenta).oznaciRacunar(true);
+      await harness.navigateByUrl('/nalog/pocetna');
+      http.expectOne(CAS).flush({});
+      await prijavljen();
+      window.dispatchEvent(new Event('appinstalled'));
+      expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
+      localStorage.clear();
+    });
+  });
+
   it('računar u učionici (RACUNAR): bez tabova, zvona, traka i anketa, bez upita, i odmah nazad na test', async () => {
     const ja: StudentJa = {
       indeks: 'GD5', ime: 'Ana', prezime: 'Kovač', maskaMejla: null, uredjaji: [], moodlePovezan: false, nacin: 'RACUNAR',
@@ -199,6 +293,8 @@ describe('NalogTabovi', () => {
     expect(harness.routeNativeElement?.textContent).toContain('strana');
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/nalog/test');
+    window.dispatchEvent(new Event('appinstalled'));
+    expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
     localStorage.clear();
   });
   it('računar bez oznake: 403 „Na računaru je dostupan samo test.“ na upitu časa vodi nazad na test', async () => {

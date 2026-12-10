@@ -30,10 +30,11 @@ describe('PortalApi', () => {
     ['posaljiFajlMejlom', () => api.posaljiFajlMejlom(5), 'POST', 'api/public/nalog/fajlovi/5/mejl', null],
     ['ocena', () => api.ocena(3), 'GET', 'api/public/nalog/predmeti/3/ocena', null],
     ['pregled', () => api.pregled(9), 'GET', 'api/public/nalog/prezentacije/9', null],
-    ['noviZadatak', () => api.noviZadatak(5, 2), 'POST', 'api/public/nalog/vezbanje', { tipId: 5, nivo: 2 }],
-    ['noviZadatak svi nivoi', () => api.noviZadatak(5, null), 'POST', 'api/public/nalog/vezbanje', { tipId: 5, nivo: null }],
-    ['noviZadatak "Novi zadatak"', () => api.noviZadatak(5, null, true), 'POST', 'api/public/nalog/vezbanje',
-      { tipId: 5, nivo: null, novi: true }],
+    ['noviZadatak', () => api.noviZadatak(5, 2, false, 'NIVO'), 'POST', 'api/public/nalog/vezbanje', { tipId: 5, nivo: 2, razlog: 'NIVO' }],
+    ['noviZadatak svi nivoi', () => api.noviZadatak(5, null, false, 'PRVI'), 'POST', 'api/public/nalog/vezbanje',
+      { tipId: 5, nivo: null, razlog: 'PRVI' }],
+    ['noviZadatak "Novi zadatak"', () => api.noviZadatak(5, null, true, 'NOVI'), 'POST', 'api/public/nalog/vezbanje',
+      { tipId: 5, nivo: null, novi: true, razlog: 'NOVI' }],
     ['podesavanja', () => api.podesavanja(), 'GET', 'api/public/nalog/podesavanja', null],
     ['sacuvajPodesavanja', () => api.sacuvajPodesavanja({ mejlOtkazanCas: false }), 'PUT', 'api/public/nalog/podesavanja',
       { mejlOtkazanCas: false }],
@@ -47,6 +48,22 @@ describe('PortalApi', () => {
     expect(req.request.context.get(LOCAL_ERRORS)).toBe(true);
     expect(req.request.url.startsWith('api/public/nalog/')).toBe(true);
     req.flush(null);
+  });
+
+  it('noviZadatak šalje razlog PRVI/NIVO/NOVI (spec podataka o učenju 4.3)', () => {
+    const tela: unknown[] = [];
+    api.noviZadatak(5, null, false, 'PRVI').subscribe();
+    api.noviZadatak(5, 2, false, 'NIVO').subscribe();
+    api.noviZadatak(5, 2, true, 'NOVI').subscribe();
+    for (const req of http.match('api/public/nalog/vezbanje')) {
+      tela.push(req.request.body);
+      req.flush(null);
+    }
+    expect(tela).toEqual([
+      { tipId: 5, nivo: null, razlog: 'PRVI' },
+      { tipId: 5, nivo: 2, razlog: 'NIVO' },
+      { tipId: 5, nivo: 2, novi: true, razlog: 'NOVI' },
+    ]);
   });
 
   it('fajlovi: 404 (stari backend) je prazan spisak, ostale greške idu dalje', () => {

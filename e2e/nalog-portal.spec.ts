@@ -15,7 +15,7 @@ import { PREDMET, PREDMET_OCENA, PREZENTACIJA, TACNO, TIP } from './mock-portal'
  * banke i statistika vežbanja.
  */
 
-const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
+const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas|poseta)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
 
 async function posleAnimacija(page: Page): Promise<void> {
   await expect
@@ -103,7 +103,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     await ocekuj(page.locator('[data-nivo="3"]')).toBeDisabled();
     const izvucen = mock.zahteviZa('public/nalog/vezbanje', 'POST');
     ocekuj(izvucen).toHaveLength(1);
-    ocekuj(izvucen[0].telo).toEqual({ tipId: TIP, nivo: null });
+    ocekuj(izvucen[0].telo).toEqual({ tipId: TIP, nivo: null, razlog: 'PRVI' }); // podaci o učenju 4.3: zašto se izvlači
 
     const unos = page.locator('input[data-polje="a"]');
     await unos.fill('11');
@@ -121,11 +121,11 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
     await page.locator('[data-nivo="2"]').click();
     await ocekuj(page).toHaveURL(/\?nivo=2$/);
-    await ocekuj.poll(() => mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2 });
+    await ocekuj.poll(() => mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2, razlog: 'NIVO' });
     await ocekuj(page.locator('input[data-polje="a"]')).toHaveValue('');
     await page.locator('[data-sledeci]').click();
     await ocekuj.poll(() => mock.zahteviZa('public/nalog/vezbanje', 'POST').length).toBe(3);
-    ocekuj(mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2, novi: true });
+    ocekuj(mock.zahteviZa('public/nalog/vezbanje', 'POST').at(-1)?.telo).toEqual({ tipId: TIP, nivo: 2, novi: true, razlog: 'NOVI' });
 
     // javna ruta: samo API naloga i slike zadataka, bez 401 i bez koda editora (teardown proverava isto, ovde ne sme biti prazno)
     ocekuj(javnaMreza.api.filter(z => z.startsWith('POST /api/public/nalog/vezbanje')).length).toBeGreaterThanOrEqual(5);
@@ -235,6 +235,35 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     ocekuj(m).toEqual({ tip: 'application/manifest+json', start: '/nalog', opseg: '/', prikaz: 'standalone' });
     const opseg = await page.evaluate(() => navigator.serviceWorker.ready.then(r => new URL(r.scope).pathname));
     ocekuj(opseg).toBe('/');
+  });
+
+  test.describe('podaci o učenju: instalirana aplikacija (spec 4.1)', () => {
+    // samo ovde sme `dogadjaj`: u običnoj kartici pregledača (svi ostali testovi) svaki takav poziv obara test
+    test.use({ dozvoljeniApi: new RegExp(`${API_PORTALA.source}|^POST \\/api\\/public\\/nalog\\/dogadjaj$`) });
+
+    test('APLIKACIJA jednom dnevno po uređaju (ne i posle ponovnog učitavanja), APLIKACIJA_INSTALIRANA na appinstalled', async ({ page, mock, javnaMreza }) => {
+      // `display-mode: standalone` = nalog otvoren sa ikonice aplikacije
+      await page.addInitScript(() => {
+        const izvorni = window.matchMedia.bind(window);
+        const nista = () => undefined;
+        window.matchMedia = (upit: string) => (upit === '(display-mode: standalone)'
+          ? { matches: true, media: upit, onchange: null, addEventListener: nista, removeEventListener: nista, addListener: nista,
+            removeListener: nista, dispatchEvent: () => false } as unknown as MediaQueryList
+          : izvorni(upit));
+      });
+      mock.studentPrijavljen = true;
+      await page.goto('nalog/pocetna');
+      await ocekuj(page.getByRole('button', { name: /^Obaveštenja/ })).toBeVisible();
+      await ocekuj.poll(() => mock.portal.dogadjaji).toEqual([{ vrsta: 'APLIKACIJA' }]);
+      ocekuj(await page.evaluate(() => localStorage.getItem('gfs-aplikacija-dan'))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+      await page.reload();
+      await ocekuj(page.getByRole('button', { name: /^Obaveštenja/ })).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+      await ocekuj.poll(() => mock.portal.dogadjaji.length).toBeGreaterThan(1);
+      ocekuj(mock.portal.dogadjaji).toEqual([{ vrsta: 'APLIKACIJA' }, { vrsta: 'APLIKACIJA_INSTALIRANA' }]);
+      ocekuj(javnaMreza.odgovori401).toEqual([]);
+    });
   });
 
   test('Ja: prekidači telefona i zvona po vrsti; otkazan čas je u zvonu uvek, podsetnik nikad', async ({ page, mock }) => {

@@ -5,6 +5,8 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TemaVezbanja, ZadatakVezbanja } from '../data-access/portal.models';
+import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
+import { SazetakPosete, UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { VezbanjePage } from './vezbanje.page';
 
 const STABLO = 'api/public/nalog/predmeti/3/vezbanje';
@@ -25,6 +27,8 @@ const ZADATAK: ZadatakVezbanja = {
 describe('VezbanjePage', () => {
   let fixture: ComponentFixture<VezbanjePage>;
   let http: HttpTestingController;
+  /** Sažeci koje je merač poslao (lažni `UcenjeApi`: nikad mreža). */
+  let posete: SazetakPosete[];
 
   const el = () => fixture.nativeElement as HTMLElement;
 
@@ -43,7 +47,14 @@ describe('VezbanjePage', () => {
   }
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    posete = [];
+    const ucenje: Pick<UcenjeApi, 'posaljiPosetu' | 'javiDogadjaj'> = {
+      posaljiPosetu: async t => { posete.push(structuredClone(t)); return true; },
+      javiDogadjaj: async () => true,
+    };
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: UcenjeApi, useValue: ucenje }],
+    });
     http = TestBed.inject(HttpTestingController);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
@@ -51,13 +62,14 @@ describe('VezbanjePage', () => {
   afterEach(() => {
     http.verify();
     fixture?.destroy();
+    vi.restoreAllMocks();
   });
 
   it('otvoren tip: naziv, učinak, nivoi sa brojem; odmah izvuče zadatak svih nivoa', async () => {
     await otvori();
     http.expectOne(STABLO).flush(TEME);
     const req = http.expectOne(NOVI);
-    expect(req.request.body).toEqual({ tipId: 5, nivo: null });
+    expect(req.request.body).toEqual({ tipId: 5, nivo: null, razlog: 'PRVI' });
     req.flush(ZADATAK);
     await stabilno();
     expect(el().querySelector('h2')?.textContent).toBe('Binarni u dekadni');
@@ -87,7 +99,7 @@ describe('VezbanjePage', () => {
     await stabilno();
     el().querySelector<HTMLButtonElement>('[data-nivo="2"]')!.click();
     const req = http.expectOne(NOVI);
-    expect(req.request.body).toEqual({ tipId: 5, nivo: 2 });
+    expect(req.request.body).toEqual({ tipId: 5, nivo: 2, razlog: 'NIVO' });
     req.flush({ ...ZADATAK, pokusajId: 42 });
   });
 
@@ -116,12 +128,12 @@ describe('VezbanjePage', () => {
     await otvori();
     http.expectOne(STABLO).flush(TEME);
     const prvi = http.expectOne(NOVI);
-    expect(prvi.request.body).toEqual({ tipId: 5, nivo: null });
+    expect(prvi.request.body).toEqual({ tipId: 5, nivo: null, razlog: 'PRVI' });
     prvi.flush(ZADATAK);
     await stabilno();
     el().querySelector<HTMLButtonElement>('[data-sledeci]')!.click();
     const req = http.expectOne(NOVI);
-    expect(req.request.body).toEqual({ tipId: 5, nivo: null, novi: true });
+    expect(req.request.body).toEqual({ tipId: 5, nivo: null, novi: true, razlog: 'NOVI' });
     req.flush({ ...ZADATAK, pokusajId: 42 });
   });
 
@@ -157,13 +169,44 @@ describe('VezbanjePage', () => {
     expect(el().querySelector('[data-ucinak]')?.textContent).toBe(pre);
   });
 
-  it('409 (nema zadataka tog nivoa): poruka servera i "Novi zadatak"', async () => {
+  it('409 (nema zadataka tog nivoa): poruka servera i "Novi zadatak" (razlog NOVI); bez izvučenog zadatka nema merača', async () => {
     await otvori('5', '2');
     http.expectOne(STABLO).flush(TEME);
     http.expectOne(NOVI).flush({ reason: 'Za ovaj nivo nema zadataka.' }, { status: 409, statusText: 'Conflict' });
     await stabilno();
     expect(el().querySelector('[data-greska]')?.textContent).toContain('Za ovaj nivo nema zadataka.');
     expect(el().textContent).toContain('Novi zadatak');
+    expect(posete).toEqual([]);
+    [...el().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Novi zadatak'))!.click();
+    const req = http.expectOne(NOVI);
+    expect(req.request.body).toEqual({ tipId: 5, nivo: 2, novi: true, razlog: 'NOVI' });
+    req.flush(ZADATAK);
+    await stabilno();
+    expect(posete).toEqual([expect.objectContaining({ vrsta: 'VEZBANJE', objekatId: 5 })]);
+  });
+
+  it('merač VEZBANJE (objekat = tip) kreće posle prvog izvlačenja; promena nivoa i "Sledeći" ga ne prave ponovo', async () => {
+    await otvori();
+    http.expectOne(STABLO).flush(TEME);
+    await stabilno();
+    expect(posete).toEqual([]); // server prihvata posetu tek uz izvučen zadatak tog tipa
+    http.expectOne(NOVI).flush(ZADATAK);
+    await stabilno();
+    expect(posete).toEqual([expect.objectContaining({ vrsta: 'VEZBANJE', objekatId: 5, aktivnoSekundi: 0, ukupnoSekundi: 0 })]);
+    expect(posete[0].slajdovaUkupno).toBeUndefined();
+
+    const zavrsi = vi.spyOn(PracenjePosete.prototype, 'zavrsi');
+    el().querySelector<HTMLButtonElement>('[data-nivo="2"]')!.click();
+    http.expectOne(NOVI).flush({ ...ZADATAK, pokusajId: 42 });
+    await stabilno();
+    el().querySelector<HTMLButtonElement>('[data-sledeci]')!.click();
+    http.expectOne(NOVI).flush({ ...ZADATAK, pokusajId: 43 });
+    await stabilno();
+    expect(zavrsi).not.toHaveBeenCalled();
+    expect(new Set(posete.map(p => p.poseta)).size).toBe(1);
+
+    fixture.destroy();
+    expect(zavrsi).toHaveBeenCalledTimes(1);
   });
 
   it('404 na proveri (tip zatvoren u međuvremenu): poruka "nije otvoren"', async () => {
@@ -172,9 +215,12 @@ describe('VezbanjePage', () => {
     http.expectOne(NOVI).flush(ZADATAK);
     await stabilno();
     el().querySelector<HTMLButtonElement>('[data-resenje]')!.click();
+    const zavrsi = vi.spyOn(PracenjePosete.prototype, 'zavrsi');
     http.expectOne('api/public/nalog/vezbanje/41/resenje').flush({ reason: 'Nije pronađeno.' }, { status: 404, statusText: 'Not Found' });
     await stabilno();
     expect(el().querySelector('[data-nije-otvoren]')).not.toBeNull();
     expect(el().querySelector('img[data-svg="zadatak"]')).toBeNull();
+    // tip je zatvoren: vreme na poruci "nije otvoren" nije vežbanje
+    expect(zavrsi).toHaveBeenCalledTimes(1);
   });
 });

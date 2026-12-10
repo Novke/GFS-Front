@@ -13,6 +13,8 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { CasIzvodjenje, CasUToku } from '../data-access/cas.models';
 import { opisUToku } from '../data-access/cas.pravila';
 import { jeTabCas, odbijenoNaRacunaru, putanjaPrijave, sledeciUpitTrakeMs, status } from '../data-access/portal.pravila';
+import { javiAplikaciju, slusajInstalaciju } from '../data-access/ucenje/dogadjaji-naloga';
+import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { AnketaListComponent } from '../ui/anketa-list.component';
 import { ZvonoNaloga } from '../ui/zvono-naloga.component';
 
@@ -51,6 +53,11 @@ export function tabIzUrla(url: string): TabNaloga {
  *
  * **Računar u učionici** (sesija RACUNAR, 9.12.2026): samo ime, „Odjavi“ i strana, bez tabova, zvona, traka i anketa i bez
  * upita; čuvar `samoTestNaRacunaru` (ruta) ga ionako šalje na `nalog/test`, ovo je druga linija.
+ *
+ * **Podaci o učenju** (spec 4.1): kad zvono javi da je student prijavljen (`prijavljen`, prvo uspešno učitavanje), ljuska
+ * javlja `APLIKACIJA` (samo iz instalirane aplikacije, najviše jednom dnevno po uređaju; ponovo i pri povratku u prvi plan,
+ * za aplikaciju ostavljenu otvorenom preko noći) i od tada sluša `appinstalled` (`APLIKACIJA_INSTALIRANA`) dok ljuska živi.
+ * Računar u učionici ne javlja ništa. Van naloga (`uzivo`, prijava) ljuske nema, pa ni ovoga.
  */
 @Component({
   selector: 'app-nalog-tabovi',
@@ -80,7 +87,7 @@ export function tabIzUrla(url: string): TabNaloga {
       </div>
     }
     <div class="sadrzaj">
-      <div class="zvono-mesto"><app-zvono-naloga /></div>
+      <div class="zvono-mesto"><app-zvono-naloga (prijavljen)="zvonoUcitano()" /></div>
       <router-outlet />
     </div>
     <app-anketa-list izvor="nalog" />
@@ -151,6 +158,10 @@ export class NalogTabovi {
   private readonly ankete = inject(AnketeStudentaStore);
   private readonly router = inject(Router);
   private readonly dokument = inject(DOCUMENT);
+  private readonly ucenje = inject(UcenjeApi);
+  private readonly destroyRef = inject(DestroyRef);
+  /** Zvono je potvrdilo prijavu (prvo uspešno učitavanje): od tada se beleži aplikacija. */
+  private prijavljen = false;
 
   private readonly url = signal(this.router.url);
   protected readonly tab = computed(() => tabIzUrla(this.url()));
@@ -173,7 +184,7 @@ export class NalogTabovi {
   private gotovo = false;
 
   constructor() {
-    const destroyRef = inject(DestroyRef);
+    const destroyRef = this.destroyRef;
     postaviManifest(this.dokument, 'student');
     // druga linija iza čuvara: čim strana sazna da je sesija RACUNAR (Početna, Ja čitaju `ja`), nazad na test
     effect(() => {
@@ -196,8 +207,15 @@ export class NalogTabovi {
       }
     });
     const slusalac = () => {
-      if (this.dokument.visibilityState === 'visible' && this.tab() !== 'cas') {
+      if (this.dokument.visibilityState !== 'visible') {
+        return;
+      }
+      if (this.tab() !== 'cas') {
         this.upit();
+      }
+      // aplikacija ostavljena otvorenom (npr. preko noći): novi dan se javlja pri povratku; isti dan čuva `javiAplikaciju`
+      if (this.prijavljen && !this.racunar()) {
+        void javiAplikaciju(this.ucenje);
       }
     };
     this.dokument.addEventListener('visibilitychange', slusalac);
@@ -209,6 +227,21 @@ export class NalogTabovi {
     if (this.tab() !== 'cas') {
       this.upit();
     }
+  }
+
+  /** Zvono javlja prvo uspešno učitavanje (student je prijavljen): aplikacija i instalacija (podaci o učenju 4.1). */
+  protected zvonoUcitano(): void {
+    if (this.prijavljen || this.racunar()) {
+      return;
+    }
+    this.prijavljen = true;
+    void javiAplikaciju(this.ucenje);
+    slusajInstalaciju(this.ucenje, this.destroyRef);
+  }
+
+  /** Računar u učionici (`ja` ili oznaka ovog pregledača): ne beleži se ništa od aplikacije. */
+  private racunar(): boolean {
+    return this.sesija.racunar() || this.sesija.racunarUPregledacu();
   }
 
   /** RACUNAR sesija: „Nisi ti? Odjavi“ odjavljuje ovaj računar i vraća na `/r` za sledećeg studenta. */

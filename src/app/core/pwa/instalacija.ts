@@ -1,6 +1,7 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 
 import { detektujInstalaciju, PrikazInstalacije } from './instalacija.pravila';
+import { uInstaliranojAplikaciji } from './instalirana-aplikacija';
 
 /** `beforeinstallprompt` (Chromium); nije u standardnim tipovima DOM-a. */
 export interface PonudaBrowsera extends Event {
@@ -12,11 +13,6 @@ interface ProzorSaPonudom {
   __gfsPonudaInstalacije?: PonudaBrowsera;
 }
 
-function standalone(): boolean {
-  return (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
-    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
-
 /**
  * Ponuda za instalaciju (spec „Aplikacija i obaveštenja“ 4.3): drži `beforeinstallprompt` (stiže i pre Angular-a, pa ga
  * inline skripta iz `index.html` čuva u `window.__gfsPonudaInstalacije`) i zna da li je aplikacija već instalirana. Bez
@@ -25,7 +21,7 @@ function standalone(): boolean {
 @Injectable({ providedIn: 'root' })
 export class PonudaInstalacije {
   private readonly ponuda = signal<PonudaBrowsera | null>(null);
-  private readonly _instalirano = signal(standalone());
+  private readonly _instalirano = signal(uInstaliranojAplikaciji());
   readonly instalirano = this._instalirano.asReadonly();
   readonly prikaz = computed<PrikazInstalacije>(() => detektujInstalaciju({
     userAgent: navigator.userAgent,

@@ -7,6 +7,9 @@ import { API_URL } from '../../../core/api/api-url';
 import { PushApi, PushPretplataCmd, StanjePushServera } from '../../../core/pwa/push-uredjaj';
 import { Zvono } from './obavestenja.models';
 
+/** Podaci o učenju (spec 4.1): `PUT`/`DELETE push` iz tihog usklađivanja nose `?sinhronizacija=1`, studentov dodir ne. */
+const oznaka = (sinhronizacija: boolean): Record<string, string> => (sinhronizacija ? { sinhronizacija: '1' } : {});
+
 /**
  * Zvono i push studenta (spec „Aplikacija i obaveštenja“ 5.4 i 6.8; ugovor u planu): samo `api/public/nalog/*`. Student i
  * uređaj su iz kolačića `gfs_student` (401 bez njega). Greške prikazuje komponenta (`LOCAL_ERRORS`).
@@ -30,12 +33,16 @@ export class ObavestenjaApi implements PushApi {
     return this.http.get<StanjePushServera>(`${this.koren}/push`, { context: this.lokalneGreske });
   }
 
-  pretplati(cmd: PushPretplataCmd): Observable<void> {
-    return this.http.put(`${this.koren}/push`, cmd, { context: this.lokalneGreske }).pipe(map(() => undefined));
+  /** `sinhronizacija`: tiho usklađivanje pri učitavanju (`?sinhronizacija=1`), server ga ne broji kao uključivanje. */
+  pretplati(cmd: PushPretplataCmd, sinhronizacija = false): Observable<void> {
+    return this.http.put(`${this.koren}/push`, cmd, { context: this.lokalneGreske, params: oznaka(sinhronizacija) })
+      .pipe(map(() => undefined));
   }
 
-  odjavi(): Observable<void> {
-    return this.http.delete(`${this.koren}/push`, { context: this.lokalneGreske }).pipe(map(() => undefined));
+  /** `sinhronizacija`: tiho usklađivanje pri učitavanju (`?sinhronizacija=1`), server ga ne broji kao isključivanje. */
+  odjavi(sinhronizacija = false): Observable<void> {
+    return this.http.delete(`${this.koren}/push`, { context: this.lokalneGreske, params: oznaka(sinhronizacija) })
+      .pipe(map(() => undefined));
   }
 
   proba(): Observable<void> {

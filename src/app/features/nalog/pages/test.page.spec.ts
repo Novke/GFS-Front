@@ -126,6 +126,20 @@ describe('TestPage na računaru', () => {
     expect(document.querySelector('[data-sama-odjava]')?.textContent).toContain('sam odjavljuje');
   });
 
+  it('test.page posle predaje ne šalje pregled: rezultat u učionici nije namerno otvorena strana rezultata', async () => {
+    await otvori(11, polaganje({ faza: 'PREDATO', predato: '2026-12-09T10:20:00', rezultatDostupan: true }));
+    const rezultat = http.expectOne(r => r.url === `${K}/testovi/11/rezultat`);
+    expect(rezultat.request.params.has('pregled')).toBe(false);
+    expect(rezultat.request.urlWithParams).toBe(`${K}/testovi/11/rezultat`);
+    rezultat.flush({
+      testId: 11, tipTesta: 'KOLOKVIJUM', predmet: 'UPR', datum: '2026-12-09', poeni: 12, maxPoena: 20, polozio: null,
+      tacniPrikazani: false, zadaci: [], privremeno: true, cekaPregled: 0, detaljiVidljivi: false,
+    });
+    harness.detectChanges();
+    for (const r of http.match(() => true)) r.flush(r.request.url.endsWith('/testovi') ? [naSpisku(11, 'PREDATO')] : []);
+    http.expectNone(r => r.params.has('pregled'));
+  });
+
   const drugiUredjaj = { reason: 'Test je otvoren na drugom uređaju.' };
 
   it('409 već na prvo čitanje (nova prijava računara = nov uređaj): „Nastavi na ovom računaru“ preuzima, strana nije prazna', async () => {

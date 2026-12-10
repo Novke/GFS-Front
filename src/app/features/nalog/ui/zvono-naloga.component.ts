@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, effect, inject, output, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { adresaStavke, kadaStiglo } from '../data-access/obavestenja.pravila';
@@ -10,6 +10,9 @@ import { ZvonoStore } from '../data-access/zvono.store';
  * ocene, posle časa), najnovija prva. Crvena tačka dok student ne otvori zvono; otvaranje je gasi na svim njegovim
  * uređajima. Klik na stavku vodi tamo gde i push. Prikazuje se tek posle prvog uspešnog učitavanja (prijavljen student).
  * Stoji u ljusci tabova (`NalogTabovi`), iznad sadržaja taba; sopstveni `ZvonoStore`.
+ *
+ * `prijavljen` javlja ljusci, jednom, da je prvo učitavanje uspelo (student je prijavljen): ista kapija kao registracija
+ * service worker-a. Ljuska tek tada beleži instaliranu aplikaciju (podaci o učenju 4.1), pa 401 pre prijave ne šalje ništa.
  */
 @Component({
   selector: 'app-zvono-naloga',
@@ -84,6 +87,18 @@ export class ZvonoNaloga {
   private readonly router = inject(Router);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dokument = inject(DOCUMENT);
+  /** Prvo uspešno učitavanje zvona: student je prijavljen (jednom po komponenti). */
+  readonly prijavljen = output<void>();
+
+  constructor() {
+    let javljeno = false;
+    effect(() => {
+      if (this.store.ucitano() && !javljeno) {
+        javljeno = true;
+        untracked(() => this.prijavljen.emit());
+      }
+    });
+  }
 
   protected prekidac(): void {
     if (this.store.otvoren()) {
