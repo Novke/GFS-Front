@@ -250,6 +250,11 @@ const EKRANI = [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }] as 
 const MREZE = [[5, 3], [8, 4], [10, 10]] as const;
 const TABLE = ['levo', 'dole'] as const;
 const REDOVA = [1, 2, 3, 4] as const;
+/**
+ * Kombinacije (ekran širina, mreža, tabla) čija je ćelija visoka bar 150 px, pa kartica ima dugme „Potvrdi indeks“ za svako n (spec 8.4:
+ * redovi 1, 2, 3, 7 i 9 tabele). Ostale ćelije su niže od 120 px, pa dugmeta nema; razlika od makete od nekoliko piksela to ne menja.
+ */
+const SA_DUGMETOM = new Set(['1920 5×3 levo', '1920 5×3 dole', '1920 8×4 levo', '1280 5×3 levo', '1280 8×4 levo']);
 
 /** Najgora kartica na `n` testova u glavnoj učionici `redovi × kolone`, sva četiri testa praćena, tabla `tabla`; vraća ćeliju kartice. */
 async function najgoraKartica(page: Page, mock: MockApi, n: 1 | 2 | 3 | 4, redovi = 5, kolone = 3, tabla: (typeof TABLE)[number] = 'levo') {
@@ -280,9 +285,14 @@ test.describe('online testovi: Učionica uživo, prihvatanje kompaktne kartice',
             const traka = page.locator('[data-traka]');
             await expect(traka).toBeVisible();
             await expect(page.locator('[data-mesto]')).toHaveCount(redovi * kolone);
+            // strana table iz `gfs.ucionica.tabla.v1` je zaista primenjena (inače bi „dole“ ponovio „levo“)
+            await expect(page.locator('.okvir:has(> .mreza-okvir)')).toHaveClass(new RegExp(`\\bo-${tabla}\\b`));
             await sacekajIzgled(page, mesto);
             const ishod = await proveriKarticu(mesto, n);
             expect(ishod.problemi, `${ishod.klase}, ćelija ${ishod.visina} × ${ishod.sirina}`).toEqual([]);
+            // bez dugmeta bi provere `dugme-van-celije`, `dugme-preko` i `dugme<10` bile prazne
+            expect(ishod.dugme, `dugme „Potvrdi indeks“, ${ishod.klase}, ćelija ${ishod.visina} × ${ishod.sirina}`)
+              .toBe(SA_DUGMETOM.has(`${ekran.width} ${redovi}×${kolone} ${tabla}`));
             expect((await traka.boundingBox())!.height).toBeLessThanOrEqual(40);
           });
         }
@@ -302,6 +312,8 @@ test.describe('online testovi: Učionica uživo, prihvatanje kompaktne kartice',
         const ishod = await proveriKarticu(mesto, n);
         expect(ishod.problemi, `${ishod.klase}, ćelija ${ishod.visina} × ${ishod.sirina}`).toEqual([]);
         expect(ishod.ime).toBeGreaterThanOrEqual(14);
+        // „Potvrdi indeks“ na kartici postoji samo u punom ekranu (spec 8.4)
+        expect(ishod.dugme).toBe(false);
       });
     }
   }

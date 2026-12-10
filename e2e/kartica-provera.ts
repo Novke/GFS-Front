@@ -30,7 +30,7 @@ export interface IshodKartice {
  * - svaki vidljiv `[data-t]` je unutar unutrašnjeg okvira kartice (ivica i unutrašnja margina, ± 0,5 px) i nijedna dva (koja nisu
  *   jedan u drugom) se ne preklapaju više od 0,5 px u obe ose;
  * - stanje svakog reda testa nije skraćeno (`scrollWidth ≤ clientWidth + 0,5`) i ceo je u svom redu;
- * - „Potvrdi indeks“, kad se vidi, celo je u ćeliji i ne seče nijedan tekst kartice;
+ * - „Potvrdi indeks“, kad se vidi, celo je u ćeliji, ne seče nijedan tekst kartice i slova su mu ≥ 10 px (primarni tekst);
  * - ime ≥ 12 px i visoko bar jednu liniju, primarni tekst (svaki vidljiv `[data-t]` koji nije sporedni) ≥ 10 px, vidljiv sporedni ≥ 9 px;
  * - identitet i stanje svakog testa se ne kriju (spec 8.4): identitet je dugme, oznaka ili prvi čip; redova + „+k“ = `redova`.
  */
@@ -104,6 +104,8 @@ export async function proveriKarticu(mesto: Locator, redova: number): Promise<Is
     const d = m.querySelector('.potvrdi-indeks');
     const dugme = !!d && vidljiv(d);
     if (d && dugme) {
+      // dugme je primarni tekst (spec 8.4), a nije `[data-t]` jer je brat kartice
+      if (fs(d) < 10 - 0.01) problemi.push(`dugme<10:${fs(d)}`);
       const dr = d.getBoundingClientRect();
       if (dr.left < mr.left - P || dr.right > mr.right + P || dr.top < mr.top - P || dr.bottom > mr.bottom + P) problemi.push('dugme-van-celije');
       for (const e of tekstovi) if (preklop(dr, e.getBoundingClientRect())) problemi.push(`dugme-preko:${naziv(e)}`);
