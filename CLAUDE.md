@@ -1757,7 +1757,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   `sabloni/:id` (editor, `unsavedChangesGuard`) sit before the `:id` matcher. `testovi/novo?nacin=online` opens the online form
   (toggle "Na papiru / Online"; the paper form is unchanged and stays the default). `testovi/:id` renders `ui/online-test` (behind
   `@defer`) when `TestDetails.nacin === 'ONLINE'`, else the old paper page. `testovi/:id/projektor` is a top-level route in
-  `app.routes.ts` (ProjectorLayout, `projekcija: true`): time, `<base>/r`, entry code, "Predalo X od Y", no names. **Time is individual
+  `app.routes.ts` (ProjectorLayout, `projekcija: true`): time, `<base>/test`, entry code, "Predalo X od Y", no names. **Time is individual
   (since 2026-12-08):** each student's time runs from his entry (from "Pokreni" for whoever entered before it), so there is no shared
   countdown; the projector shows the duration ("45 min"), "Teče svakom od ulaska · preostalo vreme je na tvom ekranu" and "Poslednji završava
   u 10:52" (`KonzolaTesta.najkasnijiRokMs`), all from `vremeProjektora` in `online.pravila.ts`. The console's "Vreme" column
@@ -1775,7 +1775,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   Online tests have no "Nov tip…": the type is one of the subject's existing types.
 - **Student routes (public, lazy):** `nalog/test/:id` is a top-level matcher in `app.routes.ts` with its own `PublicLayout` and
   `celaStrana: true` (the account shell is 640 px wide), before `nalog`; `nalog/test/:id/rezultat` is a child of the account shell;
-  `nalog/racunar/:token` (phone confirms a computer) is outside the shell; `/r` is top-level (`PublicLayout`, own `**`). `JAVNI_IZRAZ`
+  `nalog/racunar/:token` (phone confirms a computer) is outside the shell; `/test` is top-level (`PublicLayout`, own `**`; since `T21` the old address `/r` is a permanent alias of it). `JAVNI_IZRAZ`
   in `e2e/javne-putanje.ts` has `r(/|$)` after `f(/|$)`; the server regex gets the same branch at release.
 - **Student pieces (`features/nalog`):** `TestoviStudentaApi` (section 5 and 5.1), `testovi-studenta.pravila.ts` (timings: save debounce
   800 ms, waiting room 5 s, test card 20 s, self logout on RACUNAR 2 min, refresh 11 s after the deadline; retry 2/4/8/15 s; copy key
@@ -1786,7 +1786,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   `pages/test.page` (ULAZ with entry code, CEKANJE polls, U_TOKU list/strip of tasks with `ui/test-zadatak`, clock from `rokMs` and
   `serverVremeMs`, "Predaj" with the empty-field count, PREDATO/ZAVRSEN with logout; soft signals `NAPUSTIO`/`VRATIO` on
   `visibilitychange`/`blur`; never a correct/incorrect hint), `pages/rezultat-testa.page`, tab "Testovi" on `pages/predmet.page`
-  (`?k=testovi`), `ui/test-kartica.component` (Početna and Čas, `GET testovi` every 20 s while visible), `pages/racunar.page` (`/r`:
+  (`?k=testovi`), `ui/test-kartica.component` (Početna and Čas, `GET testovi` every 20 s while visible), `pages/racunar.page` (`/test`:
   QR of `nalog/racunar/<token>` with `qrcode`, the 4-digit number, renewal 15 s before expiry at most 5 times then a button, `GET zahtev`
   every 3 s only while the QR is visible, "Imam kod" = `prijava` with `racunar: true`, "Odjavi i prijavi mene"), `pages/racunar-odobri.page`.
   `SesijaStudenta` (root) holds `ja` so the RACUNAR session hides the install card and push settings and shows the strip
@@ -1797,7 +1797,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   (799 505 -> 799 708 B, measured against `origin/staging`) in the shared Angular chunk (core APIs now used by the new lazy code). It is
   still under the 800 000 B limit, which was not raised. The next shared import will likely hit the limit, so measure first.
   The presentation review page itself did not change. Its closure still grew from 96 670 to 96 720 B (34 027 -> 34 077 B gzip):
-  `/r` and `nalog/test/:id` also import `nalog.pravila`, so rollup split it into its own chunk of about 0.4 kB. That put the gzip
+  `/test` and `nalog/test/:id` also import `nalog.pravila`, so rollup split it into its own chunk of about 0.4 kB. That put the gzip
   total 15 B over the +10 % limit. `e2e/lenji-pregled.spec.ts` now carries `RAST_ONLINE_TESTOVA_GZIP = 100`, a one-off allowance
   with a dated comment; the raw size stays within its budget.
 - **Test card only for a known student:** Početna renders `<app-test-kartica />` only inside `@if (ja())`, and Čas only once `stanje()`
@@ -1814,7 +1814,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `ulazOtvoren`; the page resets its local state on `:id` change. Self logout (2 min) never while confirmation or `sledeci` is pending; it starts
     when the result is shown (or the plain "Predato" message without a result).
   - `ui/test-kartica.component`: a `samoRacunar` test that is not PREDATO, on a session that is not RACUNAR (`SesijaStudenta.racunar()`), shows
-    "Radi se na računaru: otvori <host>/r i skeniraj kod." (`data-test-racunar`) instead of the entry button. Below it the in-app scanner in mode
+    "Radi se na računaru: otvori <host>/test i skeniraj kod." (`data-test-racunar`) instead of the entry button. Below it the in-app scanner in mode
     `racunar` (`data-test-skener`, „Skeniraj QR sa računara“). `ui/test-zadatak.component`:
     `PRAVILO_VISE_TACNIH` under every VISE_TACNIH field (`aria-describedby`). `pages/racunar-odobri.page`: "Potvrdi samo ako sediš za tim
     računarom. Nastavnik na kraju proverava indeks." Subject tab "Testovi": unpublished allowed results with "privremeno".
@@ -1877,19 +1877,19 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   `KLASICNA_PODESAVANJA` = behaviour before the dorada; `NOVA_PODESAVANJA` = new defaults), `zavrsiTest`, `otvoriUlaz`, `potvrdiIdentitet`,
   `racunarOdNastavnika`, `pokreniTest`,
   `izmenaSaStrane`, `unetoStudenta`, `predaoStudent`, `odobriZahtev`, `drugiUredjaj`), specs `e2e/online-test-student.spec.ts` (network
-  guard on `nalog/test/:id`, `nalog/racunar/:token` and `/r`, no answer key in any student response, stale 409, other device, result,
+  guard on `nalog/test/:id`, `nalog/racunar/:token` and `/test`, no answer key in any student response, stale 409, other device, result,
   axe day/night) and `e2e/online-test-nastavnik.spec.ts` (template, generate, flow, console, results, publish, projector, axe day/night).
   The student API regexes of the public-network specs include `testovi` (the card asks on Početna and Čas); unit specs of Početna and
   Čas flush `GET api/public/nalog/testovi` in `afterEach`.
 - **Computer = test only (9.12.2026, branch `fix/racunar-samo-test`):** the server answers every `api/public/nalog/**` and `api/public/lti/**`
   call of a RACUNAR session outside its allow-list with 403 `Na računaru je dostupan samo test.` (GFSSystem `PristupMatrica.racunar()`). Front:
-  - `nalog/test` (`pages/test-na-racunaru.page`, lazy, in `NALOG_RUTE`) is where `/r` lands after QR approval, "Imam kod" and the teacher's
+  - `nalog/test` (`pages/test-na-racunaru.page`, lazy, in `NALOG_RUTE`) is where `/test` lands after QR approval, "Imam kod" and the teacher's
     "Prijavi računar umesto studenta" (`NA_TEST_RACUNARA`). It reads `GET testovi` and goes to one test: `testNaRacunaru` (`testovi-studenta.pravila`):
     an entered test (CEKANJE/U_TOKU) first, else the smallest id with an open entry, else the newest submitted (result and self logout). With none:
-    `NEMA_OTVORENOG_TESTA` and a poll every `IZBOR_TESTA_MS` (5 s). Only the name and "Odjavi se" (back to `/r`); a phone session goes to Početna.
+    `NEMA_OTVORENOG_TESTA` and a poll every `IZBOR_TESTA_MS` (5 s). Only the name and "Odjavi se" (back to `/test`); a phone session goes to Početna.
   - Guard `samoTestNaRacunaru` (`data-access/racunar.guard.ts`, `canActivateChild` on the tab shell, `canActivate` on `moodle`, `racunar/:token`
     and the HTML material): RACUNAR -> `/nalog/test`, **without a request**: `SesijaStudenta.ja` when known, else the browser mark
-    `localStorage` `gfs-racunar` that `/r` sets after a computer login (cleared by every computer logout, and by `nalog/test` when `GET ja` says
+    `localStorage` `gfs-racunar` that `/test` sets after a computer login (cleared by every computer logout, and by `nalog/test` when `GET ja` says
     the session is not RACUNAR or is gone). Phones never carry the mark, so their network is unchanged (the strict network e2e specs count calls).
     Second line: the tab shell hides tabs, bell, strips and polls on RACUNAR and navigates to `/nalog/test` as soon as `ja` says RACUNAR.
   - `pages/test.page`: on RACUNAR in ULAZ it enters by itself once per test when the test is in `GET testovi` without an entry code
@@ -2007,3 +2007,128 @@ US order, Monday first, `08:05`, Serbian calendar labels; local on purpose, the 
 control holds a `Date`, and `isoIzDatuma` / `hhmmIzVremena` / `vremeIzHhmm` convert at the form boundary. `porukaValidacije`
 reports `matDatepickerParse` / `matTimepickerParse` before `required`. The older native fields (domaći, test, predavanje,
 student dialogs, `/upis`, the date-range chip) still have the hidden icon; move them when they are touched.
+
+## Prijava na računaru (T21)
+
+Branch `feature/prijava-na-racunaru` in all three repos (plan `T21`, package B of the lab lessons after the 1st kolokvijum; package A is
+"Učionice i mesta"). Spec: deploy repo `docs/superpowers/specs/2026-12-09-prijava-na-racunaru-design.md`; plan and contract (paths,
+DTOs, texts and `data-*`, section 2): `docs/superpowers/plans/2026-12-09-prijava-na-racunaru.md`. Goal: a student at a lab computer
+reaches the QR on `/test` from every wrong turn (`/`, `/prijava`, `/nalog`, an account with a leftover session, the test page), a
+phone on `/test` gets instructions instead of a QR, and a code login on a computer without "Zapamti me" lasts until the browser
+closes. Backend (`GFSSystem/CLAUDE.md`): the short KOD session (`zapamti: false` = session cookie, at most 12 h in the DB, never
+extended), `kratkaSesija` on `StudentJa`, `kratka` and `istice` on every device, and the anonymous `GET api/public/nalog/test-u-toku`
+(`{naRacunaru}`: an ONLINE "samo na računaru" smena has an open entry; 10 s cache, also allowed for RACUNAR and teacher sessions).
+
+- **Phone or computer** (`shared/util/vrsta-uredjaja.ts`): pure `vrstaUredjaja(userAgent, maxTouchPoints, grubPokazivac)` and the
+  token `VRSTA_UREDJAJA` (`providedIn: 'root'`; the factory reads `navigator` and `matchMedia('(pointer: coarse)')` once per
+  window). **Phone** = `uredjajIz` (`core/pwa/instalacija.pravila`) is not `'racunar'` (Android, iPhone, iPad) **and** the pointer
+  is coarse. Everything else is a **computer**: a touch laptop with a Windows User-Agent, a Chromebook, Android in desktop mode,
+  an iPad with a trackpad and a browser without `matchMedia`. A wrong "računar" costs only an unchecked box and one more code login;
+  a wrong "telefon" would leave an account signed in for a year on a public computer, so never loosen the rule towards phone.
+  jsdom has no `matchMedia`, so in unit tests the token is `'racunar'`: specs of components that inject it (`nalog.page`,
+  `moodle.page`, `tabovi.page`, `test-kartica`, `test.page`, `prijava.page`, `racunar.page`, `prijavi-racunar`) provide
+  `{ provide: VRSTA_UREDJAJA, useValue: 'telefon' }` and switch to `'racunar'` for the computer cases; without it the card below
+  sends an unexpected `GET test-u-toku` and `httpMock.verify()` fails.
+- **Card "Radiš test u učionici?"** (`shared/ui/test-u-toku-kartica.component.ts`, `TestUTokuKartica`, `app-test-u-toku-kartica`,
+  root `[data-test-u-toku]`): only on a computer it asks `GET api/public/nalog/test-u-toku` (`LOCAL_ERRORS`; an error means "no
+  card", no snackbar) at once and every `TEST_U_TOKU_MS` (30 s). A tick is skipped while the page is hidden or the previous request
+  is pending; coming back to visible asks at once; a phone sends nothing and starts no timer or listener. Drawn only while
+  `naRacunaru`: compact (at most ~150 px at 1366×768, e2e measures it), amber frame and background (`--accent`, `--warn-soft`), the
+  address from `document.baseURI` without scheme in monospace (`gfs.trif.rs/test`, staging `gfs.dev.trif.rs/test`, `/test`
+  underlined) next to the blue button "Prijavi ovaj računar za test" (`[data-test-u-toku-dugme]`, at least 48 px). Input
+  `uNalogu = input(false)`: without a session the button is `routerLink="/test"` with "Prijava kodom na ovom računaru ne otvara test.";
+  with `uNalogu` it only emits `prijavi` ("Odjavljuje se samo ovaj pregledač; telefon ostaje prijavljen.") and the shell calls
+  `PrelazNaRacunar.pokreni()`. Where:
+  - `/prijava` above the heading and form, only when no teacher is signed in (`!vecPrijavljen()`); the anonymous `/` and every unknown
+    address land there;
+  - `/nalog` above the frame on the steps `indeks` and `kod` (one instance for both);
+  - the account shell (`pages/tabovi.page`) at the very top, with `uNalogu`, for every known session except RACUNAR;
+  - not on `/nalog/moodle`, `/upis`, `/uzivo`, `/f` or `/test`.
+
+  In the account on a computer this card is the **only** "Prijavi ovaj računar" button (the Početna test card is text there).
+- **`PrelazNaRacunar`** (`features/nalog/data-access/prelaz-na-racunar.ts`, root): `pokreni()` and `odjavi()` both do `POST odjava`
+  of this browser only (an error is ignored), `ja` to `null`, `oznaciRacunar(false)`, then
+  `navigateByUrl('test' | 'nalog', { replaceUrl: true })`; a second call while the logout runs does nothing. A lab browser may hold
+  someone else's leftover session, so the button never continues in it.
+- **Checkbox "Zapamti me na ovom uređaju"** (`ui/kod-korak.component`: `pamcenje = input(false)`, `zapamti = model<boolean>(false)`,
+  `[data-zapamti]`, help text `POMOC_ZAPAMTI` by state, between the code field and "Prijavi se"): a plain `<input type="checkbox">`
+  in a full-width label (48 px, `--focus`), never `MatCheckbox` (it would grow the lazy chunks of the account and `/test`). `/nalog`
+  and `/nalog/moodle` bind `[pamcenje]="true" [(zapamti)]="zapamti"` with `zapamti = signal(inject(VRSTA_UREDJAJA) === 'telefon')`
+  and send it in the login body: `NalogApi.prijavi(s, kod, racunar = false, zapamti?)` adds `zapamti` only when it is defined. `/test`
+  binds nothing (its code login is always `racunar: true`). The choice is never stored in the browser.
+- **Strip "Odjavi se"** in the account shell (`[data-odjava-traka]`, button `[data-odjavi-se]` = `PrelazNaRacunar.odjavi()`), below
+  the card and above the tabs: "Prijavljen: **Ime Prezime** · <opis>" with `opisSesije(ja, vrsta)`: a short session "do zatvaranja
+  pregledača" on any device; on a computer also `LTI` "preko Moodle-a (odjavljuje se posle 12 sati bez korišćenja)" and a long KOD
+  session (or an older backend without `nacin`) "zapamćen na ovom računaru"; on a phone with a long KOD or LTI session no strip
+  (logout stays on tab Ja). RACUNAR keeps its own strip `[data-racunar-traka]`. No `role="status"`: the content is constant, and
+  existing e2e use `getByRole('status')` in the shell. Card and strip wait for `SesijaStudenta.ja`; on a computer the shell itself asks
+  `GET ja` once when the page is neither Početna nor Ja (again on the next shell page after a failure), so a lab browser restored to
+  `/nalog/predmet/3` shows them too; a phone gets no new request. `SesijaStudenta.kratka` = `ja()?.kratkaSesija === true`.
+- **Device labels:** tab Ja `oznakaUredjaja(u)` ("Moodle", "Računar u učionici", "Kod · do zatvaranja pregledača, najkasnije do HH:mm",
+  "Kod na mejl"); teacher card `oznakaUredjajaNastavnika(u)` in `features/studenti/data-access/student-nalog.api.ts` ("Moodle",
+  "Računar", "Kod · kratka, do HH:mm", "Kod"; before T21 the card showed RACUNAR as "Kod"). `HH:mm` is always `istice.slice(11, 16)`:
+  the server sends local time without a zone, so nothing is converted. `oznakaUredjaja` and `opisSesije` live in
+  `data-access/uredjaj.pravila.ts`, not in `nalog.pravila`, because the presentation review page imports `nalog.pravila`
+  (`e2e/lenji-pregled.spec.ts`).
+- **Cure on `/test`** (`pages/racunar.page`), checked before everything else:
+  - **phone:** the first step is `telefon` and the page sends only the public `GET stanje` (never `POST racunar/zahtev` or `GET ja`):
+    `[data-telefon-uputstvo]` "Ovo otvori na računaru u učionici. Na telefonu: Nalog → Skeniraj QR sa računara.", then the scanner
+    `app-skener-qr rezim="racunar"` when signed in, otherwise the link "Prijavi se" (`[data-telefon-prijava]`, `/nalog`; also when
+    `stanje` fails). "Ipak prikaži kod" (`[data-ipak-kod]`, `mat-button`) runs `proveri()`, the computer flow, for a device wrongly
+    seen as a phone.
+  - **signed in, session not RACUNAR** (KOD, LTI, older backend without `nacin`): "Na ovom računaru je prijavljen", one main button
+    "Prijavi ovaj računar za test" (`[data-prijavi-racunar]`, `odjaviPaPrijavi()`: logout of this browser, then a new request with QR
+    and number) and "Nazad na nalog" (`[data-nazad-na-nalog]`, `NALOG_POCETNA` without the computer mark); no "Nastavi kao …". A
+    RACUNAR session is unchanged ("Nastavi kao …", "Odjavi i prijavi mene").
+  - **teacher in the same browser:** next to the 409 `PORUKA_ODJAVI_NASTAVNIKA` ("Odjavi se kao nastavnik.") a link "Testovi"
+    (`[data-nastavnik-testovi]`, `/testovi`) for the old bookmark `/test`.
+  - `NALOG_POCETNA` lives in `data-access/nalog.pravila` (`nalog.page` re-exports it): imported from `nalog.page` it pulled the whole
+    login page (~9.4 kB) into the `/test` chunk.
+- **Cure on the test page** (`nalog/test/:id` is outside the shell, so it has no card): `PolaganjeStore.samoNaRacunaru` is set when
+  `ucitaj` (or the quiet re-read after an outage on the first load) gets 403 `PORUKA_SAMO_RACUNAR` (imported from
+  `testovi-studenta.models.ts`); every new load and every server state clears it. The page then shows `ui/prijavi-racunar.component`
+  (`PrijaviRacunar`, `app-prijavi-racunar`, no inputs, no HTTP) under the message: computer = button "Prijavi ovaj računar"
+  (`[data-prijavi-ovaj-racunar]`, `PrelazNaRacunar.pokreni()`) and "Odjavljuje se samo ovaj pregledač; telefon ostaje prijavljen.";
+  phone = `[data-racunar-uputstvo]` "Na računaru otvori **<host>** i skeniraj QR ovim telefonom." and the scanner. Other 403s (a wrong
+  entry code) stay a plain message. The Početna test card (`ui/test-kartica`) for a "samo na računaru" test: computer = only
+  `[data-samo-racunar-tekst]` "Test se radi na računaru prijavljenom preko <host>." (no button, no scanner, the shell card above has
+  the button); phone = as before with `adresaTesta` (`…/test`).
+- **Route `/test` and alias `/r`** (`app.routes.ts`): the former route `r` renamed to `test` (`PublicLayout`, title "Prijava na
+  računaru", own public `**`, in the place of the old `r`), and right after it
+  `{ path: 'r', pathMatch: 'full', redirectTo: na('/test') }`. `na` is exported from `features/legacy-redirects.ts` for it: a string
+  `redirectTo: '/test'` would drop the query, `na` keeps it (`/r?x=1` -> `/test?x=1`) and costs less of the initial budget than a lambda.
+  When the old redirects are deleted, **move `na`, do not delete it.** Only the exact legacy line `test` -> `/testovi` was removed;
+  `test/new`, `test/:id`, ... still go to `/testovi` and keep winning before `/test` (two segments). `/r/<anything>` is no longer a
+  public 404: it goes through the shell's `**` to `/prijava`, where the card is. Every address and navigation that said `r` says `test`
+  (RACUNAR logout in the shell, the test page logout, `nalog/test`, `PrelazNaRacunar`; teacher `ui/podesavanja-testa` `adresaTesta` from
+  `baseURI`, `pages/test-projektor` `new URL('test', …)`, `ui/racunar-dialog` texts). Server messages with `/r` (`NEMA_RACUNARA`,
+  `DVA_RACUNARA`) belong to package A and still work through the alias. `JAVNI_IZRAZ` in `e2e/javne-putanje.ts` has `test(/|$)` right
+  after `r(/|$)` (the server regex gets it at the release, deploy `README.md`); `API_BEZ_SESIJE` also allows
+  `GET /api/public/nalog/test-u-toku` (the card on `/prijava`).
+- **Allow-list:** `JAVNO_DOZVOLJENO` gained two entries, `shared/util/vrsta-uredjaja` (imports only `@angular/core` and
+  `core/pwa/instalacija.pravila`, which has no imports) and `shared/ui/test-u-toku-kartica.component` (only Angular incl.
+  `RouterLink`, the Material button, rxjs, `core/api/api-url`, `core/api/api-error` and `shared/util/vrsta-uredjaja`; its only URL is
+  `api/public/nalog/test-u-toku`). `eslint-rules/javna-ruta-konfig.test.js` pins both import lists, the import-free
+  `instalacija.pravila` and the card's URL. Never add a store, `core/state` or anything from `features/` to either file.
+- **e2e helper `e2e/uredjaj.ts`:** `TELEFON` = Pixel 7 (`viewport`, `userAgent`, `deviceScaleFactor`, `isMobile`, `hasTouch`; use
+  `test.use({ ...TELEFON })`) and `grubPokazivac(page)` (an init script: `matchMedia('(pointer: coarse)')` matches, `(pointer: fine)`
+  does not, other queries go to the browser). Call `grubPokazivac` **before** `page.goto`, because `VRSTA_UREDJAJA` reads once per
+  window; a phone needs both. The Playwright project is `Desktop Chrome` (Windows User-Agent), so every spec without them is a
+  **computer** for the app, even with `isMobile`, `hasTouch` or a narrow viewport. Consequences for every account spec:
+  - the checkbox is off, so login bodies carry `zapamti: false`;
+  - the shell shows the strip "Odjavi se", so a bare `getByRole('button', { name: 'Odjavi se' })` finds two (scope it to
+    `app-nalog-pregled` on tab Ja);
+  - the card asks `GET test-u-toku` on `/prijava`, on the login steps of `/nalog` and in the shell, and the shell asks `GET ja` outside
+    Početna and Ja (a 401 before login), so every network guard of the account allows both.
+
+  `MockApi.testUToku` (default `false`, so older specs never see the card) drives the card; the mock's code login sets
+  `kratkaSesija`/`kratka`/`istice` from `zapamti` and `racunar`, and `RACUNAR_SME` includes `test-u-toku`. Specs:
+  `prijava.spec.ts` (card on `/` and `/prijava` -> `/test`, no card without a test, at most 150 px at 1366×768),
+  `nalog.spec.ts` (checkbox off, `zapamti: false`, strip "do zatvaranja pregledača", card height with the code field and checkbox in
+  view), `nalog-portal.spec.ts` (card on all four tabs above the strip, click -> logout -> `/test` with QR and number),
+  `online-test-student.spec.ts` (alias `/r?x=1`, `/test` with a KOD session, phone on `/test` with and without a session and "Ipak
+  prikaži kod", Početna on a computer with one button, the 403 test page on a computer and a phone, axe of `/test`) and
+  `pristupacnost.spec.ts` (`/prijava` with the card, the shell with card and strip, day and night).
+- **Budgets:** no budget was raised and no e2e byte budget changed. All new code is in lazy chunks (`/prijava`, `/nalog`, the account,
+  `/test`, the test page); the alias costs a few bytes of the initial bundle (799.17 kB reported by Angular after T21, limit
+  800 000 B, `e2e/lenji-editor.spec.ts`).
