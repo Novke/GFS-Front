@@ -56,6 +56,13 @@ export interface TemaVezbanja {
   tipovi: TipVezbanja[];
 }
 
+/**
+ * Zašto strana vežbanja traži zadatak (`RazlogIzvlacenja` na serveru, spec podataka o učenju 4.3): `PRVI` = sama pri otvaranju,
+ * `NIVO` = student promenio nivo, `NOVI` = "Novi zadatak" / "Sledeći zadatak". Samo netaknut pokušaj posle kog je došao `NOVI` je
+ * preskočen zadatak.
+ */
+export type RazlogIzvlacenja = 'PRVI' | 'NIVO' | 'NOVI';
+
 /** Izvučen zadatak: polja **bez** tačnih odgovora; prazna polja = rad na papiru. */
 export interface ZadatakVezbanja {
   pokusajId: number;

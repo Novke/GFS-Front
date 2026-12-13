@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { uredjajIz } from './instalacija.pravila';
+import { uInstaliranojAplikaciji } from './instalirana-aplikacija';
 import { spremnaRegistracija } from './service-worker';
 
 /** `GET .../push` (ugovor u planu „Aplikacija i obaveštenja“): VAPID javni ključ (base64url) i ima li ovaj uređaj pretplatu. */
@@ -17,11 +18,15 @@ export interface PushPretplataCmd {
   readonly auth: string;
 }
 
-/** Studentski (`api/public/nalog/push`) i nastavnički (`api/push`) API imaju isti oblik. */
+/**
+ * Studentski (`api/public/nalog/push`) i nastavnički (`api/push`) API imaju isti oblik. `sinhronizacija` = tiho usklađivanje
+ * pri učitavanju, ne korisnikov dodir: studentski API ga šalje kao `?sinhronizacija=1`, pa server ne broji „uključio” ili
+ * „isključio” obaveštenja (podaci o učenju 4.1); nastavnički ga zanemaruje (nastavnik se ne beleži).
+ */
 export interface PushApi {
   stanje(): Observable<StanjePushServera>;
-  pretplati(cmd: PushPretplataCmd): Observable<void>;
-  odjavi(): Observable<void>;
+  pretplati(cmd: PushPretplataCmd, sinhronizacija?: boolean): Observable<void>;
+  odjavi(sinhronizacija?: boolean): Observable<void>;
   proba(): Observable<void>;
 }
 
@@ -35,11 +40,6 @@ export type StanjePusha = 'ucitavanje' | 'nepodrzano' | 'samo-iz-aplikacije' | '
 export function imaPush(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window
     && 'Notification' in window;
-}
-
-function standalone(): boolean {
-  return (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
-    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
 /** base64url (bez dopune) u bajtove, za `applicationServerKey`. */
@@ -74,7 +74,8 @@ export function uKomandu(p: PushSubscription): PushPretplataCmd | null {
  * pre ijednog `await`-a, jer Safari inače odbija zahtev bez korisnikovog dodira.
  *
  * Usklađivanje pri učitavanju: browser ima pretplatu a server ne (nova sesija na istom uređaju) → tiho `PUT`; server
- * ima a browser ne (obrisani podaci browsera) → tiho `DELETE`; pretplata na stari VAPID ključ se odjavljuje.
+ * ima a browser ne (obrisani podaci browsera) → tiho `DELETE`; pretplata na stari VAPID ključ se odjavljuje. Oba tiha
+ * zahteva nose oznaku `sinhronizacija` (nisu korisnikov dodir); „Uključi” i „Isključi” je ne nose.
  */
 export class PushUredjaj {
   readonly stanje = signal<StanjePusha>('ucitavanje');
@@ -92,7 +93,7 @@ export class PushUredjaj {
     this.poruka.set(null);
     if (!imaPush()) {
       const iphone = uredjajIz(navigator.userAgent, navigator.maxTouchPoints ?? 0) === 'iphone';
-      this.stanje.set(iphone && !standalone() ? 'samo-iz-aplikacije' : 'nepodrzano');
+      this.stanje.set(iphone && !uInstaliranojAplikaciji() ? 'samo-iz-aplikacije' : 'nepodrzano');
       return;
     }
     this.stanje.set('ucitavanje');
@@ -111,9 +112,9 @@ export class PushUredjaj {
       }
       const cmd = pretplata ? uKomandu(pretplata) : null;
       if (cmd && !server.pretplacen) {
-        await firstValueFrom(this.api.pretplati(cmd));
+        await firstValueFrom(this.api.pretplati(cmd, true));
       } else if (!cmd && server.pretplacen) {
-        await firstValueFrom(this.api.odjavi()).catch(() => undefined);
+        await firstValueFrom(this.api.odjavi(true)).catch(() => undefined);
       }
       this.stanje.set(cmd ? 'ukljuceno' : 'iskljuceno');
     } catch (e) {

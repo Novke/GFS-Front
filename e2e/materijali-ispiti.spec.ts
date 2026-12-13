@@ -14,7 +14,7 @@ import {
  * Javne rute: samo `api/public/*`. Nastavnik: „Na nalogu studenta” u podešavanjima editora i čip „Ispit: …” u listi.
  */
 
-const API_NALOGA = /^(GET|POST) \/api\/public\/nalog\/(ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/(mejl|prikaz)|ankete|ankete\/\d+\/glas)$|^GET \/api\/public\/nalog\/(obavestenja|push)$|^GET \/api\/public\/mediji\/[\w-]+$/;
+const API_NALOGA = /^(GET|POST) \/api\/public\/nalog\/(ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/(mejl|prikaz)|ankete|ankete\/\d+\/glas|poseta)$|^GET \/api\/public\/nalog\/(obavestenja|push)$|^GET \/api\/public\/mediji\/[\w-]+$/;
 
 async function bezOzbiljnihKrsenja(page: Page, samo?: string): Promise<void> {
   await expect

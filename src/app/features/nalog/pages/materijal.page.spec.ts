@@ -5,6 +5,8 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FajloviPrezentacije } from '../../../shared/util/fajlovi';
+import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
+import { SazetakPosete, UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { MaterijalPage, SANDBOX_MATERIJALA } from './materijal.page';
 
 const FAJLOVI = 'api/public/nalog/predmeti/3/fajlovi';
@@ -20,6 +22,8 @@ const SPISAK: FajloviPrezentacije[] = [
 describe('MaterijalPage', () => {
   let fixture: ComponentFixture<MaterijalPage>;
   let http: HttpTestingController;
+  /** Sažeci koje je merač poslao (lažni `UcenjeApi`: nikad mreža). */
+  let posete: SazetakPosete[];
 
   const el = () => fixture.nativeElement as HTMLElement;
   const okvir = () => el().querySelector<HTMLIFrameElement>('iframe');
@@ -38,14 +42,28 @@ describe('MaterijalPage', () => {
   }
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    posete = [];
+    const ucenje: Pick<UcenjeApi, 'posaljiPosetu' | 'javiDogadjaj'> = {
+      posaljiPosetu: async t => { posete.push(structuredClone(t)); return true; },
+      javiDogadjaj: async () => true,
+    };
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: UcenjeApi, useValue: ucenje }],
+    });
     http = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => {
     http.verify();
     fixture?.destroy();
+    vi.restoreAllMocks();
   });
+
+  /** Okvir koji merač strane vidi kao "trenutni" (`OpcijePracenja.okvir`), ili `undefined` bez merača. */
+  const okvirMeraca = (): HTMLIFrameElement | null | undefined => {
+    const merac = (fixture.componentInstance as unknown as { merac: PracenjePosete | null }).merac;
+    return (merac as unknown as { opcije: { okvir?: () => HTMLIFrameElement | null } } | null)?.opcije.okvir?.();
+  };
 
   it('HTML iz spiska: naslov bez .html, okvir sa sandbox="allow-scripts" i ničim više, src = prikaz, „Učitavam…” do učitavanja', async () => {
     await otvori();
@@ -148,6 +166,66 @@ describe('MaterijalPage', () => {
     http.expectOne(FAJLOVI).flush(SPISAK);
     await stabilno();
     expect(okvir()?.getAttribute('src')).toBe('api/public/nalog/fajlovi/9/prikaz');
+  });
+
+  describe('podaci o učenju (spec 4.2): merač posete HTML', () => {
+    it('merač tek kad se okvir učita (server je zabeležio /prikaz); objekat = fajl; okvir() = trenutni iframe', async () => {
+      await otvori();
+      http.expectOne(FAJLOVI).flush(SPISAK);
+      await stabilno();
+      expect(posete).toEqual([]);
+      const iframe = okvir()!;
+      iframe.dispatchEvent(new Event('load'));
+      await stabilno();
+      expect(posete).toEqual([expect.objectContaining({ vrsta: 'HTML', objekatId: 9, aktivnoSekundi: 0, ukupnoSekundi: 0 })]);
+      expect(posete[0].slajdovaUkupno).toBeUndefined();
+      expect(okvirMeraca()).toBe(iframe);
+    });
+
+    it('materijal je otišao: merač staje sa okvirom; „Otvori ponovo” je nova poseta tek posle učitavanja novog okvira', async () => {
+      const zavrsi = vi.spyOn(PracenjePosete.prototype, 'zavrsi');
+      await otvori();
+      http.expectOne(FAJLOVI).flush(SPISAK);
+      await stabilno();
+      const prvi = okvir()!;
+      prvi.dispatchEvent(new Event('load'));
+      prvi.dispatchEvent(new Event('load'));
+      await stabilno();
+      expect(zavrsi).toHaveBeenCalledTimes(1);
+      expect(okvirMeraca()).toBeUndefined();
+
+      el().querySelector<HTMLButtonElement>('[data-napustio] button')!.click();
+      await stabilno();
+      expect(posete).toHaveLength(1);
+      const drugi = okvir()!;
+      drugi.dispatchEvent(new Event('load'));
+      await stabilno();
+      expect(posete).toHaveLength(2);
+      expect(posete[1]).toMatchObject({ vrsta: 'HTML', objekatId: 9 });
+      expect(posete[1].poseta).not.toBe(posete[0].poseta);
+      expect(okvirMeraca()).toBe(drugi);
+    });
+
+    it('drugi materijal u istoj strani (promena :fajlId): stari merač se završi pre novog okvira', async () => {
+      const zavrsi = vi.spyOn(PracenjePosete.prototype, 'zavrsi');
+      const spisak: FajloviPrezentacije[] = [{ ...SPISAK[0], fajlovi: [...SPISAK[0].fajlovi!,
+        { id: 10, naziv: 'Drugi.html', vrsta: 'HTML', velicina: 100 }] }];
+      await otvori();
+      http.expectOne(FAJLOVI).flush(spisak);
+      await stabilno();
+      okvir()!.dispatchEvent(new Event('load'));
+      await stabilno();
+      fixture.componentRef.setInput('fajlId', '10');
+      fixture.detectChanges();
+      await stabilno();
+      expect(zavrsi).toHaveBeenCalledTimes(1);
+      http.expectOne(FAJLOVI).flush(spisak);
+      await stabilno();
+      okvir()!.dispatchEvent(new Event('load'));
+      await stabilno();
+      // jedna poseta po materijalu (završni sažetak stare posete nosi njen id)
+      expect([...new Map(posete.map(p => [p.poseta, p.objekatId])).values()]).toEqual([9, 10]);
+    });
   });
 
   it('kraj stranice uklanja okvir', async () => {
