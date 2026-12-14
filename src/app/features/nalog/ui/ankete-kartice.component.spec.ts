@@ -40,6 +40,9 @@ describe('AnketeKarticeComponent', () => {
     expect(k[1].querySelector('[data-anketa-glasaj]')?.textContent?.trim()).toBe('Glasaj');
     expect(k[2].querySelector('[data-anketa-glasaj]')?.textContent?.trim()).toBe('Promeni glas');
     expect(k[2].textContent).toContain('Glas je zabeležen ✓');
+    // plava kartica sa crvenom tačkom samo dok čeka glas
+    expect(k.map(x => x.classList.contains('ak--ceka'))).toEqual([false, true, false]);
+    expect(k[1].textContent).toContain('Anketa te čeka');
   });
 
   it('Početna: samo anketa za grupu, "Promeni glas" otvara list sa njom', () => {
@@ -47,6 +50,7 @@ describe('AnketeKarticeComponent', () => {
     const k = [...el.querySelectorAll('[data-anketa-kartica]')];
     expect(k.length).toBe(1);
     expect(k[0].textContent).toContain('Anketa za grupu');
+    expect(k[0].classList).not.toContain('ak--ceka');
     expect(k[0].textContent).toContain('Sreda 3.12. · Petak 5.12.');
     k[0].querySelector<HTMLButtonElement>('[data-anketa-glasaj]')!.click();
     expect(store.list()?.id).toBe(2);

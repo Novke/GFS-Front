@@ -7,7 +7,7 @@ import { PORUKA_SISTEM, toApiError } from '../../../core/api/api-error';
 import { naPushPoruku } from '../../../core/pwa/service-worker';
 import { AnketeStudentaApi } from './ankete-studenta.api';
 import { AnketaStudentu } from './ankete-studenta.models';
-import { istiIzbor, prebaciIzbor, zaIskakanje } from './ankete-studenta.pravila';
+import { ceka, istiIzbor, prebaciIzbor, zaIskakanje } from './ankete-studenta.pravila';
 
 const PORUKA_MREZA = 'Glas nije poslat. Proveri internet i pokušaj ponovo.';
 
@@ -31,7 +31,7 @@ const POCETNO: Stanje = { ankete: [], primljenoMs: 0, sklonjene: [], prikazana: 
 /**
  * Ankete studenta (spec brze ankete 6.3), jedan za ceo nalog i telefon u prezentaciji: hrane ga `CasStanje.ankete` (ljuska
  * tabova i tab Čas), `GET public/nalog/ankete` (telefon u prezentaciji, `app-anketa-list izvor="uzivo"`) i poruka service
- * worker-a kad stigne push (odmah `GET ankete`). Bira anketu za donji list, šalje i menja glas.
+ * worker-a kad stigne push (odmah `GET ankete`). Bira anketu za prozor, šalje i menja glas.
  */
 export const AnketeStudentaStore = signalStore(
   { providedIn: 'root' },
@@ -41,7 +41,9 @@ export const AnketeStudentaStore = signalStore(
     _veze: { osvezavanje: null as Subscription | null, odjava: null as (() => void) | null },
   })),
   withComputed(store => ({
-    /** Anketa u donjem listu (ili `null`). */
+    /** Prva anketa koja čeka glas (i posle "Kasnije"), za crvenu traku ljuske. */
+    ceka: computed(() => store.ankete().find(ceka) ?? null),
+    /** Anketa u prozoru (ili `null`). */
     list: computed(() => {
       const p = store.prikazana();
       return store.ankete().find(a => a.id === p) ?? zaIskakanje(store.ankete(), store.sklonjene());

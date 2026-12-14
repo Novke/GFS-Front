@@ -36,7 +36,7 @@ export function tacnostUcesnika(l: LicnoStanje | null | undefined): string | nul
 /**
  * Javna studentska stranica `uzivo/:kod` (spec 6.5): ime, pa tok uživo preko STOMP-a. Sme da zove samo
  * `api/public/uzivo/*`, `api/public/mediji/*` i `api/public/ws` (sve kroz {@link StudentStore} i `medijUrl`), a sa `?sa=cas`
- * i `api/public/nalog/ankete*` (donji list brze ankete iz `features/nalog`, lenji blok; STOMP i stanje izvođenja ne dira).
+ * i `api/public/nalog/ankete*` (prozor brze ankete iz `features/nalog`, lenji blok; STOMP i stanje izvođenja ne dira).
  * U javnom layoutu (`PublicLayout`, bez ljuske); uvek svetle boje, mobile-first. Tekst pitanja i opcija (i tačne opcije)
  * ide kroz `app-tekst-formule` (formule `$...$`): lenji `mathlive/ssr` chunk i `assets/mathlive/` traže se samo kad tekst
  * ima formulu. Prihvatljivi odgovori, jedinica i oznake skale ostaju običan tekst (plan faze 5, odluka 2).

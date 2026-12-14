@@ -6,15 +6,25 @@ import { AnketaStudentu } from './ankete-studenta.models';
  * izbor odgovora i tekstovi kartica.
  */
 
+/** Otvorena anketa na koju student još nije glasao (prozor, istaknuta kartica i crvena traka). */
+export function ceka(a: AnketaStudentu): boolean {
+  return a.otvorena && a.mojGlas === null;
+}
+
 /** Sama iskače prva otvorena anketa na koju student nije glasao i koju nije sklonio ("Kasnije"); inače ništa. */
 export function zaIskakanje(ankete: readonly AnketaStudentu[], sklonjene: readonly number[]): AnketaStudentu | null {
-  return ankete.find(a => a.otvorena && a.mojGlas === null && !sklonjene.includes(a.id)) ?? null;
+  return ankete.find(a => ceka(a) && !sklonjene.includes(a.id)) ?? null;
 }
 
 /** Kartice taba Čas: sve (prvo pokazani rezultati, pa otvorene). Početna: samo ankete za celu grupu. */
 export function kartice(ankete: readonly AnketaStudentu[], mesto: 'cas' | 'pocetna'): AnketaStudentu[] {
   const lista = mesto === 'pocetna' ? ankete.filter(a => a.publika === 'GRUPA') : [...ankete];
   return lista.filter(a => a.otvorena || a.rezultat !== null).sort((a, b) => Number(a.rezultat === null) - Number(b.rezultat === null));
+}
+
+/** Oznaka kartice koja čeka glas: "Anketa te čeka · do sutra u 20:00". */
+export function oznakaCekanja(a: AnketaStudentu): string {
+  return a.rokMs !== null ? `Anketa te čeka · do ${opisRoka(a.rokMs, a.sadaMs)}` : 'Anketa te čeka';
 }
 
 /** "Rezultat ankete", "Anketa za grupu · do sutra u 20:00" ili "Anketa na času". */
