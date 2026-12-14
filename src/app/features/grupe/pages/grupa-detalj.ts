@@ -14,6 +14,7 @@ import { PreferencesStore } from '../../../core/state/preferences.store';
 import { ReferenceStore } from '../../../core/state/reference.store';
 import { ErrorPanel, SkeletonRows } from '../../../shared/ui/list-states';
 import { StatTile } from '../../../shared/ui/stat-tile';
+import { KontekstAnkete, otvoriAnketu, registrujIkoneAnkete } from '../../ankete/ui/otvori-anketu';
 import { GrupaStore } from '../data-access/grupa.store';
 import { GrupaInfo } from '../../../core/api/grupe.models';
 import { TABOVI_GRUPE } from '../grupe.routes';
@@ -28,7 +29,8 @@ export function prisutnostTekst(p: number | null | undefined): string | null {
  * Detalj grupe (`/grupe/:id/{pregled,studenti,prisustvo,nastava,onboarding}`): zaglavlje (naziv, godina upisa, meni ⋮
  * "Izmeni grupu"), G1 pločice (studenti, prosečna prisutnost, predavanja, otvoren onboarding sa QR) i tabovi kao child
  * rute. `GrupaStore` je ovde, pa ga tabovi dele; tabovi se prikazuju tek kad je grupa učitana (posle promene grupe
- * ispočetka, da tab ne pokaže studente prethodne grupe).
+ * ispočetka, da tab ne pokaže studente prethodne grupe). Dugme "Anketa" u zaglavlju otvara panel brze ankete samo sa grupom
+ * (anketa za celu grupu do roka, kad nema časa, i istorija anketa grupe).
  */
 @Component({
   selector: 'app-grupa-detalj',
@@ -47,6 +49,9 @@ export function prisutnostTekst(p: number | null | undefined): string | null {
             <span class="oznaka" data-godina title="Godina upisa">Upis {{ p.grupa.godinaUpisa ?? '—' }}</span>
           </div>
         </div>
+        <button matButton="outlined" type="button" data-anketa (click)="anketa()">
+          <mat-icon svgIcon="how_to_vote" aria-hidden="true" />Anketa
+        </button>
         <button matIconButton type="button" [matMenuTriggerFor]="meni" aria-label="Još akcija" data-meni><mat-icon svgIcon="more_vert" /></button>
         <mat-menu #meni="matMenu" xPosition="before">
           <button mat-menu-item type="button" (click)="izmeniGrupu()" data-izmeni-grupu><mat-icon svgIcon="edit" />Izmeni grupu</button>
@@ -113,6 +118,7 @@ export class GrupaDetalj {
   private readonly reference = inject(ReferenceStore);
   private readonly obavestenja = inject(NotificationStore);
   private readonly router = inject(Router);
+  private readonly ikoneAnkete = registrujIkoneAnkete();
 
   /** Id iz putanje (`withComponentInputBinding`); matcher rute propušta samo brojeve. */
   readonly id = input<string>();
@@ -126,6 +132,12 @@ export class GrupaDetalj {
       return g ? { id: g.id, naziv: this.store.naziv() } : null;
     },
     { equal: (a, b) => a?.id === b?.id && a?.naziv === b?.naziv },
+  );
+
+  /** Bez predavanja: panel nudi samo "Cela grupa", a istorija se otvara za grupu. */
+  private readonly kontekstAnkete = computed<KontekstAnkete>(
+    () => ({ predavanjeId: null, grupaId: this.gId(), grupaNaziv: this.store.naziv(), predmetNaziv: null, brojCekiranih: null }),
+    { equal: (a, b) => a.grupaId === b.grupaId && a.grupaNaziv === b.grupaNaziv },
   );
 
   constructor() {
@@ -157,6 +169,10 @@ export class GrupaDetalj {
           this.mrvice.postavi(o.naziv);
         }
       });
+  }
+
+  protected anketa(): void {
+    void otvoriAnketu(this.dialog, this.kontekstAnkete);
   }
 
   protected izmeniGrupu(): void {

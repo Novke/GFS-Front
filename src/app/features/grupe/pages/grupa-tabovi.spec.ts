@@ -118,7 +118,13 @@ describe('rute grupe', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+
+    http.match('assets/icons/how_to_vote.svg'); // ikona dugmeta "Anketa" u zaglavlju grupe
+
+    http.verify();
+
+  });
 
   const pregled: GrupaPregledInfo = {
     grupa: { id: 4, naziv: 'GD-2025', godinaUpisa: 2025, brojStudenata: 1 },

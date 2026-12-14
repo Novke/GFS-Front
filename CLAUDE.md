@@ -1821,7 +1821,8 @@ mockup `mockups/2026-11-23-brza-anketa/` next to it. Anonymous to the teacher: n
   `--mat-dialog-container-shape` on its own overlay pane (no global class). Keys inside the panel: `1`-`9` launch a shortcut, `R`
   shows/hides the result, `Enter` closes the poll, `Esc` the panel.
 - **Entry points:** console (button, menu item and key `A`, command `ANKETA`), remote (`data-anketa-otvori`), lecture page
-  (`data-anketa`). Console and remote build the context in `features/uzivo/pages/anketa-kontekst.ts` (lecture of the run + number of
+  (`data-anketa`), and the group header (`grupe/pages/grupa-detalj`, same attribute; context = group only, so "Cela grupa" and the group's
+  history, no lecture needed). Console and remote build the context in `features/uzivo/pages/anketa-kontekst.ts` (lecture of the run + number of
   checked-in students), the lecture page from its own lecture.
   The icons `how_to_vote` and `folder` are **not** in `IKONE`: these three pages call `registrujIkoneAnkete()` first in their
   constructor. The initial bundle sits at the 800 000 B budget (`e2e/lenji-editor.spec.ts`, ~5 B left after this feature); even a new
