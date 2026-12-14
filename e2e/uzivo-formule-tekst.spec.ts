@@ -241,16 +241,18 @@ test.describe('uživo: tačan odgovor stiže uživo, formula ostaje cela (rezult
           await page.waitForLoadState('networkidle');
           await page.evaluate(() => document.fonts.ready.then(() => undefined));
           await expect(page.locator('.uz-slajd .uz-tacno-znak, .uz-slajd .uz-plocica-tacno')).toHaveCount(0);
-          const pre = await mere(page, celija);
-          test.info().annotations.push({ type: 'k pre', description: JSON.stringify(pre) });
-          for (const f of pre) expect(f.desno, `${f.latex} (k=${f.k}): pre TACAN, preliv desno`).toBeLessThanOrEqual(0.5);
+          // posle `loadingdone` poslednjeg fonta prikaz meri iznova u sledećem kadru: čeka se to stanje, ne trenutak `fonts.ready`
+          await expect.poll(async () => (await mere(page, celija)).filter(f => f.desno > 0.5).map(f => `${f.latex} (k=${f.k}): ${f.desno} px`),
+            { message: 'pre TACAN, preliv desno <= 0,5 px' }).toEqual([]);
+          test.info().annotations.push({ type: 'k pre', description: JSON.stringify(await mere(page, celija)) });
 
           // tačan odgovor uživo (broker, bez ponovnog učitavanja)
           broker.posalji('/topic/izvodjenja/7/nastavnik', mock.izvodjenje.primeni('TACAN').telo);
           const znak = prikaz === 'rezultati' ? '.uz-slajd .uz-tacno-znak' : '.uz-slajd .uz-plocica-tacno';
           await expect(page.locator(znak)).toHaveCount(TACNE.length);
-          // smirivanje (nov ulaz, najviše dve korekcije), pa 1 s mirovanja bez upisa
-          await page.waitForTimeout(300);
+          // smirivanje (nov ulaz, korekcije u istom prolazu): čeka se da svaka formula stane, pa 1 s mirovanja bez upisa
+          await expect.poll(async () => (await mere(page, celija)).filter(f => f.desno > 0.5 || f.levo > 0.5).map(f => `${f.latex} (k=${f.k})`),
+            { message: 'posle TACAN svaka formula cela u ćeliji' }).toEqual([]);
           await brojiUpise(page);
           await page.waitForTimeout(1000); // mirovanje: meri se broj upisa, ne čeka se uslov
           expect(await upisa(page), 'upisi stila formule tokom 1 s mirovanja').toBe(0);
