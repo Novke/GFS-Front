@@ -189,7 +189,7 @@ describe('NalogTabovi', () => {
     expect(navigacija).toHaveBeenCalledExactlyOnceWith('nalog?nazad=nalog/predmet/3?k=ocena');
   });
 
-  it('ankete iz stanja časa: otvorena bez glasa iskače kao donji list na svakom tabu', async () => {
+  it('ankete iz stanja časa: otvorena bez glasa iskače kao prozor na svakom tabu', async () => {
     await harness.navigateByUrl('/nalog/predmeti');
     const anketa = {
       id: 9, pitanje: 'Kolokvijum 1: koji datum?', opcije: ['Sreda', 'Petak'], viseOdgovora: false, publika: 'GRUPA',
@@ -201,7 +201,14 @@ describe('NalogTabovi', () => {
     document.querySelector<HTMLButtonElement>('[data-anketa-skloni]')!.click();
     harness.detectChanges();
     expect(document.querySelector('[data-anketa-list]')).toBeNull();
+    // bez glasa ostaje crvena traka; "Glasaj" vraća prozor i skriva traku
+    expect(document.querySelector('[data-anketa-traka]')?.textContent).toContain('Anketa čeka tvoj glas');
+    document.querySelector<HTMLButtonElement>('[data-anketa-traka-glasaj]')!.click();
+    harness.detectChanges();
+    expect(document.querySelector('[data-anketa-list]')).not.toBeNull();
+    expect(document.querySelector('[data-anketa-traka]')).toBeNull();
   });
+
   describe('podaci o učenju: aplikacija (spec 4.1)', () => {
     it('APLIKACIJA tek kad zvono potvrdi prijavu, jednom dnevno (ni posle povratka u prvi plan)', async () => {
       uAplikaciji();
