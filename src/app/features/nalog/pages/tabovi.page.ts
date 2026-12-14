@@ -46,7 +46,8 @@ export function tabIzUrla(url: string): TabNaloga {
  * - **"Predavanje je u toku · Čekiraj se"** dok traje današnje predavanje njegove grupe na kome nije čekiran (`uToku`);
  *   dugme vodi na tab Čas (QR).
  * Tab Čas tada nosi tačku. Isti odgovor nosi i ankete studenta (`CasStanje.ankete`, `AnketeStudentaStore`): otvorena anketa na
- * koju nije glasao iskače kao donji list (`AnketaListComponent`) iznad tabova, na svakom tabu (na tabu Čas store hrani sam Čas).
+ * koju nije glasao iskače kao prozor preko ekrana (`AnketaListComponent`), na svakom tabu (na tabu Čas store hrani sam Čas); posle
+ * "Kasnije" iznad tabova stoji crvena traka "Anketa čeka tvoj glas · Glasaj" dok ne glasa ili se anketa ne zatvori.
  * Ljuska pita na 10 s ± 2 s dok je student na času, 30 s dok je predavanje grupe u toku, inače na
  * 60 s, i odmah kad se stranica vrati u prvi plan; skrivena stranica ne pita. Na tabu Čas ljuska ne pita i ne crta traku
  * (Čas pita sam). 401 vodi na prijavu sa povratkom na trenutnu stranu; 429 i greška mreže samo odlažu sledeći upit.
@@ -63,7 +64,7 @@ export function tabIzUrla(url: string): TabNaloga {
   selector: 'app-nalog-tabovi',
   imports: [AnketaListComponent, MatButton, RouterLink, RouterOutlet, ZvonoNaloga],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.racunar-ljuska]': 'sesija.racunar()' },
+  host: { '[class.racunar-ljuska]': 'sesija.racunar()', '[class.sa-anketom]': 'anketaCeka()' },
   template: `
     @if (sesija.racunar()) {
       <div class="racunar" role="status" data-racunar-traka>
@@ -90,6 +91,12 @@ export function tabIzUrla(url: string): TabNaloga {
       <div class="zvono-mesto"><app-zvono-naloga (prijavljen)="zvonoUcitano()" /></div>
       <router-outlet />
     </div>
+    @if (anketaCeka(); as a) {
+      <div class="anketa-traka" role="region" aria-label="Anketa" data-anketa-traka>
+        <span class="traka-tekst"><span aria-hidden="true">🗳️</span> Anketa čeka tvoj glas</span>
+        <button type="button" (click)="ankete.otvori(a.id)" data-anketa-traka-glasaj>Glasaj</button>
+      </div>
+    }
     <app-anketa-list izvor="nalog" />
     <nav class="tabovi" aria-label="Nalog">
       <a routerLink="/nalog/pocetna" [class.aktivan]="tab() === 'pocetna'"
@@ -115,6 +122,17 @@ export function tabIzUrla(url: string): TabNaloga {
   styles: `
     :host { display: block; padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
     :host(.racunar-ljuska) { padding-bottom: 0; }
+    :host(.sa-anketom) { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
+    .anketa-traka {
+      position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 3; display: flex;
+      align-items: center; gap: 12px; max-width: 464px; margin: 0 auto; padding: 6px 6px 6px 14px; border-radius: 12px;
+      background: var(--danger); color: var(--danger-ink); font-weight: 600; box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
+    }
+    .anketa-traka button {
+      flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--danger-ink);
+      color: var(--danger); font: inherit; font-weight: 700; cursor: pointer;
+    }
+    .anketa-traka button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
     .traka {
       position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin: 0 0 12px;
       padding: 10px 12px 10px 16px; border: 1px solid var(--ok); border-radius: var(--radius-sm); background: var(--ok-soft);
@@ -155,7 +173,9 @@ export class NalogTabovi {
   private readonly nalog = inject(NalogApi);
   protected readonly sesija = inject(SesijaStudenta);
   protected readonly odjavljuje = signal(false);
-  private readonly ankete = inject(AnketeStudentaStore);
+  protected readonly ankete = inject(AnketeStudentaStore);
+  /** Crvena traka: anketa čeka glas, a prozor je sklonjen ("Kasnije"). */
+  protected readonly anketaCeka = computed(() => (this.ankete.list() ? null : this.ankete.ceka()));
   private readonly router = inject(Router);
   private readonly dokument = inject(DOCUMENT);
   private readonly ucenje = inject(UcenjeApi);

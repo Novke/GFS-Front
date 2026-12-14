@@ -101,12 +101,28 @@ test.describe('brza anketa: student na telefonu', () => {
 
     const kartice = page.locator('[data-anketa-kartica]');
     await expect(kartice).toHaveCount(1);
-    await expect(kartice).toContainText(/Anketa za grupu · do sutra u \d\d:00/);
+    await expect(kartice).toContainText(/Anketa te čeka · do sutra u \d\d:00/);
+    // sklonjena, a bez glasa: crvena traka na svakom tabu vraća prozor; posle glasa je nema
+    const traka = page.locator('[data-anketa-traka]');
+    await expect(traka).toContainText('Anketa čeka tvoj glas');
+    await bezOzbiljnihKrsenja(page, '[data-anketa-traka]');
+    await page.locator('[data-tab="cas"]').tap();
+    await expect(traka).toBeVisible();
+    await traka.locator('[data-anketa-traka-glasaj]').tap();
+    await expect(list(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(list(page)).toHaveCount(0);
+    await page.locator('[data-tab="pocetna"]').tap();
     await expect(kartice).toContainText('Sreda 3.12. · Petak 5.12.');
     await kartice.locator('[data-anketa-glasaj]').tap();
     await odgovor(page, 'Petak 5.12.').tap();
     await expect(list(page).locator('[data-anketa-stanje]')).toContainText('Glas je zabeležen ✓');
     await expect(kartice.locator('[data-anketa-glasaj]')).toHaveText('Promeni glas');
+    await expect(traka).toHaveCount(0);
+    // prozor je modalan i nasred ekrana
+    expect(await list(page).evaluate(d => d.matches(':modal'))).toBe(true);
+    const okvir = (await list(page).boundingBox())!;
+    expect(Math.abs(okvir.y + okvir.height / 2 - 370)).toBeLessThan(24);
     expect(mock.ankete.glasStudenta(id)).toEqual([1]);
     await expect(page.getByText('Tuđa anketa?')).toHaveCount(0);
   });

@@ -66,7 +66,13 @@ describe('GrupaPrisustvoTab', () => {
     router = TestBed.inject(Router);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+
+    http.match('assets/icons/how_to_vote.svg'); // ikona dugmeta "Anketa" u zaglavlju grupe
+
+    http.verify();
+
+  });
 
   const el = () => harness.fixture.nativeElement as HTMLElement;
   const stabilno = async () => {

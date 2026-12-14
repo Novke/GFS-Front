@@ -94,7 +94,7 @@ const POKUSAJA_429 = 5;
  * - Van časa (nije čekiran, čas završen, prisustvo uklonjeno): prikaz sa napomenom i upit na 30 s dok je predavanje grupe u
  *   toku, inače 60 s, samo dok je stranica vidljiva (kao na času).
  * - Ankete studenta (`CasStanje.ankete`, i u odgovorima skeniranja i potvrde) idu u `AnketeStudentaStore`: kartice iznad
- *   prikaza (`AnketeKarticeComponent`), a donji list crta ljuska.
+ *   prikaza (`AnketeKarticeComponent`), a prozor crta ljuska.
  * - 429 na skeniranju ili potvrdi (cela učionica odjednom): isti korak se sam ponovi posle 1-9 s (`odlaganjeKoraka429`), do
  *   `POKUSAJA_429` puta, pa poruka sa "Pokušaj ponovo"; ključ ostaje.
  */
