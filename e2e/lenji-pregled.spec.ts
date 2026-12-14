@@ -37,7 +37,6 @@ const REZERVA_2026_11_20_GZIP = 300;
  * lenja stranica materijala deli `nalog.pravila`, pa ih esbuild izdvaja: +66). Rezerva 300 B, kao 2026-11-20.
  */
 const REZERVA_2026_12_05_GZIP = 300;
-const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1);
 /**
  * Online testovi (faze 1 i 2), izmereno 2026-11-28: sopstveno zatvorenje 96 670 -> 96 720 B (34 027 -> 34 077 B gzip). Stranica
  * pregleda se nije menjala: nove javne rute `/r` i `nalog/test/:id` uvoze iste `nalog.pravila`, pa ih rollup izdvaja u zaseban
@@ -45,7 +44,26 @@ const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1);
  * Rast je samo za ovu izmenu, uz malo prostora; nije nova opšta rezerva.
  */
 const RAST_ONLINE_TESTOVA_GZIP = 100;
-const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + REZERVA_2026_12_05_GZIP + RAST_ONLINE_TESTOVA_GZIP;
+/**
+ * Podaci o učenju (spec 2026-12-04, 4.2; plan, Task 9 „merenje na stranama naloga”), izmereno 2026-12-10 na istom buildu pre i
+ * posle izmene: merač posete (`data-access/ucenje/`: `PracenjePosete`, njegova pravila i `UcenjeApi`) je jedan deljeni lenji
+ * chunk od 6 938 B (2 612 B gzip), isti za pregled prezentacije, HTML materijal, vežbanje i rezultat testa, plus poziv u strani
+ * i zaglavlja chunkova. Pregled 98 241 -> 106 018 B (34 706 -> 37 655 B gzip), materijal 11 770 -> 19 215 B (5 453 -> 8 223 B
+ * gzip). Ovo je rast samo stranice pregleda (izmereni rast zaokružen naviše, ~250 B gzip prostora za promenu heševa); HTML
+ * materijal ima svoj rast (`RAST_MERACA_MATERIJALA`, dole), da obe granice ostanu tesne. Nije nova opšta rezerva; početni paket
+ * i telefon u Uživo ne plaćaju ništa (`lenji-editor`, `lenji-formule`).
+ */
+const RAST_MERACA_PREGLEDA = 7_800;
+/**
+ * Dorade posle završnog pregleda (2026-12-10, isti build pre i posle): merač posete broji slajd viši od ekrana (pragovi na svakih
+ * 1 %, `slajdNaEkranu`) i odjavljuje se sa `DestroyRef`-a kad stane. Pregled 106 107 -> 106 426 B (37 905 -> 38 040 B gzip),
+ * 78 B gzip iznad granice; sirova veličina je i dalje u budžetu. Gzip rast je izmerenih 135 B, zaokruženo na 150; nije nova rezerva.
+ */
+const RAST_DORADE_MERACA_GZIP = 150;
+const RAST_MERACA_PREGLEDA_GZIP = 3_200 + RAST_DORADE_MERACA_GZIP;
+const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1) + RAST_MERACA_PREGLEDA;
+const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + REZERVA_2026_12_05_GZIP + RAST_ONLINE_TESTOVA_GZIP
+  + RAST_MERACA_PREGLEDA_GZIP;
 
 function zapisi(opis: string, bajtova: number, gzip?: number): void {
   const vrednost = gzip === undefined ? `${bajtova} B` : `${bajtova} B (${gzip} B gzip)`;
@@ -84,13 +102,26 @@ test.describe('pregled prezentacije na nalogu: lenji chunk u budžetu, bez edito
  * HTML materijal na nalogu (`/nalog/predmet/:predmetId/materijal/:fajlId`, spec HTML materijala 2026-12-05): zasebna lenja
  * stranica van početnog paketa i van ljuske tabova, bez editora i celog mathlive-a. Niz `NIZ_MATERIJALA` postoji samo u
  * šablonu stranice. Izmereno 2026-12-05: sopstveno zatvorenje posle početnog paketa 11 436 B (5 349 B gzip, 7 fajlova: stranica
- * ~5,3 kB, `PortalApi`, pravila naloga, `shared/util/fajlovi`). Granica: izmereno + 10 %.
+ * ~5,3 kB, `PortalApi`, pravila naloga, `shared/util/fajlovi`). Granica: izmereno + 10 %, plus rast od merača posete
+ * (`RAST_MERACA_MATERIJALA`).
  */
 const NIZ_MATERIJALA = 'pokušao da otvori drugu stranu';
 const IZMERENO_MATERIJAL = 11_436;
 const IZMERENO_MATERIJAL_GZIP = 5_349;
-const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1);
-const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1);
+/**
+ * Podaci o učenju (Task 9, izmereno 2026-12-10, vidi `RAST_MERACA_PREGLEDA` gore): merač posete je isti deljeni lenji
+ * chunk, pa materijal raste 11 770 -> 19 215 B (5 453 -> 8 223 B gzip), tj. 7 445 B (2 770 B gzip). Rast je samo za ovu
+ * stranicu i odmeren tako da granica ostane ~300 B gzip iznad izmerenog, kao kod pregleda (deo rasta već pokriva 10 % iznad
+ * starog merenja).
+ */
+const RAST_MERACA_MATERIJALA = 7_500;
+/**
+ * Ista dorada merača (`RAST_DORADE_MERACA_GZIP` gore): materijal 19 302 -> 19 623 B (8 473 -> 8 606 B gzip), 73 B gzip iznad
+ * granice, izmereni rast 133 B gzip.
+ */
+const RAST_MERACA_MATERIJALA_GZIP = 2_650 + RAST_DORADE_MERACA_GZIP;
+const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1) + RAST_MERACA_MATERIJALA;
+const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1) + RAST_MERACA_MATERIJALA_GZIP;
 
 test.describe('HTML materijal na nalogu: lenja stranica, van početnog paketa (produkcioni build)', () => {
   const js = jsFajlovi();

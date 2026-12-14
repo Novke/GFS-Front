@@ -14,7 +14,7 @@ import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
 
 const API = new RegExp(
   '^(GET|POST) /api/public/nalog/(stanje|kod|prijava|ja|odjava|cas|casovi|obavestenja|push|ankete|predmeti|predmeti/\\d+/testovi'
-  + '|testovi|testovi/\\d+|testovi/\\d+/(ulaz|predaj|dogadjaj|rezultat)|racunar/zahtev|racunar/[\\w-]+|racunar/[\\w-]+/odobri)$'
+  + '|testovi|testovi/\\d+|testovi/\\d+/(ulaz|predaj|dogadjaj|rezultat)|racunar/zahtev|racunar/[\\w-]+|racunar/[\\w-]+/odobri|poseta)$'
   + '|^PUT /api/public/nalog/testovi/\\d+/zadaci/\\d+$|^GET /api/public/mediji/[\\w-]+$',
 );
 

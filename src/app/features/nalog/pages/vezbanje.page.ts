@@ -7,8 +7,10 @@ import { Subscription } from 'rxjs';
 import { VrednostPolja } from '../../uzivo/ui/polja-zadatka';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
-import { ProveraVezbanja, ResenjeVezbanja, TipVezbanja, ZadatakVezbanja } from '../data-access/portal.models';
+import { ProveraVezbanja, RazlogIzvlacenja, ResenjeVezbanja, TipVezbanja, ZadatakVezbanja } from '../data-access/portal.models';
 import { idIzRute, nivoIzUpita, nivoZaCitac, putanjaPrijave, status, ucinak, zvezdice } from '../data-access/portal.pravila';
+import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
+import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 import { VezbanjeUnos } from '../ui/vezbanje-unos.component';
 
@@ -20,6 +22,11 @@ const NIJE_OTVOREN = 'Ovaj tip nije otvoren za vežbanje.';
  * (tip koga nema u odgovoru nije otvoren grupi studenta: poruka, bez zahteva za zadatak), pa `POST vezbanje` izvlači zadatak
  * (server preskače poslednjih 5). "Proveri" i "Prikaži rešenje" idu preko id-ja pokušaja; tuđ ili zatvoren je 404.
  * 401 vodi na prijavu sa povratkom ovde. Promena nivoa izvlači novi zadatak tog nivoa.
+ *
+ * Podaci o učenju (spec 4.2 i 4.3): svako izvlačenje kaže razlog (`PRVI` otvaranje, `NIVO` promena nivoa, `NOVI` dugme), pa
+ * server zna koji je zadatak preskočen. Merač posete `VEZBANJE` (objekat = tip) nastaje posle prvog uspešnog izvlačenja (server
+ * prihvata posetu tek uz izvučen zadatak tog tipa); promena nivoa i "Sledeći" ga ne prave ponovo, a tip zatvoren u međuvremenu
+ * (404) ga završava.
  */
 @Component({
   selector: 'app-vezbanje-page',
@@ -53,11 +60,11 @@ const NIJE_OTVOREN = 'Ovaj tip nije otvoren za vežbanje.';
         @if (zadatak(); as z) {
           <p class="nivo-zadatka">Nivo <span aria-hidden="true">{{ zvezdice(z.nivo) }}</span><span class="citac">{{ z.nivo }} od 3</span></p>
           <app-vezbanje-unos [zadatak]="z" [provera]="provera()" [resenje]="resenje()" [salje]="salje()"
-                             (proveri)="proveri($event)" (prikaziResenje)="prikaziResenje()" (sledeci)="novi(true)" />
+                             (proveri)="proveri($event)" (prikaziResenje)="prikaziResenje()" (sledeci)="novi('NOVI')" />
         } @else if (salje()) {
           <p class="stanje" role="status"><mat-progress-spinner mode="indeterminate" diameter="20" aria-hidden="true" />Biram zadatak...</p>
         } @else {
-          <button type="button" mat-flat-button class="dugme" (click)="novi(true)">Novi zadatak</button>
+          <button type="button" mat-flat-button class="dugme" (click)="novi('NOVI')">Novi zadatak</button>
         }
       } @else if (nijeOtvoren()) {
         <h2>Vežbanje</h2>
@@ -102,6 +109,8 @@ export class VezbanjePage implements OnInit {
 
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
+  private readonly ucenjeApi = inject(UcenjeApi);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly predmet = computed(() => idIzRute(this.id()));
   private readonly tipIdBroj = computed(() => idIzRute(this.tipId()));
@@ -126,9 +135,12 @@ export class VezbanjePage implements OnInit {
 
   private zahtev?: Subscription;
   private proverenPokusaj: number | null = null;
+  /** Merač posete tipa `meracTip`; najviše jedan živ. */
+  private merac: PracenjePosete | null = null;
+  private meracTip: number | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.zahtev?.unsubscribe());
+    this.destroyRef.onDestroy(() => this.zahtev?.unsubscribe());
   }
 
   ngOnInit(): void {
@@ -155,7 +167,7 @@ export class VezbanjePage implements OnInit {
           if (n !== null && !t.poNivou[n - 1]) {
             this.izabranNivo.set(null);
           }
-          this.novi();
+          this.novi('PRVI');
         }
       },
       error: (e: unknown) => this.neuspeh(e),
@@ -168,25 +180,27 @@ export class VezbanjePage implements OnInit {
     }
     this.izabranNivo.set(n);
     void this.router.navigate([], { queryParams: { nivo: n }, replaceUrl: true });
-    this.novi();
+    this.novi('NIVO');
   }
 
   /**
-   * Zadatak tipa. `svez` je dugme "Novi zadatak" / "Sledeći zadatak" (uvek novo izvlačenje); otvaranje strane i promena nivoa
-   * dobijaju od servera netaknut zadatak iz poslednjih 10 minuta, ako ga ima (osvežavanje ne troši izvlačenja).
+   * Zadatak tipa. `NOVI` je dugme "Novi zadatak" / "Sledeći zadatak" (uvek novo izvlačenje, `novi: true`); otvaranje strane
+   * (`PRVI`) i promena nivoa (`NIVO`) dobijaju od servera netaknut zadatak iz poslednjih 10 minuta, ako ga ima (osvežavanje ne
+   * troši izvlačenja).
    */
-  protected novi(svez = false): void {
+  protected novi(razlog: RazlogIzvlacenja): void {
     const t = this.tip();
     if (!t || this.salje()) {
       return;
     }
     this.pocni();
-    this.zahtev = this.api.noviZadatak(t.tipId, this.izabranNivo(), svez).subscribe({
+    this.zahtev = this.api.noviZadatak(t.tipId, this.izabranNivo(), razlog === 'NOVI', razlog).subscribe({
       next: z => {
         this.salje.set(false);
         this.provera.set(null);
         this.resenje.set(null);
         this.zadatak.set(z);
+        this.zapocniMerenje(t.tipId);
       },
       error: (e: unknown) => {
         this.zadatak.set(null);
@@ -229,6 +243,16 @@ export class VezbanjePage implements OnInit {
     });
   }
 
+  /** Merač posle prvog uspešnog izvlačenja tipa; isti tip ga ne pravi ponovo (spec 4.2). */
+  private zapocniMerenje(tipId: number): void {
+    if (this.merac !== null && this.meracTip === tipId) {
+      return;
+    }
+    this.merac?.zavrsi();
+    this.merac = new PracenjePosete({ vrsta: 'VEZBANJE', objekatId: tipId }, this.ucenjeApi, this.destroyRef);
+    this.meracTip = tipId;
+  }
+
   private pocni(): void {
     this.zahtev?.unsubscribe();
     this.salje.set(true);
@@ -248,6 +272,9 @@ export class VezbanjePage implements OnInit {
       this.tip.set(null);
       this.zadatak.set(null);
       this.nijeOtvoren.set(true);
+      this.merac?.zavrsi();
+      this.merac = null;
+      this.meracTip = null;
     } else {
       this.greska.set(porukaGreske(e));
     }

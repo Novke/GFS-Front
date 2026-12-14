@@ -17,6 +17,7 @@ import { NalogOkvir } from '../ui/nalog-okvir.component';
 import { NalogPregled } from '../ui/nalog-pregled.component';
 import { InstalacijaKartica } from '../ui/instalacija-kartica.component';
 import { PodesavanjaObavestenja } from '../ui/podesavanja-obavestenja.component';
+import { StaGfsBelezi } from '../ui/sta-gfs-belezi.component';
 
 /** `1 uređaj`, `2 uređaja`, `5 uređaja`, `21 uređaj` (genitiv množine i paukal su isti). */
 const uredjaja = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'uređaj' : 'uređaja'}`;
@@ -27,11 +28,13 @@ const uredjaja = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'uređa
  * porukom kroz stanje istorije; polje indeksa je tamo prazno (zajednički računar). 401 vodi na prijavu sa povratkom ovde;
  * 401 na odjavi znači da sesije već nema (za odjavu uspeh). Ispod profila kartica "Obaveštenja" (push na ovom uređaju,
  * prekidači po vrsti i mejl o otkazanom času, `PodesavanjaObavestenja`, sama učitava i čuva) i "Aplikacija na telefonu"
- * (`InstalacijaKartica`, spec „Aplikacija i obaveštenja“ 4.3).
+ * (`InstalacijaKartica`, spec „Aplikacija i obaveštenja“ 4.3). Na dnu „Šta GFS beleži” (`StaGfsBelezi`, spec podataka o učenju 4.5).
  */
 @Component({
   selector: 'app-ja-page',
-  imports: [FormErrorBanner, InstalacijaKartica, MatButton, MatProgressSpinner, NalogOkvir, NalogPregled, PodesavanjaObavestenja],
+  imports: [
+    FormErrorBanner, InstalacijaKartica, MatButton, MatProgressSpinner, NalogOkvir, NalogPregled, PodesavanjaObavestenja, StaGfsBelezi,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-nalog-okvir naslov="Ja">
@@ -43,6 +46,7 @@ const uredjaja = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'uređa
           <app-podesavanja-obavestenja />
           <app-instalacija-kartica mesto="ja" />
         }
+        <app-sta-gfs-belezi />
       } @else if (greskaUcitavanja(); as g) {
         <p class="poruka opasnost" role="alert">{{ g }}</p>
         <button type="button" mat-flat-button class="dugme" (click)="ucitaj()">Pokušaj ponovo</button>

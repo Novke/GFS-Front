@@ -65,9 +65,13 @@ export class TestoviStudentaApi {
     return this.http.get<RezultatTestaKratko[]>(`${this.koren}/predmeti/${predmetId}/testovi`, { context: this.lokalneGreske });
   }
 
-  /** 404 dok nije objavljen. */
-  rezultat(testId: number): Observable<RezultatTestaStudenta> {
-    return this.http.get<RezultatTestaStudenta>(`${this.test(testId)}/rezultat`, { context: this.lokalneGreske });
+  /**
+   * 404 dok nije objavljen. `pregled` (`?pregled=1`) šalje samo strana rezultata koju je student namerno otvorio: tada server
+   * beleži `REZULTAT_TESTA` (spec podataka o učenju 4.1); prikaz posle predaje u učionici i njegovo osvežavanje ga ne šalju.
+   */
+  rezultat(testId: number, pregled = false): Observable<RezultatTestaStudenta> {
+    const params = pregled ? { pregled: 1 } : undefined;
+    return this.http.get<RezultatTestaStudenta>(`${this.test(testId)}/rezultat`, { context: this.lokalneGreske, params });
   }
 
   // ---------------------------------------------------------------------------------------------- prijava računara

@@ -8,6 +8,8 @@ import { FajlKratko, jeHtml, nazivBezHtml, urlPrikazaNaloga } from '../../../sha
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import { idIzRute, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
+import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 
 /** `ucitava` spisak, `nema` (tuđe, nepostojeće, ne-HTML), `greska` (mreža, server), `prikaz`, `napustio` (okvir je otišao sa materijala). */
 type Stanje = 'ucitava' | 'nema' | 'greska' | 'prikaz' | 'napustio';
@@ -28,6 +30,10 @@ export const SANDBOX_MATERIJALA = 'allow-scripts';
  * početnog `about:blank`). Ako se okvir učita drugi put (materijal je otišao na drugu adresu ili se sam osvežio), okvir se
  * uklanja i stranica nudi "Otvori ponovo": student ne ostaje na tuđoj strani koja izgleda kao GFS. 401 vodi na prijavu sa
  * povratkom ovde.
+ *
+ * Podaci o učenju (spec 4.2): server beleži otvaranje na `GET .../prikaz` okvira, pa merač posete `HTML` nastaje tek na prvom
+ * učitavanju okvira i živi koliko i taj okvir (materijal koji je otišao, drugi fajl i kraj stranice ga završavaju; "Otvori
+ * ponovo" je nova poseta tek kad se nov okvir učita). `okvir()` merača je uvek trenutni okvir ili `null`.
  */
 @Component({
   selector: 'app-materijal-page',
@@ -86,6 +92,8 @@ export class MaterijalPage {
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
   private readonly dokument = inject(DOCUMENT);
+  private readonly ucenjeApi = inject(UcenjeApi);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly okvir = viewChild<ElementRef<HTMLElement>>('okvir');
 
   private readonly predmet = computed(() => idIzRute(this.predmetId()));
@@ -110,9 +118,13 @@ export class MaterijalPage {
   });
 
   private zahtev?: Subscription;
+  /** Okvir koji je sad na strani (merač ga čita kroz `okvir()`), `null` kad ga nema. */
+  private okvirMaterijala: HTMLIFrameElement | null = null;
+  /** Merač posete materijala trenutnog okvira; najviše jedan živ. */
+  private merac: PracenjePosete | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.zahtev?.unsubscribe());
+    this.destroyRef.onDestroy(() => this.zahtev?.unsubscribe());
     effect(() => {
       this.predmet();
       this.fajlBroj();
@@ -127,7 +139,13 @@ export class MaterijalPage {
       }
       const iframe = untracked(() => this.napraviOkvir(f));
       mesto.append(iframe);
-      onCleanup(() => iframe.remove());
+      this.okvirMaterijala = iframe;
+      onCleanup(() => {
+        iframe.remove();
+        this.okvirMaterijala = null;
+        this.merac?.zavrsi();
+        this.merac = null;
+      });
     });
   }
 
@@ -176,11 +194,26 @@ export class MaterijalPage {
       ucitavanja += 1;
       if (ucitavanja === 1) {
         this.ucitan.set(true);
+        this.zapocniMerenje(f, iframe);
       } else {
         this.stanje.set('napustio');
       }
     });
     iframe.setAttribute('src', urlPrikazaNaloga(f.id));
     return iframe;
+  }
+
+  /**
+   * Prvo učitavanje okvira koji je još na strani: server je zabeležio otvaranje, pa merač sme da šalje (spec 4.2).
+   * Prvi `load` stiže i kad `/prikaz` odgovori 401/403/404; to ne smeta, jer server tada nema zabeleženo otvaranje
+   * (posetu odbacuje sa 204), a 401/403 zaustavljaju merač.
+   */
+  private zapocniMerenje(f: FajlKratko, iframe: HTMLIFrameElement): void {
+    if (this.okvirMaterijala !== iframe) {
+      return;
+    }
+    this.merac?.zavrsi();
+    this.merac = new PracenjePosete(
+      { vrsta: 'HTML', objekatId: f.id, okvir: () => this.okvirMaterijala }, this.ucenjeApi, this.destroyRef);
   }
 }

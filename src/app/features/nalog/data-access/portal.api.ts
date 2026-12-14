@@ -8,7 +8,7 @@ import { FajloviPrezentacije, MejlFajlaOdgovor } from '../../../shared/util/fajl
 import { VrednostPolja } from '../../uzivo/ui/polja-zadatka';
 import {
   MojZadatak, OcenaStudenta, PodesavanjaNaloga, PredmetStudenta, PregledPrezentacije, PrezentacijaStudenta, PrisustvoStudenta,
-  ProveraVezbanja, ResenjeVezbanja, TemaVezbanja, ZadatakVezbanja,
+  ProveraVezbanja, RazlogIzvlacenja, ResenjeVezbanja, TemaVezbanja, ZadatakVezbanja,
 } from './portal.models';
 
 /**
@@ -65,10 +65,12 @@ export class PortalApi {
   /**
    * Zadatak tipa (`nivo` `null` = svi nivoi). Bez `novi` server vraća netaknut zadatak istog tipa i nivoa iz poslednjih 10
    * minuta (osvežavanje strane, promena nivoa); `novi: true` je dugme "Novi zadatak". 409 kad nema zadataka (tog nivoa) ili su
-   * upravo na času, 429 preko 60 novih na sat, 404 kad tip nije otvoren.
+   * upravo na času, 429 preko 60 novih na sat, 404 kad tip nije otvoren. `razlog` (spec podataka o učenju 4.3) kaže zašto
+   * strana traži zadatak: `PRVI` sama pri otvaranju, `NIVO` promena nivoa, `NOVI` dugme; server ga upisuje samo uz novo izvlačenje.
+   * Obavezan je, da nijedan poziv ne izvlači zadatak bez razloga.
    */
-  noviZadatak(tipId: number, nivo: number | null, novi = false): Observable<ZadatakVezbanja> {
-    const telo = novi ? { tipId, nivo, novi: true } : { tipId, nivo };
+  noviZadatak(tipId: number, nivo: number | null, novi = false, razlog: RazlogIzvlacenja): Observable<ZadatakVezbanja> {
+    const telo = { tipId, nivo, ...(novi ? { novi: true } : {}), razlog };
     return this.http.post<ZadatakVezbanja>(`${this.koren}/vezbanje`, telo, { context: this.lokalneGreske });
   }
 
