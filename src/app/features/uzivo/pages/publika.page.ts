@@ -178,7 +178,8 @@ export class PublikaPage {
     // Konzola je posle kraja pokrenula novo izvođenje: ovaj prozor prelazi na njega (isti dokument, pa ostaje ceo ekran).
     const router = inject(Router);
     destroyRef.onDestroy(pratiNovoIzvodjenje(p => {
-      if (this.izvodjenjeId() === null && p.staro === izvodjenjeId) void router.navigate(['/' + UzivoPutanje.izvodjenjePublika(p.novo)], { replaceUrl: true });
+      // samostalna stranica: ulaz nije zadat (ruta ga postavlja na `undefined`, `withComponentInputBinding`, a ne na `null`)
+      if (this.izvodjenjeId() == null && p.staro === izvodjenjeId) void router.navigate(['/' + UzivoPutanje.izvodjenjePublika(p.novo)], { replaceUrl: true });
     }));
     // Projektor koji je spavao: stanje odmah, a posle dužeg skrivanja i nova STOMP veza.
     destroyRef.onDestroy(pratiPovratak(document, window, ms => {

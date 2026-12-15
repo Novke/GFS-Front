@@ -3,8 +3,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { LazniKanal } from '../crtanje/kanal.testing';
 import { infoSlajd, naPitanju, platnoSlajd, stanje } from '../data-access/izvodjenje-podaci.testing';
 import { IzvodjenjeStore } from '../data-access/izvodjenje.store';
 import { NastavnickoStanje, medijUrl } from '../data-access/uzivo.models';
@@ -85,6 +86,37 @@ describe('PublikaPage', () => {
     window.name = '';
     lazniStore.stanje.set(null);
     lazniStore.veza.set('povezan');
+  });
+
+  describe('novo izvođenje sa završnog ekrana konzole (kanal gfs-uzivo-izvodjenje)', () => {
+    beforeEach(() => {
+      LazniKanal.otvoreni = [];
+      vi.stubGlobal('BroadcastChannel', LazniKanal);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const novo = (staro: number, broj: number) =>
+      new LazniKanal('gfs-uzivo-izvodjenje').postMessage({ tip: 'novo-izvodjenje', staro, novo: broj });
+
+    it('samostalna publika prelazi na novo izvođenje; ruta bez ulaza daje `undefined` (withComponentInputBinding), ne `null`', async () => {
+      const f = await prikazi(null, '7');
+      f.componentRef.setInput('izvodjenjeId', undefined);   // kao ruta `izvodjenja/:id/publika`
+      await osvezi(f);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      novo(8, 10);   // tuđe staro izvođenje: ništa
+      expect(navigate).not.toHaveBeenCalled();
+      novo(7, 10);
+      expect(navigate).toHaveBeenCalledWith(['/izvodjenja/10/publika'], { replaceUrl: true });
+      f.destroy();
+    });
+
+    it('ugrađena u Ekran ne navigira (Ekran sam bira izvođenje)', async () => {
+      const f = await prikazi(7);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      novo(7, 10);
+      expect(navigate).not.toHaveBeenCalled();
+      f.destroy();
+    });
   });
 
   it('povratak na stranicu zove store.posleVracanja, a posle uništenja ne', async () => {
