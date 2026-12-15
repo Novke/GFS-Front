@@ -228,8 +228,9 @@ test.describe('tabla sa predavanja', () => {
     await expect(tabla.getByRole('toolbar', { name: 'Alati za crtanje' })).toBeVisible();
     await expect(tabla.locator('app-povrsina-crtanja')).not.toHaveClass(/crt-povrsina--neaktivna/);
 
-    const [publika] = await Promise.all([tabla.waitForEvent('popup'), tabla.getByRole('button', { name: 'Otvori publiku' }).click()]);
-    await expect(publika).toHaveURL(/\/predavanja\/1\/tabla\/publika$/);
+    // tabla se pokazuje na Ekranu predavanja (isti prozor kao QR za čekiranje i prezentacija), ne u posebnom prozoru
+    const [publika] = await Promise.all([tabla.waitForEvent('popup'), tabla.getByRole('button', { name: 'Otvori Ekran' }).click()]);
+    await expect(publika).toHaveURL(/\/predavanja\/1\/ekran$/);
     await expect(publika.locator('[data-tabla-publika]')).toBeVisible();
 
     await tabla.keyboard.press('5');
