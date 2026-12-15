@@ -3,12 +3,22 @@
 // otvaranju pita. Server ne vidi ove poruke: Ekran aktivno izvođenje proverava i upitom, ovo je samo da prelaz bude odmah.
 
 export type PorukaEkrana =
-  /** Konzola: izvođenje `id` ovog predavanja je aktivno (po učitavanju i na `pitaj`). */
-  | { tip: 'izvodjenje'; id: number }
+  /**
+   * Konzola: izvođenje `id` ovog predavanja je aktivno (po učitavanju, kad prozor konzole dobije fokus i na `pitaj`).
+   * `odgovor: true` = samo odgovor na `pitaj` (nastavnik ništa nije uradio), pa ne menja izbor na Ekranu.
+   */
+  | { tip: 'izvodjenje'; id: number; odgovor?: true }
   /** Tabla predavanja: da li treba da bude na Ekranu (otvorena tabla, dugme „Skloni sa Ekrana”, zatvaranje). */
   | { tip: 'tabla'; prikazana: boolean }
   /** Ekran: javite šta je otvoreno. */
-  | { tip: 'pitaj' };
+  | { tip: 'pitaj' }
+  /** Konzola ili tabla pre „Na monitor”: da li je Ekran već otvoren (tada se samo fokusira, ne učitava ponovo). */
+  | { tip: 'ima-ekrana' }
+  /** Ekran: odgovor na `ima-ekrana`. */
+  | { tip: 'ekran' };
+
+/** Koliko konzola ili tabla čeka odgovor Ekrana na `ima-ekrana` (isti pregledač: odgovor stiže za par milisekundi). */
+export const EKRAN_ODGOVOR_MS = 250;
 
 export const kanalEkrana = (predavanjeId: number): string => `gfs-ekran-${predavanjeId}`;
 
@@ -21,11 +31,14 @@ export function procitajPoruku(p: unknown): PorukaEkrana | null {
   const o = p as Record<string, unknown>;
   switch (o['tip']) {
     case 'izvodjenje':
-      return Number.isSafeInteger(o['id']) && (o['id'] as number) > 0 ? { tip: 'izvodjenje', id: o['id'] as number } : null;
+      if (!Number.isSafeInteger(o['id']) || (o['id'] as number) <= 0) return null;
+      return o['odgovor'] === true ? { tip: 'izvodjenje', id: o['id'] as number, odgovor: true } : { tip: 'izvodjenje', id: o['id'] as number };
     case 'tabla':
       return typeof o['prikazana'] === 'boolean' ? { tip: 'tabla', prikazana: o['prikazana'] } : null;
     case 'pitaj':
-      return { tip: 'pitaj' };
+    case 'ima-ekrana':
+    case 'ekran':
+      return { tip: o['tip'] };
     default:
       return null;
   }
@@ -58,4 +71,27 @@ export class KanalEkrana {
     this.kanal?.close();
     this.kanal = null;
   }
+}
+
+/**
+ * Da li je Ekran predavanja otvoren u ovom pregledaču: `ima-ekrana`, pa čeka `ekran` najviše `cekajMs`. Bez
+ * `BroadcastChannel`-a `false` (konzola i tabla tada otvaraju prozor kao pre).
+ */
+export function ekranOtvoren(predavanjeId: number, cekajMs = EKRAN_ODGOVOR_MS): Promise<boolean> {
+  return new Promise(resolve => {
+    const k = new KanalEkrana(predavanjeId);
+    let gotovo = false;
+    const kraj = (odgovor: boolean) => {
+      if (gotovo) return;
+      gotovo = true;
+      clearTimeout(tajmer);
+      k.zatvori();
+      resolve(odgovor);
+    };
+    const tajmer = setTimeout(() => kraj(false), cekajMs);
+    k.naPoruku(p => {
+      if (p.tip === 'ekran') kraj(true);
+    });
+    k.posalji({ tip: 'ima-ekrana' });
+  });
 }

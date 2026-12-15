@@ -541,7 +541,7 @@ describe('KonzolaPage: Ekran predavanja', () => {
     expect(ekran).toHaveLength(1);
 
     new LazniKanal('gfs-ekran-17').postMessage({ tip: 'pitaj' });   // Ekran otvoren kasnije
-    expect(ekran).toEqual([{ tip: 'izvodjenje', id: 5 }, { tip: 'pitaj' }, { tip: 'izvodjenje', id: 5 }]);
+    expect(ekran).toEqual([{ tip: 'izvodjenje', id: 5 }, { tip: 'pitaj' }, { tip: 'izvodjenje', id: 5, odgovor: true }]);
 
     lazniStore.stanje.set(naPredavanju(5, 'ZAVRSENO'));
     f.detectChanges();
@@ -575,5 +575,21 @@ describe('KonzolaPage: Ekran predavanja', () => {
     expect(open).toHaveBeenCalledWith('', 'gfs-publika', 'popup');
     expect(prozor.location.href).toBe('http://localhost/predavanja/17/ekran');
     expect(prozor.focus).toHaveBeenCalled();
+  });
+
+  it('„Otvori na monitoru” kad je Ekran već otvoren: samo ga fokusira (bez novog učitavanja, ceo ekran ostaje)', async () => {
+    const ekran = new LazniKanal('gfs-ekran-17');
+    ekran.addEventListener('message', e => {
+      if ((e.data as { tip: string }).tip === 'ima-ekrana') ekran.postMessage({ tip: 'ekran' });
+    });
+    lazniStore.stanje.set(naPredavanju(5));
+    const f = await prikazi();
+    const prozor = { location: { href: 'http://localhost/predavanja/17/ekran' }, focus: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(prozor as unknown as Window);
+    [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find(b => b.textContent?.includes('Otvori na monitoru'))!.click();
+    await vi.waitFor(() => expect(prozor.focus).toHaveBeenCalled());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith('', 'gfs-publika', 'popup');
+    expect(prozor.location.href).toBe('http://localhost/predavanja/17/ekran');   // isti URL: ne učitava se ponovo
   });
 });

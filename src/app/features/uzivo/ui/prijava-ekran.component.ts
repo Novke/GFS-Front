@@ -11,7 +11,12 @@ const MAKS_IMENA = 60;
 export interface CekiranjeQr {
   broj: number;
   datum: string | null;
+  /** Server je odgovorio bez tokena (predavanje završeno dok izvođenje traje): QR-a više nema. */
+  zatvoreno?: boolean;
 }
+
+/** Tekst na mestu QR-a dok ga nema: tokena još nema, ili ga više neće biti (predavanje je završeno). */
+export const tekstBezQr = (c: CekiranjeQr): string => (c.zatvoreno ? 'Čekiranje je zatvoreno: predavanje je završeno.' : 'Učitavam QR…');
 
 /** Imena za čekaonicu: najnovija prva, najviše `maks`; `jos` = koliko prijavljenih nije prikazano. */
 export function imenaZaPrikaz(imena: readonly string[], broj: number, maks = MAKS_IMENA): { imena: string[]; jos: number } {
@@ -25,7 +30,8 @@ export function imenaZaPrikaz(imena: readonly string[], broj: number, maks = MAK
  *
  * Izvođenje sa predavanja (`cekiranje` zadat, spec ekrana predavanja) ima jedan QR, čekiranje: veći QR, „Skeniraj QR
  * telefonom da potvrdiš prisustvo”, „Čekirano: N” i broj učesnika prezentacije, bez linka `/uzivo` i bez koda (gost tu ne
- * ulazi, a student ulazi kroz čekiranje). Dok tokena nema (`qr` prazan) mesto za QR stoji prazno uz „Učitavam QR…”.
+ * ulazi, a student ulazi kroz čekiranje). Dok tokena nema (`qr` prazan) mesto za QR stoji prazno uz „Učitavam QR…”, a kad ga
+ * server više ne daje (`zatvoreno`, predavanje završeno) uz „Čekiranje je zatvoreno…”.
  */
 @Component({
   selector: 'app-prijava-ekran',
@@ -49,7 +55,7 @@ export function imenaZaPrikaz(imena: readonly string[], broj: number, maks = MAK
       @if (cekiranje(); as c) {
         <div class="uz-prijava-qr uz-prijava-qr-mesto">
           <app-qr-kod [tekst]="qr()" [velicina]="900" />
-          @if (!qr()) { <p class="uz-prijava-ucitava" role="status">Učitavam QR…</p> }
+          @if (!qr()) { <p class="uz-prijava-ucitava" role="status" [attr.data-zatvoreno]="c.zatvoreno ? '' : null">{{ bezQr(c) }}</p> }
         </div>
         <div class="uz-prijava-info" data-cekiranje>
           <p class="uz-prijava-poziv uz-prijava-poziv--glavni">Skeniraj QR telefonom da potvrdiš prisustvo</p>
@@ -96,6 +102,7 @@ export class PrijavaEkranComponent {
   readonly imena = input<readonly string[]>([]);
   readonly broj = input<number>(0);
 
+  protected readonly bezQr = tekstBezQr;
   protected readonly linkPrikaz = computed(() => bezProtokola(this.link()));
   protected readonly kodPrikaz = computed(() => kodSaRazmakom(this.kod()));
   protected readonly ukupno = computed(() => Math.max(this.broj(), this.imena().length));

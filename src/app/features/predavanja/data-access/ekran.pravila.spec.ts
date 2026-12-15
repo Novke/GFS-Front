@@ -23,14 +23,27 @@ describe('pravila Ekrana', () => {
     expect(rezimEkrana(null, false)).toEqual({ tip: 'predavanje' });
   });
 
-  it('nagoveštaj kanala pobeđuje stariji odgovor upita, ali samo kratko i nikad za završeno', () => {
-    const n = { id: 8, vreme: 1_000 };
-    expect(posleUpita(null, n, 1_000 + NAGOVESTAJ_MS - 1, new Set())).toBe(8);
-    expect(posleUpita(5, n, 2_000, new Set())).toBe(8);
-    expect(posleUpita(8, n, 2_000, new Set())).toBe(8);
-    expect(posleUpita(9, n, 2_000, new Set())).toBe(9);
-    expect(posleUpita(null, n, 1_000 + NAGOVESTAJ_MS, new Set())).toBeNull();
-    expect(posleUpita(null, n, 2_000, new Set([8]))).toBeNull();
-    expect(posleUpita(4, null, 2_000, new Set())).toBe(4);
+  it('nagoveštaj kanala pobeđuje upit koji ga još ne vidi, ali samo kratko i nikad za završeno', () => {
+    const n = { id: 8, vreme: 1_000, izbor: false };
+    expect(posleUpita([], n, 1_000 + NAGOVESTAJ_MS - 1, new Set())).toBe(8);
+    expect(posleUpita([iz(5, 'AKTIVNO')], n, 2_000, new Set())).toBe(8);
+    expect(posleUpita([iz(8, 'AKTIVNO')], n, 2_000, new Set())).toBe(8);
+    expect(posleUpita([iz(9, 'AKTIVNO')], n, 2_000, new Set())).toBe(9);           // odgovor na „pitaj” ne gazi novije
+    expect(posleUpita([], n, 1_000 + NAGOVESTAJ_MS, new Set())).toBeNull();
+    expect(posleUpita([], n, 2_000, new Set([8]))).toBeNull();
+    expect(posleUpita([iz(8, 'ZAVRSENO')], n, 2_000, new Set())).toBeNull();      // upit ga već vidi završeno
+    expect(posleUpita([iz(4, 'AKTIVNO')], null, 2_000, new Set())).toBe(4);
+  });
+
+  it('izbor nastavnika (konzola koju je poslednju koristio) ostaje i kad je starije, dok je aktivno', () => {
+    const izbor = { id: 5, vreme: 1_000, izbor: true };
+    const daleko = 1_000 + NAGOVESTAJ_MS * 10;
+    expect(posleUpita([iz(5, 'AKTIVNO'), iz(7, 'AKTIVNO')], izbor, daleko, new Set())).toBe(5);
+    expect(posleUpita([iz(5, 'AKTIVNO'), iz(7, 'AKTIVNO')], { ...izbor, izbor: false }, daleko, new Set())).toBe(7);
+    expect(posleUpita([iz(5, 'ZAVRSENO'), iz(7, 'AKTIVNO')], izbor, daleko, new Set())).toBe(7);
+    expect(posleUpita([iz(5, 'AKTIVNO'), iz(7, 'AKTIVNO')], izbor, daleko, new Set([5]))).toBe(7);
+    // upit još ne vidi izabrano (tek pokrenuto): kratko pobeđuje i novije
+    expect(posleUpita([iz(7, 'AKTIVNO')], izbor, 2_000, new Set())).toBe(5);
+    expect(posleUpita([iz(7, 'AKTIVNO')], izbor, daleko, new Set())).toBe(7);
   });
 });

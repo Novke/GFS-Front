@@ -453,9 +453,11 @@ describe('IzvodjenjeStore', () => {
       await posle(0);
       http.expectOne('api/predavanja/17/cekiranje').flush(info(null));
       expect(store.qrLink()).toBe('');
+      expect(store.cekiranjeQr()).toEqual({ broj: 0, datum: null, zatvoreno: true });   // predavanje završeno: nema „Učitavam QR…” zauvek
       await posle(QR_CEKIRANJE_MS);
       http.expectOne('api/predavanja/17/cekiranje').flush(info(TOKEN_A));
       expect(store.qrLink()).toBe(linkCekiranja(TOKEN_A));
+      expect(store.cekiranjeQr()?.zatvoreno).toBeUndefined();
       await posle(QR_CEKIRANJE_MS);
       http.expectOne('api/predavanja/17/cekiranje').flush(null, { status: 500, statusText: 'Server Error' });
       expect(store.qrLink()).toBe(linkCekiranja(TOKEN_A));

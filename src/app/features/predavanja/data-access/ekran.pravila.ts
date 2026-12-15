@@ -2,6 +2,8 @@ import type { IzvodjenjeNaPredavanju } from '../../../core/api/prezentacije-pred
 
 /** Ekran pita za aktivno izvođenje predavanja ovoliko često (samo dok prozor nije skriven). */
 export const EKRAN_PROVERA_MS = 3_000;
+/** Upit koji visi duže od ovoga se odbacuje (sledeća provera pita ponovo). */
+export const EKRAN_UPIT_ROK_MS = 10_000;
 /**
  * Konzola je javila izvođenje kroz kanal: toliko dugo odgovor upita koji ga ne sadrži ne vraća Ekran na predavanje (upit je
  * možda krenuo pre nego što je izvođenje pokrenuto).
@@ -30,16 +32,28 @@ export function rezimEkrana(izvodjenje: number | null, tablaPrikazana: boolean):
 }
 
 /**
- * Izvođenje koje Ekran prikazuje posle odgovora upita (`izUpita`), uz nagoveštaj kanala: nagoveštaj mlađi od
- * {@link NAGOVESTAJ_MS} pobeđuje odgovor koji ga ne vidi; završeno izvođenje se nikad ne vraća.
+ * Poslednja poruka konzole o izvođenju: `izbor` = nastavnik je tu konzolu otvorio ili koristio (učitavanje, fokus prozora);
+ * bez njega je to samo odgovor na `pitaj` Ekrana.
+ */
+export interface Nagovestaj { id: number; vreme: number; izbor: boolean }
+
+/**
+ * Izvođenje koje Ekran prikazuje posle odgovora upita (`lista` = sva izvođenja predavanja). Izbor nastavnika (konzola koju je
+ * poslednju koristio) ostaje na Ekranu dok je na listi aktivan, i kad je starije od drugog aktivnog. Inače najnovije aktivno,
+ * osim kad je nagoveštaj mlađi od {@link NAGOVESTAJ_MS}, a upit ga još ne vidi (krenuo je pre pokretanja): tada nagoveštaj,
+ * ako je izbor ili noviji od najnovijeg. Završeno izvođenje (Ekran ga je video završeno ili ga upit vidi završeno) nikad.
  */
 export function posleUpita(
-  izUpita: number | null,
-  nagovestaj: { id: number; vreme: number } | null,
+  lista: readonly IzvodjenjeNaPredavanju[],
+  nagovestaj: Nagovestaj | null,
   sada: number,
   zavrsena: ReadonlySet<number>,
 ): number | null {
-  const svez = nagovestaj && !zavrsena.has(nagovestaj.id) && sada - nagovestaj.vreme < NAGOVESTAJ_MS ? nagovestaj.id : null;
-  if (svez !== null && (izUpita === null || izUpita < svez)) return svez;
-  return izUpita;
+  const najnovije = aktivnoIzvodjenje(lista, zavrsena);
+  const n = nagovestaj && !zavrsena.has(nagovestaj.id) ? nagovestaj : null;
+  if (!n) return najnovije;
+  const uListi = lista.find(iz => iz.id === n.id);
+  if (uListi) return uListi.status === 'AKTIVNO' && n.izbor ? n.id : najnovije;
+  const svez = sada - n.vreme < NAGOVESTAJ_MS;
+  return svez && (n.izbor || najnovije === null || najnovije < n.id) ? n.id : najnovije;
 }

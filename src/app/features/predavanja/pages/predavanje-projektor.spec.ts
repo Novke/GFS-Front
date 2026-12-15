@@ -266,4 +266,16 @@ describe('PredavanjeProjektor', () => {
     expect(navigate).not.toHaveBeenCalled();
     f.destroy();
   });
+
+  it('ugrađen u Ekran koji je već preko celog ekrana (povratak sa prezentacije ili table): bez trake „Pun ekran”', async () => {
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => document.documentElement });
+    try {
+      const f = await otvori(false, true);
+      odgovoriCekiranje();
+      expect(el(f).querySelector('[data-pun-ekran]')).toBeNull();
+      f.destroy();
+    } finally {
+      delete (document as unknown as Record<string, unknown>)['fullscreenElement'];
+    }
+  });
 });

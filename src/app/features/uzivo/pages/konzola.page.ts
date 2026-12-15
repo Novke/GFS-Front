@@ -50,6 +50,7 @@ import { NotificationStore } from '../../../core/state/notification.store';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { RezimProjektora } from '../../../core/layout/rezim-projektora';
 import { JavljanjeEkranu, istoJavljanje, javljajEkranu } from '../../../core/ekran/javljanje-ekranu';
+import { ekranOtvoren } from '../../../core/ekran/kanal-ekrana';
 import { otvoriAnketu, registrujIkoneAnkete } from '../../ankete/ui/otvori-anketu';
 import { istiKontekst, kontekstAnketeIzvodjenja } from './anketa-kontekst';
 
@@ -584,6 +585,12 @@ export class KonzolaPage {
   protected async naMonitor(): Promise<void> {
     const link = this.store.publikaLink();
     if (!link) return;
+    // Ekran predavanja već otvoren (možda preko celog projektora): samo u prvi plan, novo učitavanje bi skinulo ceo ekran.
+    const predavanje = this.store.stanje()?.izvodjenje.predavanje?.id;
+    if (predavanje !== undefined && (await ekranOtvoren(predavanje))) {
+      this.otvoriPublikuProzor();
+      return;
+    }
     const izbor = izborEkrana(this.dialog);
     const w = await otvoriPublikuNaMonitoru(link, izbor.izbor);
     if (!w && !izbor.otkazano()) {

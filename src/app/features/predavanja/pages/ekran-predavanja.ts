@@ -9,7 +9,7 @@ import { PublikaPage } from '../../uzivo/pages/publika.page';
 import { preskociPrecicu, prebaciCeoEkran } from '../../uzivo/pages/precice';
 import { kljucPrecice } from '../../uzivo/tastatura';
 import { PROZOR_PUBLIKE } from '../../uzivo/ui/monitor';
-import { EKRAN_PROVERA_MS, KRAJ_NA_EKRANU_MS, aktivnoIzvodjenje, posleUpita, rezimEkrana } from '../data-access/ekran.pravila';
+import { EKRAN_PROVERA_MS, EKRAN_UPIT_ROK_MS, KRAJ_NA_EKRANU_MS, Nagovestaj, posleUpita, rezimEkrana } from '../data-access/ekran.pravila';
 import { PredavanjeProjektor } from './predavanje-projektor';
 import { TablaPublika } from './tabla-publika';
 
@@ -67,9 +67,11 @@ export class EkranPredavanja {
 
   /** Izvođenja koja je ugrađena publika videla završena: stari odgovor upita ih ne vraća. */
   private readonly zavrsena = new Set<number>();
-  private nagovestaj: { id: number; vreme: number } | null = null;
+  private nagovestaj: Nagovestaj | null = null;
   private kanal: KanalEkrana | null = null;
   private upit: Subscription | null = null;
+  /** Kada je krenuo upit u toku: upit koji visi duže od {@link EKRAN_UPIT_ROK_MS} se odbacuje, pa provera ide dalje. */
+  private upitOd = 0;
   private interval: ReturnType<typeof setInterval> | null = null;
   /** Završeno izvođenje čiji kraj još stoji na platnu (upit ga ne sklanja do isteka). */
   private krajNaPlatnu: { id: number; tajmer: ReturnType<typeof setTimeout> } | null = null;
@@ -98,9 +100,11 @@ export class EkranPredavanja {
     this.nagovestaj = null;
     if (id === null) return;
     this.kanal = new KanalEkrana(id);
-    this.kanal.naPoruku(p => {
-      if (p.tip === 'izvodjenje') this.nagovesti(p.id);
+    const kanal = this.kanal;
+    kanal.naPoruku(p => {
+      if (p.tip === 'izvodjenje') this.nagovesti(p.id, !p.odgovor);
       else if (p.tip === 'tabla') this.tablaPrikazana.set(p.prikazana);
+      else if (p.tip === 'ima-ekrana') kanal.posalji({ tip: 'ekran' });
     });
     this.kanal.posalji({ tip: 'pitaj' });
     this.interval = setInterval(() => this.proveri(), EKRAN_PROVERA_MS);
@@ -117,15 +121,23 @@ export class EkranPredavanja {
     this.kanal = null;
   }
 
-  /** Upit aktivnih izvođenja; jedan po jedan, i samo dok se prozor vidi. Greška ostavlja ono što je na Ekranu. */
+  /**
+   * Upit aktivnih izvođenja; jedan po jedan, i samo dok se prozor vidi. Greška ostavlja ono što je na Ekranu; upit koji
+   * visi duže od {@link EKRAN_UPIT_ROK_MS} (mreža zaspala usred zahteva) se odbacuje na sledećoj proveri.
+   */
   private proveri(): void {
     const id = this.pId();
-    if (id === null || this.upit || this.dokument.hidden) return;
+    if (id === null || this.dokument.hidden) return;
+    if (this.upit) {
+      if (Date.now() - this.upitOd < EKRAN_UPIT_ROK_MS) return;
+      this.upit.unsubscribe();
+      this.upit = null;
+    }
+    this.upitOd = Date.now();
     this.upit = this.api.izvodjenja(id).subscribe({
       next: lista => {
         this.upit = null;
-        const izUpita = aktivnoIzvodjenje(lista, this.zavrsena);
-        const novo = posleUpita(izUpita, this.nagovestaj, Date.now(), this.zavrsena);
+        const novo = posleUpita(lista, this.nagovestaj, Date.now(), this.zavrsena);
         if (novo === null && this.krajNaPlatnu?.id === this.izvodjenje()) return;   // kraj još stoji
         this.pustiKraj();
         this.izvodjenje.set(novo);
@@ -136,12 +148,20 @@ export class EkranPredavanja {
     });
   }
 
-  /** Konzola ovog pregledača je učitala aktivno izvođenje predavanja: na Ekran odmah. */
-  private nagovesti(id: number): void {
+  /**
+   * Konzola ovog pregledača javlja aktivno izvođenje predavanja. Izbor (konzola učitana ili prozor dobio fokus) ide na Ekran
+   * odmah i ostaje dok je aktivno; odgovor na `pitaj` samo kad na Ekranu nema izvođenja ili je ovo novije.
+   */
+  private nagovesti(id: number, izbor: boolean): void {
     if (this.zavrsena.has(id)) return;
-    this.nagovestaj = { id, vreme: Date.now() };
+    const n = this.nagovestaj;
+    if (izbor) this.nagovestaj = { id, vreme: Date.now(), izbor: true };
+    else if (n?.id === id) this.nagovestaj = { ...n, vreme: Date.now() };
+    else if (!n?.izbor) this.nagovestaj = { id, vreme: Date.now(), izbor: false };   // odgovor ne gazi izbor nastavnika
     const sada = this.izvodjenje();
-    if (sada === null || sada < id) {
+    const izabrano = this.nagovestaj?.izbor ? this.nagovestaj.id : null;
+    const odgovorMenja = (izabrano === null || izabrano === id) && (sada === null || sada < id);
+    if (sada !== id && (izbor || odgovorMenja)) {
       this.pustiKraj();
       this.izvodjenje.set(id);
     }

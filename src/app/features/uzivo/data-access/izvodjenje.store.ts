@@ -78,7 +78,7 @@ const link = (putanja: string) => new URL(putanja, document.baseURI).href;
  *   na ekranu (prijava ili taster Q) to je link čekiranja (`nalog/cas/<token>`, token sa `GET predavanja/{id}/cekiranje`
  *   na 3 s dok je tab vidljiv), i za predavanje od drugog dana (tabla tada piše upozorenje, `cekiranjeQr.datum`); student
  *   se čekira i odmah ulazi u izvođenje. Dok tokena još nema `''` (tabla crta mesto za QR); neuspeo upit ostavlja
- *   poslednji token. Ulaz kodom (`joinLink`) ostaje samo izvođenju bez predavanja: gost tu ne ulazi, a student mora da
+ *   poslednji token, a odgovor bez tokena (predavanje završeno) daje `cekiranjeQr.zatvoreno`. Ulaz kodom (`joinLink`) ostaje samo izvođenju bez predavanja: gost tu ne ulazi, a student mora da
  *   bude čekiran.
  * - `cekiranjeQr`: `null` bez predavanja; inače broj čekiranih (iz istog upita; dok ga nema, iz snimka) i datum predavanja
  *   kad nije današnje.
@@ -144,7 +144,8 @@ export const IzvodjenjeStore = signalStore(
       const p = s?.izvodjenje.predavanje;
       if (!s || !p) return null;
       const c = _cekiranje();
-      return { broj: c?.broj ?? s.brojCekiranih ?? 0, datum: c?.datumNijeDanas ? formatDatum(p.datum, 'kratko') : null };
+      const qr: CekiranjeQr = { broj: c?.broj ?? s.brojCekiranih ?? 0, datum: c?.datumNijeDanas ? formatDatum(p.datum, 'kratko') : null };
+      return c && c.token === null ? { ...qr, zatvoreno: true } : qr;
     }),
   })),
   withMethods(store => {

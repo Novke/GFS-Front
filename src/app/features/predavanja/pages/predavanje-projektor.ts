@@ -135,7 +135,8 @@ export class PredavanjeProjektor {
   readonly id = input.required<string>();
   /** U Ekranu predavanja: bez linka nazad i bez Esc navigacije (prozor je na projektoru). */
   readonly ugradjen = input(false);
-  protected readonly punEkran = signal(false);
+  /** U Ekranu se projektor pravi i dok je prozor već preko celog ekrana (povratak sa prezentacije ili table). */
+  protected readonly punEkran = signal(!!this.dokument.fullscreenElement);
 
   private readonly pId = computed(() => (JE_ID.test(this.id()) ? Number(this.id()) : null));
 

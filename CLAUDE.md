@@ -440,17 +440,21 @@ the run's `publika`, the board's audience) and the teacher alt-tabbed between th
   `tabla` = `app-tabla-publika [predavanjeId]` plus `app-anketa-projektor` over it; `predavanje` = `app-predavanje-projektor [ugradjen]`
   (title, attendance, check-in QR, poll instead of the QR; embedded = no back link, Esc ignored, toolbar hidden in fullscreen, "Pun ekran").
 - **Which run:** `GET izvodjenja?predavanjeId=<id>` (`PrezentacijePredavanjaApi.izvodjenja`) every 3 s (`EKRAN_PROVERA_MS`), one request at
-  a time, only while the window is visible and at once on `visibilitychange`; `aktivnoIzvodjenje` takes the newest `AKTIVNO`. Plus the
-  channel (below): a console of the same browser reports its run at once; `posleUpita` keeps such a hint for `NAGOVESTAJ_MS` (8 s) even when
-  the query does not list it yet, after that the server wins. When the embedded publika sees `ZAVRSENO` it emits `zavrseno({id,
+  a time (a request hanging longer than `EKRAN_UPIT_ROK_MS`, 10 s, is dropped at the next tick), only while the window is visible and at once
+  on `visibilitychange`; without any hint `aktivnoIzvodjenje` takes the newest `AKTIVNO`. Plus the channel (below): a console of the same
+  browser reports its run at once. `posleUpita(lista, nagovestaj, ...)`: the teacher's **choice** (`izbor`: a console that loaded or whose
+  window got focus) stays on the Ekran while the query lists it as `AKTIVNO`, even when another, newer run is active (two runs on one lecture:
+  click into the console you want); a hint the query does not list yet wins for `NAGOVESTAJ_MS` (8 s), after that the server wins. A mere
+  answer to `pitaj` (`odgovor: true`) is not a choice: it switches only to a newer run and never overrides a choice. When the embedded publika sees `ZAVRSENO` it emits `zavrseno({id,
   krajNaPlatnu})`: the Ekran keeps the podium or "Hvala!" on the wall for `KRAJ_NA_EKRANU_MS` (20 s) when the run ended from the end
   screen (`krajNaPlatnu`), otherwise it returns at once, then polls again (a next run may already be running); a new run replaces the end
   screen immediately. Finished runs are remembered (`zavrsena`), so a late query answer or hint never brings one back.
-- **Channel** (`core/ekran/kanal-ekrana.ts`, `BroadcastChannel('gfs-ekran-<predavanjeId>')`, `PorukaEkrana` = `{tip: 'izvodjenje', id}` |
-  `{tip: 'tabla', prikazana}` | `{tip: 'pitaj'}`): the Ekran sends `pitaj` when it opens; sources answer it with their current message.
-  Sources use `core/ekran/javljanje-ekranu.ts` `javljajEkranu(signal, naOdlasku?)` (injection context): it opens the channel for the
-  signal's lecture, sends on every change, answers `pitaj`, sends `naOdlasku` on `pagehide`, lecture change and destroy, and resends on a
-  bfcache `pageshow`. The console reports an `AKTIVNO` run that has a lecture (`zaEkran` in `konzola.page.ts`); the board reports
+- **Channel** (`core/ekran/kanal-ekrana.ts`, `BroadcastChannel('gfs-ekran-<predavanjeId>')`, `PorukaEkrana` = `{tip: 'izvodjenje', id,
+  odgovor?}` | `{tip: 'tabla', prikazana}` | `{tip: 'pitaj'}` | `{tip: 'ima-ekrana'}` | `{tip: 'ekran'}`): the Ekran sends `pitaj` when it
+  opens; sources answer it with their current message (a run with `odgovor: true`). Sources use `core/ekran/javljanje-ekranu.ts`
+  `javljajEkranu(signal, naOdlasku?)` (injection context): it opens the channel for the signal's lecture, sends on every change, on window
+  `focus` and when the tab becomes visible, answers `pitaj`, sends `naOdlasku` on `pagehide`, lecture change and destroy, and resends on a
+  bfcache `pageshow`. `ekranOtvoren(predavanjeId)` asks `ima-ekrana` and waits `EKRAN_ODGOVOR_MS` (250 ms) for the Ekran's `ekran`. The console reports an `AKTIVNO` run that has a lecture (`zaEkran` in `konzola.page.ts`); the board reports
   `{tip: 'tabla', prikazana: naEkranu()}` and `prikazana: false` on leaving. `BroadcastChannel` reaches every same-origin tab, so the
   switch works however the console or board was opened.
 - **Opening and focusing:** the Ekran sets `window.name = 'gfs-publika'` (`PROZOR_PUBLIKE`); "Ekran" on the lecture page, "Otvori Ekran"
@@ -460,10 +464,16 @@ the run's `publika`, the board's audience) and the teacher alt-tabbed between th
   context group, and `target="_blank"` implies `noopener` (a new group): so the lecture page's "Tabla" link, the "Tabla sa ovog časa"
   thumbnail and "Nastavi" carry `rel="opener"` (same origin, no tabnabbing risk), and the console opened by "Pokreni prezentaciju" comes
   from `window.open` of the lecture page. A tab opened any other way (typed address, bookmark) opens a second Ekran window instead of
-  focusing the first; both work, because the switch itself goes over the channel and the query.
+  focusing the first; both work, because the switch itself goes over the channel and the query. "Otvori na monitoru" (console of a lecture
+  run, board) first asks `ekranOtvoren`: an open Ekran is only focused (`otvoriIliFokusiraj`), because `window.open(url, name, ...)` on an
+  existing window reloads it and drops fullscreen; only without an answer it picks a monitor as before.
+- **Projector inside the Ekran:** `punEkran` starts from `document.fullscreenElement`, so coming back from a run or the board to an Ekran
+  that is already fullscreen shows no "Pun ekran" toolbar. A run whose lecture was finished meanwhile gets `token: null`: `cekiranjeQr.zatvoreno`
+  then shows "Čekiranje je zatvoreno: predavanje je završeno." (`tekstBezQr`) instead of "Učitavam QR…" forever.
 - **Keys:** `F` toggles fullscreen only in the lecture mode; in a run and on the board the embedded pages handle their own keys.
 - **Tests:** unit specs next to each file (`ekran.pravila`, `ekran-predavanja` with stubbed children, `LazniKanal` and fake timers,
-  `kanal-ekrana`, `javljanje-ekranu` through the console and board specs, publika input/output, scene check-in QR); e2e
+  `kanal-ekrana` with `ekranOtvoren`, `javljanje-ekranu` (own spec: `odgovor` on `pitaj`, resend on focus), the console's "Otvori na
+  monitoru" over an open Ekran, publika input/output, scene check-in QR and the closed check-in); e2e
   `e2e/ekran-predavanja.spec.ts` (button opens and refocuses without reload, old address redirects, run on the lecture with one QR and no
   code strip and the return after the end, console of the same group switches the Ekran over the channel alone and its "Otvori Ekran"
   only focuses, "Nastavi" and "Tabla" focus too, board shown and hidden, run beats board, axe day). `lazniBroker` / `nastavnickiBroker`

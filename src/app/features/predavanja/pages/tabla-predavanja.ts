@@ -11,7 +11,7 @@ import { map } from 'rxjs';
 import { PredavanjaApi } from '../../../core/api/predavanja.api';
 import { PredavanjeDetails } from '../../../core/api/predavanja.models';
 import { JavljanjeEkranu, istoJavljanje, javljajEkranu } from '../../../core/ekran/javljanje-ekranu';
-import { ekranPredavanja } from '../../../core/ekran/kanal-ekrana';
+import { ekranOtvoren, ekranPredavanja } from '../../../core/ekran/kanal-ekrana';
 import { JE_ID } from '../../../core/route-matchers';
 import { NotificationStore } from '../../../core/state/notification.store';
 import { ALATI } from '../../uzivo/crtanje/crtanje.models';
@@ -189,7 +189,13 @@ export class TablaPredavanja {
 
   protected async naMonitor(): Promise<void> {
     const link = this.publikaLink();
-    if (!link) return;
+    const id = this.pId();
+    if (!link || id === null) return;
+    // Ekran već otvoren (možda preko celog projektora): samo u prvi plan, novo učitavanje bi skinulo ceo ekran.
+    if (await ekranOtvoren(id)) {
+      this.otvoriPublikuProzor();
+      return;
+    }
     this.naEkranu.set(true);
     const izbor = izborEkrana(this.dialog);
     const w = await otvoriPublikuNaMonitoru(link, izbor.izbor, undefined, PROZOR_PUBLIKE);

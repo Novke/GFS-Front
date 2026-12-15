@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IzvodjenjeNaPredavanju } from '../../../core/api/prezentacije-predavanja.api';
 import { LazniKanal, prisluskuj } from '../../uzivo/crtanje/kanal.testing';
-import { EKRAN_PROVERA_MS, KRAJ_NA_EKRANU_MS, NAGOVESTAJ_MS } from '../data-access/ekran.pravila';
+import { EKRAN_PROVERA_MS, EKRAN_UPIT_ROK_MS, KRAJ_NA_EKRANU_MS, NAGOVESTAJ_MS } from '../data-access/ekran.pravila';
 import { EkranPredavanja } from './ekran-predavanja';
 
 @Component({ selector: 'app-publika', template: '' })
@@ -145,6 +145,63 @@ describe('EkranPredavanja', () => {
     for (const u of upiti()) u.flush([]);
     await osvezi();
     expect(rezim()).toBe('predavanje');
+  });
+
+  it('dva aktivna izvođenja: konzola koju nastavnik koristi vraća starije na Ekran i ono ostaje; odgovor na „pitaj” ga ne menja', async () => {
+    await otvori();
+    jedanUpit().flush([iz(5), iz(7)]);
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(7);   // bez izbora: najnovije
+    const konzola5 = new LazniKanal('gfs-ekran-17');
+    konzola5.postMessage({ tip: 'izvodjenje', id: 5 });   // fokus na konzolu izvođenja 5
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(5);
+    new LazniKanal('gfs-ekran-17').postMessage({ tip: 'izvodjenje', id: 7, odgovor: true });
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(5);
+    await protekne(NAGOVESTAJ_MS + EKRAN_PROVERA_MS);
+    for (const u of upiti()) u.flush([iz(5), iz(7)]);
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(5);   // izbor traje dok je aktivno
+    await protekne(EKRAN_PROVERA_MS);
+    for (const u of upiti()) u.flush([iz(5, 'ZAVRSENO'), iz(7)]);
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(7);
+  });
+
+  it('odgovor na „pitaj” prebacuje samo na novije izvođenje', async () => {
+    await otvori();
+    jedanUpit().flush([iz(7)]);
+    await osvezi();
+    const konzola = new LazniKanal('gfs-ekran-17');
+    konzola.postMessage({ tip: 'izvodjenje', id: 5, odgovor: true });
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(7);
+    konzola.postMessage({ tip: 'izvodjenje', id: 9, odgovor: true });
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(9);
+  });
+
+  it('upit koji visi se odbacuje posle roka, pa provera ide dalje', async () => {
+    await otvori();
+    const prvi = jedanUpit();
+    await protekne(EKRAN_PROVERA_MS * 2);
+    expect(prvi.cancelled).toBe(false);
+    expect(upiti()).toHaveLength(0);   // dok ne istekne rok: jedan po jedan (prvi je već preuzet iz kontrolera)
+    await protekne(EKRAN_UPIT_ROK_MS);
+    expect(prvi.cancelled).toBe(true);
+    const drugi = jedanUpit();
+    drugi.flush([iz(3)]);
+    await osvezi();
+    expect(publika()?.izvodjenjeId()).toBe(3);
+  });
+
+  it('konzola ili tabla pita „ima li Ekrana” (pre „Na monitor”): Ekran odgovara', async () => {
+    const kanal = prisluskuj('gfs-ekran-17');
+    await otvori();
+    jedanUpit().flush([]);
+    new LazniKanal('gfs-ekran-17').postMessage({ tip: 'ima-ekrana' });
+    expect(kanal).toContainEqual({ tip: 'ekran' });
   });
 
   it('kraj izvođenja: nazad na predavanje odmah i novi upit; stari odgovor sa AKTIVNO ga ne vraća', async () => {

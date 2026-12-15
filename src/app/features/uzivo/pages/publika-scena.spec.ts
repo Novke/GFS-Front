@@ -893,7 +893,7 @@ describe('PublikaScenaComponent (izvođenje sa predavanja: jedan QR, čekiranje)
   const saPredavanjem = (s: NastavnickoStanje): NastavnickoStanje =>
     ({ ...s, izvodjenje: { ...s.izvodjenje, predavanje: { id: 17, rb: 3, datum: '2026-12-16', tema: null } } });
 
-  async function scena(s: NastavnickoStanje, qr: string, cekiranje: { broj: number; datum: string | null } | null) {
+  async function scena(s: NastavnickoStanje, qr: string, cekiranje: { broj: number; datum: string | null; zatvoreno?: boolean } | null) {
     const fixture = TestBed.createComponent(PublikaScenaComponent);
     fixture.componentRef.setInput('stanje', s);
     fixture.componentRef.setInput('joinLink', 'http://localhost/uzivo/123456');
@@ -922,6 +922,14 @@ describe('PublikaScenaComponent (izvođenje sa predavanja: jedan QR, čekiranje)
     const el = await scena(saPredavanjem(stanje()), '', { broj: 0, datum: null });
     expect(qrTekst(el)).toEqual(['QR kod: ']);
     expect(tekst(el)).toContain('Učitavam QR…');
+  });
+
+  it('predavanje završeno dok izvođenje traje: „Čekiranje je zatvoreno…” umesto „Učitavam QR…”, i na prijavi i preko slajda', async () => {
+    const el = await scena(saPredavanjem(stanje()), '', { broj: 5, datum: null, zatvoreno: true });
+    expect(tekst(el.querySelector('[data-zatvoreno]'))).toBe('Čekiranje je zatvoreno: predavanje je završeno.');
+    expect(tekst(el)).not.toContain('Učitavam QR');
+    const q = await scena(saPredavanjem(naPitanju('CEKA', { qrPrikazan: true })), '', { broj: 5, datum: null, zatvoreno: true });
+    expect(tekst(q.querySelector('.uz-scena-qr--cekiranje [data-zatvoreno]'))).toBe('Čekiranje je zatvoreno: predavanje je završeno.');
   });
 
   it('predavanje od drugog dana: upozorenje sa datumom, QR i dalje čekira', async () => {

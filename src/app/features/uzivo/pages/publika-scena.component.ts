@@ -11,7 +11,7 @@ import { smanjenoKretanje } from '../ui/kretanje';
 import { PostoljeComponent } from '../ui/postolje.component';
 import { kadroviPrelaza } from '../ui/prelaz-slajda';
 import { PokretPrelaza, PrelazDirective } from '../ui/prelaz.directive';
-import { CekiranjeQr, PrijavaEkranComponent } from '../ui/prijava-ekran.component';
+import { CekiranjeQr, PrijavaEkranComponent, tekstBezQr } from '../ui/prijava-ekran.component';
 import { QrKodComponent } from '../ui/qr-kod.component';
 import { RangListaComponent } from '../ui/rang-lista.component';
 import { RangTacnostiProjektorComponent } from '../ui/rang-tacnosti-projektor.component';
@@ -204,7 +204,7 @@ const PAMTI_CRTEZA = 4;
           <section class="uz-platno uz-scena-qr uz-scena-qr--cekiranje" aria-label="QR kod za čekiranje">
             <div class="uz-scena-qr-kod uz-scena-qr-mesto">
               <app-qr-kod [tekst]="qrSadrzaj()" [velicina]="900" />
-              @if (!qrSadrzaj()) { <p class="uz-scena-qr-ucitava" role="status">Učitavam QR…</p> }
+              @if (!qrSadrzaj()) { <p class="uz-scena-qr-ucitava" role="status" [attr.data-zatvoreno]="c.zatvoreno ? '' : null">{{ bezQr(c) }}</p> }
             </div>
             <div class="uz-scena-qr-info" data-cekiranje>
               <p class="uz-scena-qr-poziv">Skeniraj QR telefonom da potvrdiš prisustvo</p>
@@ -254,6 +254,7 @@ export class PublikaScenaComponent {
   readonly qrLink = input<string>('');
   /** `IzvodjenjeStore.cekiranjeQr`: izvođenje sa predavanja ima jedan QR, čekiranje (prijava i `Q`); `null` = ulaz kodom. */
   readonly cekiranje = input<CekiranjeQr | null>(null);
+  protected readonly bezQr = tekstBezQr;
   protected readonly qrSadrzaj = computed(() => (this.cekiranje() ? this.qrLink() : this.qrLink() || this.joinLink()));
   protected readonly naslovRanga = computed(() => this.stanje().rangPrikaz === 'PREDAVANJE' ? 'Rang predavanja' : 'Rang-lista');
   /** Natpis u uglu ranga: koja prezentacija, ili koje predavanje (Shift+L). */

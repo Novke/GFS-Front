@@ -10,8 +10,8 @@ export const istoJavljanje = (a: JavljanjeEkranu | null, b: JavljanjeEkranu | nu
   a === b || (!!a && !!b && a.predavanjeId === b.predavanjeId && JSON.stringify(a.poruka) === JSON.stringify(b.poruka));
 
 /**
- * Javlja Ekranu predavanja `izvor().poruka` odmah, pri svakoj promeni i na Ekranovo `pitaj` (Ekran otvoren posle ovog
- * prozora). Kanal sledi predavanje iz izvora. `naOdlasku` ide pri `pagehide`, pri promeni predavanja i pri uništenju
+ * Javlja Ekranu predavanja `izvor().poruka` odmah, pri svakoj promeni, kad prozor dobije fokus ili postane vidljiv, i na
+ * Ekranovo `pitaj` (Ekran otvoren posle ovog prozora; izvođenje tada ide sa `odgovor: true`). Kanal sledi predavanje iz izvora. `naOdlasku` ide pri `pagehide`, pri promeni predavanja i pri uništenju
  * (tabla: `prikazana: false`, da Ekran ne čeka zatvorenu tablu); posle povratka iz bfcache-a ponovo ide trenutna poruka.
  * Poziva se u injection kontekstu (konstruktor komponente).
  */
@@ -35,7 +35,7 @@ export function javljajEkranu(izvor: Signal<JavljanjeEkranu | null>, naOdlasku?:
           const k = new KanalEkrana(j.predavanjeId);
           k.naPoruku(p => {
             const t = p.tip === 'pitaj' ? untracked(izvor) : null;
-            if (t) k.posalji(t.poruka);
+            if (t) k.posalji(t.poruka.tip === 'izvodjenje' ? { ...t.poruka, odgovor: true } : t.poruka);
           });
           kanal = k;
           predavanjeId = j.predavanjeId;
@@ -52,11 +52,20 @@ export function javljajEkranu(izvor: Signal<JavljanjeEkranu | null>, naOdlasku?:
     const j = e.persisted ? untracked(izvor) : null;
     if (j) kanal?.posalji(j.poruka);
   };
+  /** Prozor u kom nastavnik radi (fokus, vidljiva kartica) ponovo javlja svoje: od dve konzole istog predavanja na Ekranu je ona poslednja korišćena. */
+  const fokus = () => {
+    const j = document.hidden ? null : untracked(izvor);
+    if (j) kanal?.posalji(j.poruka);
+  };
   window.addEventListener('pagehide', odlazak);
   window.addEventListener('pageshow', povratak);
+  window.addEventListener('focus', fokus);
+  document.addEventListener('visibilitychange', fokus);
   inject(DestroyRef).onDestroy(() => {
     window.removeEventListener('pagehide', odlazak);
     window.removeEventListener('pageshow', povratak);
+    window.removeEventListener('focus', fokus);
+    document.removeEventListener('visibilitychange', fokus);
     zatvori();
   });
 }
