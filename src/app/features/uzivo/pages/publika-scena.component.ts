@@ -11,7 +11,7 @@ import { smanjenoKretanje } from '../ui/kretanje';
 import { PostoljeComponent } from '../ui/postolje.component';
 import { kadroviPrelaza } from '../ui/prelaz-slajda';
 import { PokretPrelaza, PrelazDirective } from '../ui/prelaz.directive';
-import { CekiranjeQr, PrijavaEkranComponent, tekstBezQr } from '../ui/prijava-ekran.component';
+import { CekiranjeQr, PrijavaEkranComponent, pozivCekiranja, tekstBezQr } from '../ui/prijava-ekran.component';
 import { QrKodComponent } from '../ui/qr-kod.component';
 import { RangListaComponent } from '../ui/rang-lista.component';
 import { RangTacnostiProjektorComponent } from '../ui/rang-tacnosti-projektor.component';
@@ -125,6 +125,7 @@ const PAMTI_CRTEZA = 4;
     .uz-scena-qr--cekiranje .uz-scena-qr-kod { width: 44cqw; }
     .uz-scena-qr-mesto { position: relative; }
     .uz-scena-qr-ucitava { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: 2.2cqw; }
+    .uz-scena-qr-ucitava[data-zatvoreno] { color: var(--ink); font-size: 3.2cqw; font-weight: 600; }
     .uz-scena-qr-poziv { margin: 0; max-width: 34cqw; font-size: 3.6cqw; font-weight: 700; line-height: 1.15; }
     .uz-scena-qr-cekirano { margin: 0; font-size: 3.2cqw; font-weight: 600; }
     .uz-scena-qr-cekirano strong { color: var(--primary); font-size: 7cqw; font-variant-numeric: tabular-nums; }
@@ -207,7 +208,7 @@ const PAMTI_CRTEZA = 4;
               @if (!qrSadrzaj()) { <p class="uz-scena-qr-ucitava" role="status" [attr.data-zatvoreno]="c.zatvoreno ? '' : null">{{ bezQr(c) }}</p> }
             </div>
             <div class="uz-scena-qr-info" data-cekiranje>
-              <p class="uz-scena-qr-poziv">Skeniraj QR telefonom da potvrdiš prisustvo</p>
+              <p class="uz-scena-qr-poziv">{{ poziv(c) }}</p>
               <p class="uz-scena-qr-cekirano" data-cekirano>Čekirano: <strong>{{ c.broj }}</strong></p>
               @if (c.datum) {
                 <p class="uz-scena-qr-datum" role="alert" data-drugi-datum>Ovo predavanje je od {{ c.datum }} Da li si hteo novo predavanje?</p>
@@ -255,6 +256,7 @@ export class PublikaScenaComponent {
   /** `IzvodjenjeStore.cekiranjeQr`: izvođenje sa predavanja ima jedan QR, čekiranje (prijava i `Q`); `null` = ulaz kodom. */
   readonly cekiranje = input<CekiranjeQr | null>(null);
   protected readonly bezQr = tekstBezQr;
+  protected readonly poziv = pozivCekiranja;
   protected readonly qrSadrzaj = computed(() => (this.cekiranje() ? this.qrLink() : this.qrLink() || this.joinLink()));
   protected readonly naslovRanga = computed(() => this.stanje().rangPrikaz === 'PREDAVANJE' ? 'Rang predavanja' : 'Rang-lista');
   /** Natpis u uglu ranga: koja prezentacija, ili koje predavanje (Shift+L). */

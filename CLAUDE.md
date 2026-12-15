@@ -453,8 +453,9 @@ the run's `publika`, the board's audience) and the teacher alt-tabbed between th
   odgovor?}` | `{tip: 'tabla', prikazana}` | `{tip: 'pitaj'}` | `{tip: 'ima-ekrana'}` | `{tip: 'ekran'}`): the Ekran sends `pitaj` when it
   opens; sources answer it with their current message (a run with `odgovor: true`). Sources use `core/ekran/javljanje-ekranu.ts`
   `javljajEkranu(signal, naOdlasku?)` (injection context): it opens the channel for the signal's lecture, sends on every change, on window
-  `focus` and when the tab becomes visible, answers `pitaj`, sends `naOdlasku` on `pagehide`, lecture change and destroy, and resends on a
-  bfcache `pageshow`. `ekranOtvoren(predavanjeId)` asks `ima-ekrana` and waits `EKRAN_ODGOVOR_MS` (250 ms) for the Ekran's `ekran`. The console reports an `AKTIVNO` run that has a lecture (`zaEkran` in `konzola.page.ts`); the board reports
+  `focus` and when the tab becomes visible, on a click or key in the window (`pointerdown`/`keydown`, capture, at most once per `RADNJA_MS`
+  1 s, also without a focus event: the Chrome probe switched tabs without `focus`/`visibilitychange`, and so may a browser without system
+  focus), answers `pitaj`, sends `naOdlasku` on `pagehide`, lecture change and destroy, and resends on a bfcache `pageshow`. `ekranOtvoren(predavanjeId)` asks `ima-ekrana` and waits `EKRAN_ODGOVOR_MS` (250 ms) for the Ekran's `ekran`. The console reports an `AKTIVNO` run that has a lecture (`zaEkran` in `konzola.page.ts`); the board reports
   `{tip: 'tabla', prikazana: naEkranu()}` and `prikazana: false` on leaving. `BroadcastChannel` reaches every same-origin tab, so the
   switch works however the console or board was opened.
 - **Opening and focusing:** the Ekran sets `window.name = 'gfs-publika'` (`PROZOR_PUBLIKE`); "Ekran" on the lecture page, "Otvori Ekran"
@@ -469,14 +470,15 @@ the run's `publika`, the board's audience) and the teacher alt-tabbed between th
   existing window reloads it and drops fullscreen; only without an answer it picks a monitor as before.
 - **Projector inside the Ekran:** `punEkran` starts from `document.fullscreenElement`, so coming back from a run or the board to an Ekran
   that is already fullscreen shows no "Pun ekran" toolbar. A run whose lecture was finished meanwhile gets `token: null`: `cekiranjeQr.zatvoreno`
-  then shows "Čekiranje je zatvoreno: predavanje je završeno." (`tekstBezQr`) instead of "Učitavam QR…" forever.
+  then shows "Predavanje je završeno." in the QR's place (`tekstBezQr`) instead of "Učitavam QR…" forever, and "Čekiranje je zatvoreno"
+  instead of the call to scan (`pozivCekiranja`), on the join screen and the `Q` overlay alike.
 - **Keys:** `F` toggles fullscreen only in the lecture mode; in a run and on the board the embedded pages handle their own keys.
 - **Tests:** unit specs next to each file (`ekran.pravila`, `ekran-predavanja` with stubbed children, `LazniKanal` and fake timers,
-  `kanal-ekrana` with `ekranOtvoren`, `javljanje-ekranu` (own spec: `odgovor` on `pitaj`, resend on focus), the console's "Otvori na
+  `kanal-ekrana` with `ekranOtvoren`, `javljanje-ekranu` (own spec: `odgovor` on `pitaj`, resend on focus, click and key with the 1 s limit), the console's "Otvori na
   monitoru" over an open Ekran, publika input/output, scene check-in QR and the closed check-in); e2e
   `e2e/ekran-predavanja.spec.ts` (button opens and refocuses without reload, old address redirects, run on the lecture with one QR and no
   code strip and the return after the end, console of the same group switches the Ekran over the channel alone and its "Otvori Ekran"
-  only focuses, "Nastavi" and "Tabla" focus too, board shown and hidden, run beats board, axe day). `lazniBroker` / `nastavnickiBroker`
+  only focuses, a click or key in the console brings its run back without any focus event, "Nastavi" and "Tabla" focus too, board shown and hidden, run beats board, axe day). `lazniBroker` / `nastavnickiBroker`
   also take a `BrowserContext`, so popups opened by the page get the fake STOMP broker too.
 
 ## Raspored i najava odsustva (timetable, absence announcements)

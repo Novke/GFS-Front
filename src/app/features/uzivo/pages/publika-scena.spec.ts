@@ -924,12 +924,18 @@ describe('PublikaScenaComponent (izvođenje sa predavanja: jedan QR, čekiranje)
     expect(tekst(el)).toContain('Učitavam QR…');
   });
 
-  it('predavanje završeno dok izvođenje traje: „Čekiranje je zatvoreno…” umesto „Učitavam QR…”, i na prijavi i preko slajda', async () => {
+  it('predavanje završeno dok izvođenje traje: „Čekiranje je zatvoreno” umesto poziva na skeniranje i „Učitavam QR…”, i na prijavi i preko slajda', async () => {
     const el = await scena(saPredavanjem(stanje()), '', { broj: 5, datum: null, zatvoreno: true });
-    expect(tekst(el.querySelector('[data-zatvoreno]'))).toBe('Čekiranje je zatvoreno: predavanje je završeno.');
+    expect(tekst(el.querySelector('[data-zatvoreno]'))).toBe('Predavanje je završeno.');
+    expect(tekst(el.querySelector('[data-cekiranje] p'))).toBe('Čekiranje je zatvoreno');
     expect(tekst(el)).not.toContain('Učitavam QR');
+    expect(tekst(el)).not.toContain('Skeniraj QR');
+    expect(tekst(el.querySelector('[data-cekirano]'))).toBe('Čekirano: 5');
     const q = await scena(saPredavanjem(naPitanju('CEKA', { qrPrikazan: true })), '', { broj: 5, datum: null, zatvoreno: true });
-    expect(tekst(q.querySelector('.uz-scena-qr--cekiranje [data-zatvoreno]'))).toBe('Čekiranje je zatvoreno: predavanje je završeno.');
+    const sloj = q.querySelector('.uz-scena-qr--cekiranje');
+    expect(tekst(sloj?.querySelector('[data-zatvoreno]') ?? null)).toBe('Predavanje je završeno.');
+    expect(tekst(sloj?.querySelector('[data-cekiranje] p') ?? null)).toBe('Čekiranje je zatvoreno');
+    expect(tekst(sloj)).not.toContain('Skeniraj QR');
   });
 
   it('predavanje od drugog dana: upozorenje sa datumom, QR i dalje čekira', async () => {

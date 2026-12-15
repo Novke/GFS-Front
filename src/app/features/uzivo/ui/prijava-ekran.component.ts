@@ -16,7 +16,11 @@ export interface CekiranjeQr {
 }
 
 /** Tekst na mestu QR-a dok ga nema: tokena još nema, ili ga više neće biti (predavanje je završeno). */
-export const tekstBezQr = (c: CekiranjeQr): string => (c.zatvoreno ? 'Čekiranje je zatvoreno: predavanje je završeno.' : 'Učitavam QR…');
+export const tekstBezQr = (c: CekiranjeQr): string => (c.zatvoreno ? 'Predavanje je završeno.' : 'Učitavam QR…');
+
+/** Glavni red pored QR-a čekiranja: poziv na skeniranje, a kad je predavanje završeno, da čekiranja više nema. */
+export const pozivCekiranja = (c: CekiranjeQr): string =>
+  (c.zatvoreno ? 'Čekiranje je zatvoreno' : 'Skeniraj QR telefonom da potvrdiš prisustvo');
 
 /** Imena za čekaonicu: najnovija prva, najviše `maks`; `jos` = koliko prijavljenih nije prikazano. */
 export function imenaZaPrikaz(imena: readonly string[], broj: number, maks = MAKS_IMENA): { imena: string[]; jos: number } {
@@ -31,7 +35,7 @@ export function imenaZaPrikaz(imena: readonly string[], broj: number, maks = MAK
  * Izvođenje sa predavanja (`cekiranje` zadat, spec ekrana predavanja) ima jedan QR, čekiranje: veći QR, „Skeniraj QR
  * telefonom da potvrdiš prisustvo”, „Čekirano: N” i broj učesnika prezentacije, bez linka `/uzivo` i bez koda (gost tu ne
  * ulazi, a student ulazi kroz čekiranje). Dok tokena nema (`qr` prazan) mesto za QR stoji prazno uz „Učitavam QR…”, a kad ga
- * server više ne daje (`zatvoreno`, predavanje završeno) uz „Čekiranje je zatvoreno…”.
+ * server više ne daje (`zatvoreno`, predavanje završeno) uz „Čekiranje je zatvoreno” i „Predavanje je završeno.” na mestu QR-a.
  */
 @Component({
   selector: 'app-prijava-ekran',
@@ -43,6 +47,7 @@ export function imenaZaPrikaz(imena: readonly string[], broj: number, maks = MAK
     .uz-prijava-qr-mesto { position: relative; }
     .uz-prijava-ucitava { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted);
       font-size: 2.2cqw; }
+    .uz-prijava-ucitava[data-zatvoreno] { color: var(--ink); font-size: 3.2cqw; font-weight: 600; }
     .uz-prijava--cekiranje .uz-prijava-poziv--glavni { color: var(--ink); font-size: 3.4cqw; font-weight: 700; line-height: 1.15; }
     .uz-prijava-cekirano { margin: 1.6cqw 0 0; font-size: 3.2cqw; font-weight: 600; }
     .uz-prijava-cekirano strong { color: var(--primary); font-size: 7cqw; font-variant-numeric: tabular-nums; }
@@ -58,7 +63,7 @@ export function imenaZaPrikaz(imena: readonly string[], broj: number, maks = MAK
           @if (!qr()) { <p class="uz-prijava-ucitava" role="status" [attr.data-zatvoreno]="c.zatvoreno ? '' : null">{{ bezQr(c) }}</p> }
         </div>
         <div class="uz-prijava-info" data-cekiranje>
-          <p class="uz-prijava-poziv uz-prijava-poziv--glavni">Skeniraj QR telefonom da potvrdiš prisustvo</p>
+          <p class="uz-prijava-poziv uz-prijava-poziv--glavni">{{ poziv(c) }}</p>
           <p class="uz-prijava-cekirano" data-cekirano>Čekirano: <strong>{{ c.broj }}</strong></p>
           @if (c.datum) {
             <p class="uz-prijava-datum" role="alert" data-drugi-datum>Ovo predavanje je od {{ c.datum }} Da li si hteo novo predavanje?</p>
@@ -103,6 +108,7 @@ export class PrijavaEkranComponent {
   readonly broj = input<number>(0);
 
   protected readonly bezQr = tekstBezQr;
+  protected readonly poziv = pozivCekiranja;
   protected readonly linkPrikaz = computed(() => bezProtokola(this.link()));
   protected readonly kodPrikaz = computed(() => kodSaRazmakom(this.kod()));
   protected readonly ukupno = computed(() => Math.max(this.broj(), this.imena().length));

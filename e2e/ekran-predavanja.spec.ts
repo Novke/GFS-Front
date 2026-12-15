@@ -114,6 +114,28 @@ test.describe('Ekran predavanja', () => {
     expect(page.context().pages()).toHaveLength(3);
   });
 
+  test('klik ili taster u konzoli vraćaju njeno izvođenje na Ekran i bez događaja fokusa', async ({ page, mock }) => {
+    test.setTimeout(60_000);
+    await mock.instaliraj(page.context());
+    await nastavnickiBroker(page.context(), mock);
+    izvodjenjeNaPredavanju(mock, false);   // upit ga ne vidi: posle nagoveštaja (8 s) Ekran se vraća na predavanje
+    await page.goto('predavanja/1');
+    const [ekran] = await Promise.all([page.waitForEvent('popup'), page.locator('[data-ekran]').click()]);
+    const [konzola] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.evaluate(() => { window.open('izvodjenja/7/konzola', '_blank'); }),
+    ]);
+    await expect(rezim(ekran)).toHaveAttribute('data-rezim', 'izvodjenje');
+    await expect(rezim(ekran)).toHaveAttribute('data-rezim', 'predavanje', { timeout: 20_000 });
+
+    // headless Chromium ne šalje `focus` ni `visibilitychange` pri kliku u drugu karticu, kao Chrome iz probe
+    await konzola.locator('h1.uz-kon-naziv').click();
+    await expect(rezim(ekran)).toHaveAttribute('data-rezim', 'izvodjenje');
+    await expect(rezim(ekran)).toHaveAttribute('data-rezim', 'predavanje', { timeout: 20_000 });
+    await konzola.keyboard.press('Shift');
+    await expect(rezim(ekran)).toHaveAttribute('data-rezim', 'izvodjenje');
+  });
+
   test('„Nastavi” i „Tabla” sa predavanja: njihovo „Otvori Ekran” fokusira već otvoren Ekran, ne otvara drugi', async ({ page, mock }) => {
     await mock.instaliraj(page.context());
     await nastavnickiBroker(page.context(), mock);

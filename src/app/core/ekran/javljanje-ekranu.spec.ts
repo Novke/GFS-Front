@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ApplicationRef, createEnvironmentInjector, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -65,9 +65,41 @@ describe('javljajEkranu', () => {
     expect(primljeno).toHaveLength(2);
   });
 
+  it('klik ili taster u prozoru ponovo javljaju i bez događaja fokusa, najviše jednom u sekundi', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      pokreni({ predavanjeId: 17, poruka: { tip: 'izvodjenje', id: 5 } });
+      primljeno.length = 0;
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(primljeno).toEqual([{ tip: 'izvodjenje', id: 5 }]);
+      vi.advanceTimersByTime(999);
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      expect(primljeno).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(primljeno).toEqual([{ tip: 'izvodjenje', id: 5 }, { tip: 'izvodjenje', id: 5 }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('posle uništenja klik i taster ne šalju ništa', () => {
+    const ref = TestBed.inject(ApplicationRef);
+    const inj = createEnvironmentInjector([], ref.injector);
+    runInInjectionContext(inj, () => javljajEkranu(signal<JavljanjeEkranu | null>({ predavanjeId: 17, poruka: { tip: 'izvodjenje', id: 5 } })));
+    TestBed.tick();
+    inj.destroy();
+    primljeno.length = 0;
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(primljeno).toEqual([]);
+  });
+
   it('bez poruke (izvođenje nije aktivno) fokus ne šalje ništa', () => {
     pokreni(null);
     window.dispatchEvent(new Event('focus'));
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(primljeno).toEqual([]);
   });
 });
