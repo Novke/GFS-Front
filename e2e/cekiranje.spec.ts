@@ -233,12 +233,12 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
   });
 });
 
-osnova.describe('projektor predavanja: QR za čekiranje', () => {
+osnova.describe('Ekran predavanja: QR za čekiranje', () => {
   osnova('živo predavanje: QR i adresa se menjaju, "Čekirano: N" bez imena', async ({ page, mock }) => {
     mock.cekiranje.cekirani = [
       { studentId: 2, ime: 'Marko', prezime: 'Marković', indeks: 'GD2', vreme: '2026-10-06T10:01:00', kasnio: false, istiTelefonKao: null },
     ];
-    await page.goto('predavanja/1/projektor');
+    await page.goto('predavanja/1/ekran');
     const qr = page.locator('app-qr-kod canvas');
     await expect(qr).toHaveAttribute('aria-label', /^QR kod: http.*\/nalog\/cas\/1\.T{21}\d$/);
     const prvi = await qr.getAttribute('aria-label');
@@ -249,7 +249,7 @@ osnova.describe('projektor predavanja: QR za čekiranje', () => {
   });
 
   osnova('završeno predavanje: bez QR-a i bez upita', async ({ page, mock }) => {
-    await page.goto('predavanja/2/projektor');
+    await page.goto('predavanja/2/ekran');
     await expect(page.locator('[data-prisutnih]')).toBeVisible();
     await expect(page.locator('app-qr-kod')).toHaveCount(0);
     expect(mock.zahteviZa('predavanja/2/cekiranje')).toHaveLength(0);

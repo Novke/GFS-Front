@@ -55,6 +55,8 @@ describe('rute i sesija nastavnika', () => {
     ['/predavanja?grupa=1', 'predavanja?grupa=1'],
     ['/studenti/4/pregled', 'studenti/4/pregled'],
     ['/nepostoji', 'nepostoji'],
+    ['/predavanja/5/ekran', 'predavanja/5/ekran'],
+    // stari projektor: preusmerenje na Ekran, a `nazad` ostaje adresa koju je nastavnik otvorio (posle prijave opet na Ekran)
     ['/predavanja/5/projektor', 'predavanja/5/projektor'],
     ['/predavanja/5/tabla', 'predavanja/5/tabla'],
     ['/predavanja/5/tabla/publika', 'predavanja/5/tabla/publika'],

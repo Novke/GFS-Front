@@ -130,7 +130,7 @@ test.describe('brza anketa na projektoru predavanja', () => {
     mock.ankete.brojMogucih = 20;
     const projektor = await page.context().newPage();
     await mock.instaliraj(projektor);
-    await projektor.goto('predavanja/1/projektor');
+    await projektor.goto('predavanja/1/ekran');
     await expect(projektor.locator('app-qr-kod')).toBeVisible();
 
     await page.goto('predavanja/1');

@@ -1,4 +1,4 @@
-import type { Page, WebSocketRoute } from '@playwright/test';
+import type { BrowserContext, Page, WebSocketRoute } from '@playwright/test';
 
 /*
  * Lažni STOMP broker za e2e (bez servera): `page.routeWebSocket` presreće WebSocket stranice, potvrđuje CONNECT, beleži
@@ -48,11 +48,12 @@ interface Veza {
 }
 
 /**
- * `page.routeWebSocket('**\/' + putanja)`; CONNECT -> CONNECTED; na SUBSCRIBE zove `naPretplatu(odrediste)` i, ako vrati
- * telo, šalje ga toj pretplati. `naVezu(url)` se zove za svaku novu vezu (npr. da javna mreža zapiše putanju).
+ * `page.routeWebSocket('**\/' + putanja)` (stranica ili ceo kontekst pregledača, pa i prozori koje stranica sama otvori);
+ * CONNECT -> CONNECTED; na SUBSCRIBE zove `naPretplatu(odrediste)` i, ako vrati telo, šalje ga toj pretplati. `naVezu(url)`
+ * se zove za svaku novu vezu (npr. da javna mreža zapiše putanju).
  */
 export async function lazniBroker(
-  page: Page,
+  page: Pick<Page, 'routeWebSocket'> | Pick<BrowserContext, 'routeWebSocket'>,
   putanja: 'api/ws' | 'api/public/ws',
   naPretplatu?: (odrediste: string) => unknown | undefined,
   naVezu?: (url: string) => void,

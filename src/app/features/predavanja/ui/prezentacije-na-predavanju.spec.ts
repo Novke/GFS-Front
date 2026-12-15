@@ -72,6 +72,8 @@ describe('PrezentacijeNaPredavanju', () => {
     const nastavi = el(f).querySelector<HTMLAnchorElement>('[data-izvodjenje="2"] [data-nastavi]')!;
     expect(nastavi.getAttribute('href')).toBe('/izvodjenja/2/konzola');
     expect(nastavi.target).toBe('_blank');
+    // ista grupa prozora kao predavanje: „Otvori Ekran” u konzoli nalazi već otvoren Ekran po imenu
+    expect(nastavi.getAttribute('rel')).toBe('opener');
     expect(el(f).querySelector('[data-izvodjenje="2"]')?.textContent).toContain('U toku');
     const pregled = el(f).querySelector<HTMLAnchorElement>('[data-izvodjenje="1"] [data-pregled]')!;
     expect(pregled.getAttribute('href')).toBe('/izvodjenja/1/pregled');

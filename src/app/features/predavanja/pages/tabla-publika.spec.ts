@@ -82,4 +82,15 @@ describe('TablaPublika', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     tabla('0').flush(null, { status: 204, statusText: 'No Content' });
   });
+
+  it('ugrađena u Ekran: predavanje iz ulaza, ne iz adrese (tamo je Ekranova)', async () => {
+    const f = TestBed.createComponent(TablaPublika);
+    f.componentRef.setInput('predavanjeId', 7);
+    f.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne(r => r.url === 'api/predavanja/7/tabla' && r.params.get('posle') === '0').flush({ elementi: [linija], verzija: 1 });
+    f.detectChanges();
+    expect(putanje(f)).toBe(1);
+    f.destroy();
+  });
 });

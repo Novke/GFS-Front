@@ -48,7 +48,7 @@ export const RANG_PREDAVANJA_OSVEZAVANJE_MS = 10_000;
                 </div>
                 @if (i.status === 'AKTIVNO') {
                   <app-status-chip tekst="U toku" ton="uToku" />
-                  <a matButton="filled" [routerLink]="'/' + konzola(i.id)" [target]="cilj()" data-nastavi
+                  <a matButton="filled" [routerLink]="'/' + konzola(i.id)" [target]="cilj()" [attr.rel]="vezaKartice()" data-nastavi
                      [attr.aria-label]="'Nastavi: ' + i.prezentacija.naziv + novaKartica()">Nastavi</a>
                 } @else {
                   <app-status-chip tekst="Završeno" ton="neutral" />
@@ -106,6 +106,11 @@ export class PrezentacijeNaPredavanju {
     () => this.store.ucitano() && (this.zavrseno() || this.store.izvodjenja().length > 0 || this.store.greska() !== null),
   );
   protected readonly cilj = computed(() => (this.zavrseno() ? '_self' : '_blank'));
+  /**
+   * Konzola u novoj kartici ostaje u grupi prozora ove stranice (`rel="opener"`; bez njega `_blank` znači `noopener`), pa
+   * njeno „Otvori Ekran” nalazi već otvoren Ekran predavanja po imenu i samo ga fokusira, umesto da otvori drugi.
+   */
+  protected readonly vezaKartice = computed(() => (this.zavrseno() ? null : 'opener'));
   protected readonly novaKartica = computed(() => (this.zavrseno() ? '' : ' (otvara se u novoj kartici)'));
 
   constructor() {

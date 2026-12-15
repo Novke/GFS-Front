@@ -27,7 +27,8 @@ type Ucitano = { tip: 'ok'; p: PredavanjeDetails; grupa: ReadonlySet<number> | n
 
 /**
  * Projektorski režim predavanja (`/predavanja/:id/projektor`, `ProjectorLayout` bez ljuske, uvek svetao): tema,
- * "Predavanje N · Predmet · Grupa" i veliki broj prisutnih, bez ličnih podataka. Broj je isti kao u zaglavlju detalja:
+ * "Predavanje N · Predmet · Grupa" i veliki broj prisutnih, bez ličnih podataka. Od Ekrana predavanja je ovo njegov prikaz
+ * kad nema prezentacije ni table (`ugradjen`; stara adresa `projektor` vodi na Ekran). Broj je isti kao u zaglavlju detalja:
  * prisutni iz grupe ("od 14"), a stariji (studenti van grupe) kao "+N stariji". "Pun ekran" (Fullscreen API);
  * Esc van punog ekrana vraća na predavanje.
  *
@@ -46,12 +47,18 @@ type Ucitano = { tip: 'ok'; p: PredavanjeDetails; grupa: ReadonlySet<number> | n
     '(document:fullscreenchange)': 'punEkran.set(!!dokument.fullscreenElement)',
   },
   template: `
-    <div class="alati">
-      <a matButton [routerLink]="['/predavanja', id()]"><mat-icon svgIcon="arrow_back" aria-hidden="true" />Nazad na predavanje</a>
-      <button matButton="outlined" type="button" data-pun-ekran (click)="prebaciPunEkran()">
-        <mat-icon svgIcon="fullscreen" aria-hidden="true" />{{ punEkran() ? 'Izađi iz punog ekrana' : 'Pun ekran' }}
-      </button>
-    </div>
+    @if (!punEkran()) {
+      <div class="alati">
+        @if (!ugradjen()) {
+          <a matButton [routerLink]="['/predavanja', id()]"><mat-icon svgIcon="arrow_back" aria-hidden="true" />Nazad na predavanje</a>
+        } @else {
+          <span></span>
+        }
+        <button matButton="outlined" type="button" data-pun-ekran (click)="prebaciPunEkran()">
+          <mat-icon svgIcon="fullscreen" aria-hidden="true" />Pun ekran
+        </button>
+      </div>
+    }
     @switch (stanje().tip) {
       @case ('ok') {
         @if (predavanje(); as p) {
@@ -126,7 +133,10 @@ export class PredavanjeProjektor {
   protected readonly dokument = inject(DOCUMENT);
 
   readonly id = input.required<string>();
-  protected readonly punEkran = signal(false);
+  /** U Ekranu predavanja: bez linka nazad i bez Esc navigacije (prozor je na projektoru). */
+  readonly ugradjen = input(false);
+  /** U Ekranu se projektor pravi i dok je prozor već preko celog ekrana (povratak sa prezentacije ili table). */
+  protected readonly punEkran = signal(!!this.dokument.fullscreenElement);
 
   private readonly pId = computed(() => (JE_ID.test(this.id()) ? Number(this.id()) : null));
 
@@ -264,7 +274,7 @@ export class PredavanjeProjektor {
   }
 
   protected esc(): void {
-    if (!this.dokument.fullscreenElement && this.pId() !== null) {
+    if (!this.ugradjen() && !this.dokument.fullscreenElement && this.pId() !== null) {
       void this.router.navigate(['/predavanja', this.pId()]);
     }
   }
