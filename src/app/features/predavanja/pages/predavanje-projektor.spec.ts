@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CekiranjeInfo, linkCekiranja } from '../../../core/api/cekiranje.api';
@@ -63,9 +63,10 @@ describe('PredavanjeProjektor', () => {
   const qrTekst = (f: { nativeElement: unknown }) => el(f).querySelector('app-qr-kod canvas')?.getAttribute('aria-label') ?? null;
 
   /** Otvori projektor za živo (ili završeno) predavanje 5 i odgovori na prvo učitavanje i studente grupe. */
-  async function otvori(zavrseno = false) {
+  async function otvori(zavrseno = false, ugradjen = false) {
     const f = TestBed.createComponent(PredavanjeProjektor);
     f.componentRef.setInput('id', '5');
+    f.componentRef.setInput('ugradjen', ugradjen);
     f.detectChanges();
     await vi.advanceTimersByTimeAsync(0);
     http.expectOne('api/predavanja/5').flush(predavanje([akt(1, 'Ana')], zavrseno));
@@ -233,6 +234,36 @@ describe('PredavanjeProjektor', () => {
   it('brza anketa: završeno predavanje ne pita za ankete', async () => {
     const f = await otvori(true);
     http.expectNone(r => r.url === 'api/ankete/aktivne');
+    f.destroy();
+  });
+
+  it('samostalan: „Nazad na predavanje” i Esc vraćaju na predavanje; u punom ekranu traka nestaje', async () => {
+    const f = await otvori();
+    odgovoriCekiranje();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    expect(el(f).textContent).toContain('Nazad na predavanje');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(navigate).toHaveBeenCalledWith(['/predavanja', 5]);
+
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => document.documentElement });
+    document.dispatchEvent(new Event('fullscreenchange'));
+    f.detectChanges();
+    expect(el(f).querySelector('[data-pun-ekran]')).toBeNull();
+    delete (document as unknown as Record<string, unknown>)['fullscreenElement'];
+    document.dispatchEvent(new Event('fullscreenchange'));
+    f.detectChanges();
+    expect(el(f).querySelector('[data-pun-ekran]')).not.toBeNull();
+    f.destroy();
+  });
+
+  it('ugrađen u Ekran: bez linka nazad, Esc ne vodi nikud, „Pun ekran” ostaje', async () => {
+    const f = await otvori(false, true);
+    odgovoriCekiranje();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    expect(el(f).textContent).not.toContain('Nazad na predavanje');
+    expect(el(f).querySelector('[data-pun-ekran]')?.textContent?.trim()).toBe('Pun ekran');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(navigate).not.toHaveBeenCalled();
     f.destroy();
   });
 });

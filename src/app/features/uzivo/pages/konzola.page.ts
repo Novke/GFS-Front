@@ -49,6 +49,7 @@ import { ZadatakPanelComponent } from './zadatak-panel.component';
 import { NotificationStore } from '../../../core/state/notification.store';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { RezimProjektora } from '../../../core/layout/rezim-projektora';
+import { JavljanjeEkranu, istoJavljanje, javljajEkranu } from '../../../core/ekran/javljanje-ekranu';
 import { otvoriAnketu, registrujIkoneAnkete } from '../../ankete/ui/otvori-anketu';
 import { istiKontekst, kontekstAnketeIzvodjenja } from './anketa-kontekst';
 
@@ -141,12 +142,12 @@ import { istiKontekst, kontekstAnketeIzvodjenja } from './anketa-kontekst';
           <mat-menu #meni="matMenu">
             <button mat-menu-item type="button" (click)="anketa()" data-anketa-otvori><mat-icon svgIcon="how_to_vote" />Anketa</button>
             <button mat-menu-item type="button" (click)="telefon()"><mat-icon svgIcon="mobile" />Telefon</button>
-            <button mat-menu-item type="button" (click)="otvoriPublikuProzor()"><mat-icon svgIcon="open_in_new" />Otvori publiku</button>
+            <button mat-menu-item type="button" (click)="otvoriPublikuProzor()"><mat-icon svgIcon="open_in_new" />{{ nazivPublike() }}</button>
             <button mat-menu-item type="button" (click)="zavrsi()"><mat-icon svgIcon="stop_circle" />Završi</button>
           </mat-menu>
         } @else {
           <div class="uz-kon-akcije">
-            <button mat-stroked-button type="button" (click)="otvoriPublikuProzor()"><mat-icon svgIcon="open_in_new" />Otvori publiku</button>
+            <button mat-stroked-button type="button" (click)="otvoriPublikuProzor()"><mat-icon svgIcon="open_in_new" />{{ nazivPublike() }}</button>
             <button mat-stroked-button type="button" (click)="naMonitor()"><mat-icon svgIcon="tv" />Otvori na monitoru</button>
             <button mat-stroked-button type="button" aria-keyshortcuts="A" (click)="anketa()" data-anketa-otvori>
               <mat-icon svgIcon="how_to_vote" />Anketa <kbd class="uz-kbd">A</kbd>
@@ -161,7 +162,7 @@ import { istiKontekst, kontekstAnketeIzvodjenja } from './anketa-kontekst';
       <ng-template #trenutniTpl>
         <section class="uz-kon-kartica uz-kon-trenutni" aria-label="Na projektoru">
           <h2 class="uz-kon-naslov">Na projektoru · {{ polozaj() }}</h2>
-          <app-publika-scena [stanje]="s" [joinLink]="store.joinLink()" [qrLink]="store.qrLink()" [sat]="store.sat()" [umanjeno]="true"
+          <app-publika-scena [stanje]="s" [joinLink]="store.joinLink()" [qrLink]="store.qrLink()" [cekiranje]="store.cekiranjeQr()" [sat]="store.sat()" [umanjeno]="true"
                              [crtez]="crtac()?.prikaz() ?? null" [alatiCrtanja]="crtac()?.alatiZaPubliku() ?? null" />
           @if (ranijeNaSlajdu().length && mozeCrtati()) {
             <button type="button" class="uz-kon-ranije-cip" (click)="ukljuciCrtanje()">
@@ -263,7 +264,7 @@ import { istiKontekst, kontekstAnketeIzvodjenja } from './anketa-kontekst';
           @if (c.nesacuvano()) { <span crt-traka class="uz-kon-nesacuvano" role="status">Nije sačuvano</span> }
           @if (c.puno()) { <span crt-traka class="uz-kon-nesacuvano" role="status">Strana je puna</span> }
           <div crt-scena class="uz-kon-crt-scena">
-            <app-publika-scena [stanje]="s" [joinLink]="store.joinLink()" [qrLink]="store.qrLink()" [sat]="store.sat()" [umanjeno]="true"
+            <app-publika-scena [stanje]="s" [joinLink]="store.joinLink()" [qrLink]="store.qrLink()" [cekiranje]="store.cekiranjeQr()" [sat]="store.sat()" [umanjeno]="true"
                                [crtez]="c.prikaz()" />
             <app-povrsina-crtanja [aktivna]="!!s.crtez && c.spremno()" [alat]="c.alat()" [boja]="c.boja()" [debljina]="c.debljina()"
                                   (pocetak)="pocetakPoteza()" (uToku)="c.uTokuJe($event)" (gotov)="c.dodaj($event)" />
@@ -389,6 +390,17 @@ export class KonzolaPage {
 
   private readonly kontekstAnkete = computed(() => kontekstAnketeIzvodjenja(this.store.stanje()), { equal: istiKontekst });
 
+  /** Izvođenje sa predavanja se prikazuje na Ekranu predavanja (`publikaLink`), pa dugme tako i piše. */
+  protected readonly nazivPublike = computed(() => (this.store.stanje()?.izvodjenje.predavanje ? 'Otvori Ekran' : 'Otvori publiku'));
+
+  /** Aktivno izvođenje predavanja: Ekran tog predavanja prelazi na njega odmah (kanal), ne tek na sledeći upit. */
+  private readonly zaEkran = computed<JavljanjeEkranu | null>(() => {
+    const i = this.store.stanje()?.izvodjenje;
+    return i && i.status === 'AKTIVNO' && i.predavanje
+      ? { predavanjeId: i.predavanje.id, poruka: { tip: 'izvodjenje', id: i.id } }
+      : null;
+  }, { equal: istoJavljanje });
+
   /** Završni ekran: tastatura konzole tada ne šalje komande (server bi ih odbio sa 410). */
   protected readonly zavrseno = computed(() => this.store.stanje()?.izvodjenje.status === 'ZAVRSENO');
 
@@ -438,6 +450,7 @@ export class KonzolaPage {
 
     // Završeno (ovom konzolom, drugim prozorom ili automatski posle 12 h): završni ekran u istoj kartici (predlog sledeće,
     // sve prezentacije, povratak), u režimu aplikacije (dan/noć), a ne više skok na pregled.
+    javljajEkranu(this.zaEkran);
     const rezim = inject(RezimProjektora);
     effect(() => rezim.pratiRezim.set(this.zavrseno()));
     destroyRef.onDestroy(() => rezim.pratiRezim.set(false));

@@ -5,9 +5,12 @@ import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { RxStomp, RxStompState } from '@stomp/rx-stomp';
 import {
   EMPTY, Observable, Subject, Subscription, TimeoutError, catchError, concatMap, defer, exhaustMap, filter, finalize, map, of,
-  pipe, switchMap, tap, timeout, timer,
+  pipe, startWith, switchMap, tap, timeout, timer,
 } from 'rxjs';
 import { CekiranjeApi, linkCekiranja } from '../../../core/api/cekiranje.api';
+import { ekranPredavanja } from '../../../core/ekran/kanal-ekrana';
+import { formatDatum } from '../../../shared/util/datum.pipe';
+import type { CekiranjeQr } from '../ui/prijava-ekran.component';
 import { IzvodjenjaApi } from './izvodjenja.api';
 import { dozvoljeneKomande } from './izvodjenje-pravila';
 import { NotificationStore } from '../../../core/state/notification.store';
@@ -41,6 +44,9 @@ export const PONOVO_POVEZI_POSLE_MS = 5_000;
 /** Dok je QR za čekiranje na ekranu, token se čita na 3 s (menja se na 10 s, važi 20-30 s). */
 export const QR_CEKIRANJE_MS = 3_000;
 
+/** Poslednji odgovor `GET predavanja/{id}/cekiranje` dok je QR na ekranu (bez imena: na tablu ide samo broj). */
+interface CekiranjeNaTabli { token: string | null; broj: number; datumNijeDanas: boolean; }
+
 interface Posao { zahtev: () => Observable<NastavnickoStanje>; greska: string; }
 
 const POCETNO: IzvodjenjeState = { stanje: null, veza: 'povezivanje', greska: null, salje: false };
@@ -68,10 +74,16 @@ const link = (putanja: string) => new URL(putanja, document.baseURI).href;
  *   publika prvi snimak posle toga ne animira. Posle `destroy` ni `osvezi` ni `posleVracanja` ne rade ništa.
  * - `posleVracanja(skrivenoMs)` (uz `pratiPovratak`): stranica je ponovo vidljiva ili je mreža ponovo tu; uvek `osvezi`, a
  *   posle `PONOVO_POVEZI_POSLE_MS` i više (ili `Infinity` za `online`) još i `ponovoPovezi`.
- * - `qrLink`: šta je u QR-u na tabli. Za aktivno izvođenje sa predavanja, dok je QR na ekranu (prijava ili taster Q),
- *   to je link čekiranja (`nalog/cas/<token>`, token sa `GET predavanja/{id}/cekiranje` na 3 s dok je tab vidljiv):
- *   student se čekira i odmah ulazi u izvođenje. Bez predavanja, kad QR nije na ekranu, kad je token `null` ili upit nije
- *   uspeo, to je `joinLink` (kao pre čekiranja).
+ * - `qrLink`: šta je u QR-u na tabli. Izvođenje sa predavanja ima jedan QR, čekiranje (spec ekrana predavanja): dok je QR
+ *   na ekranu (prijava ili taster Q) to je link čekiranja (`nalog/cas/<token>`, token sa `GET predavanja/{id}/cekiranje`
+ *   na 3 s dok je tab vidljiv), i za predavanje od drugog dana (tabla tada piše upozorenje, `cekiranjeQr.datum`); student
+ *   se čekira i odmah ulazi u izvođenje. Dok tokena još nema `''` (tabla crta mesto za QR); neuspeo upit ostavlja
+ *   poslednji token. Ulaz kodom (`joinLink`) ostaje samo izvođenju bez predavanja: gost tu ne ulazi, a student mora da
+ *   bude čekiran.
+ * - `cekiranjeQr`: `null` bez predavanja; inače broj čekiranih (iz istog upita; dok ga nema, iz snimka) i datum predavanja
+ *   kad nije današnje.
+ * - `publikaLink`: izvođenje sa predavanja ide na Ekran tog predavanja (`predavanja/<id>/ekran`, jedan prozor za ceo čas),
+ *   ostala na svoju publiku.
  */
 export const IzvodjenjeStore = signalStore(
   withState<IzvodjenjeState>(POCETNO),
@@ -79,8 +91,8 @@ export const IzvodjenjeStore = signalStore(
     _sat: new ServerskiSat(),
     /** Prvo viđeno preostalo vreme po rundi (pun krug tajmera kad pitanje nema ograničenje). */
     _prvoPreostalo: new Map<number, number>(),
-    /** Token čekiranja dok je QR predavanja na ekranu (`null` = nema, ili poslednji upit nije uspeo). */
-    _tokenCekiranja: signal<string | null>(null),
+    /** Čekiranje dok je QR predavanja na ekranu (`null` = QR nije na ekranu ili prvi upit još nije stigao). */
+    _cekiranje: signal<CekiranjeNaTabli | null>(null),
   })),
   withComputed(({ stanje, _sat, _prvoPreostalo }) => ({
     sat: computed(() => _sat),
@@ -94,8 +106,9 @@ export const IzvodjenjeStore = signalStore(
       return id ? link(`izvodjenja/${id}/konzola`) : '';
     }),
     publikaLink: computed(() => {
-      const id = stanje()?.izvodjenje.id;
-      return id ? link(`izvodjenja/${id}/publika`) : '';
+      const iz = stanje()?.izvodjenje;
+      if (!iz) return '';
+      return link(iz.predavanje ? ekranPredavanja(iz.predavanje.id) : `izvodjenja/${iz.id}/publika`);
     }),
     daljinskiLink: computed(() => {
       const id = stanje()?.izvodjenje.id;
@@ -120,17 +133,29 @@ export const IzvodjenjeStore = signalStore(
       return _prvoPreostalo.get(r.id)!;
     }),
   })),
-  withComputed(({ joinLink, _qrPredavanje, _tokenCekiranja }) => ({
+  withComputed(({ stanje, joinLink, _cekiranje }) => ({
     qrLink: computed(() => {
-      const token = _tokenCekiranja();
-      return _qrPredavanje() !== null && token ? linkCekiranja(token) : joinLink();
+      if (!stanje()?.izvodjenje.predavanje) return joinLink();
+      const token = _cekiranje()?.token;
+      return token ? linkCekiranja(token) : '';
+    }),
+    cekiranjeQr: computed<CekiranjeQr | null>(() => {
+      const s = stanje();
+      const p = s?.izvodjenje.predavanje;
+      if (!s || !p) return null;
+      const c = _cekiranje();
+      return { broj: c?.broj ?? s.brojCekiranih ?? 0, datum: c?.datumNijeDanas ? formatDatum(p.datum, 'kratko') : null };
     }),
   })),
   withMethods(store => {
     const cekiranje = inject(CekiranjeApi);
     const dokument = inject(DOCUMENT);
     return {
-      /** Prati `_qrPredavanje`: dok nije `null`, čita token na 3 s (tab vidljiv); `null` ili greška vraća QR na ulazak. */
+      /**
+       * Prati `_qrPredavanje`: dok nije `null`, čita čekiranje na 3 s (tab vidljiv). Predavanje od drugog dana ostaje QR
+       * čekiranja, a tabla piše upozorenje sa datumom (kao projektor predavanja). Greška ostavlja poslednji odgovor;
+       * `null` (QR ode sa ekrana ili drugo predavanje) ga briše, pa star token nikad ne stoji na tabli.
+       */
       _pratiCekiranje: rxMethod<number | null>(
         pipe(
           switchMap(id =>
@@ -138,14 +163,16 @@ export const IzvodjenjeStore = signalStore(
               ? of(null)
               : timer(0, QR_CEKIRANJE_MS).pipe(
                   filter(() => !dokument.hidden),
-                  // predavanje od drugog dana: QR ostaje ulazak u izvođenje, da QR na tabli ne čekira studente na staro
-                  // predavanje bez upozorenja (projektor predavanja to pita, konzola ne; bezbednosni pregled)
                   exhaustMap(() =>
-                    cekiranje.info(id).pipe(map(i => (i.datumNijeDanas ? null : (i.token ?? null))), catchError(() => of(null))),
+                    cekiranje.info(id).pipe(
+                      map((i): CekiranjeNaTabli => ({ token: i.token ?? null, broj: i.cekirani.length, datumNijeDanas: i.datumNijeDanas })),
+                      catchError(() => EMPTY),
+                    ),
                   ),
+                  startWith(null),
                 ),
           ),
-          tap(token => store._tokenCekiranja.set(token)),
+          tap(c => store._cekiranje.set(c)),
         ),
       ),
     };

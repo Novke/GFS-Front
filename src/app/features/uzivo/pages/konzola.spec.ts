@@ -17,6 +17,7 @@ import { BeleskePanelComponent } from './beleske-panel.component';
 import { RezimProjektora } from '../../../core/layout/rezim-projektora';
 import { KonzolaPage } from './konzola.page';
 import { VremeIzvodjenjaComponent } from './vreme-izvodjenja.component';
+import { LazniKanal, prisluskuj } from '../crtanje/kanal.testing';
 
 describe('KonzolaPage: sledeći slajd', () => {
   const lazniStore = {
@@ -25,6 +26,7 @@ describe('KonzolaPage: sledeći slajd', () => {
     veza: signal<'povezivanje' | 'povezan' | 'prekinut'>('povezan'),
     joinLink: signal('http://localhost/uzivo/123456'),
     qrLink: signal('http://localhost/uzivo/123456'),
+    cekiranjeQr: signal(null),
     konzolaLink: signal(''),
     publikaLink: signal(''),
     sat: signal(new ServerskiSat()),
@@ -83,6 +85,7 @@ describe('KonzolaPage: zaglavlje, beleške, telefon, povratak', () => {
     veza: signal<'povezivanje' | 'povezan' | 'prekinut'>('povezan'),
     joinLink: signal('http://localhost/uzivo/123456'),
     qrLink: signal('http://localhost/uzivo/123456'),
+    cekiranjeQr: signal(null),
     konzolaLink: signal('http://localhost/izvodjenja/5/konzola'),
     daljinskiLink: signal('http://localhost/izvodjenja/5/daljinski'),
     publikaLink: signal(''),
@@ -204,6 +207,7 @@ describe('KonzolaPage: Zadatak slajd i bodovan run', () => {
     veza: signal<'povezivanje' | 'povezan' | 'prekinut'>('povezan'),
     joinLink: signal('http://localhost/uzivo/123456'),
     qrLink: signal('http://localhost/uzivo/123456'),
+    cekiranjeQr: signal(null),
     konzolaLink: signal(''),
     daljinskiLink: signal(''),
     publikaLink: signal(''),
@@ -324,6 +328,7 @@ describe('KonzolaPage: crtanje', () => {
     veza: signal<'povezivanje' | 'povezan' | 'prekinut'>('povezan'),
     joinLink: signal('http://localhost/uzivo/123456'),
     qrLink: signal('http://localhost/uzivo/123456'),
+    cekiranjeQr: signal(null),
     konzolaLink: signal(''),
     daljinskiLink: signal(''),
     publikaLink: signal(''),
@@ -475,5 +480,100 @@ describe('KonzolaPage: crtanje', () => {
     odgovoriStrani();
     f.detectChanges();
     expect(el(f).querySelector('.uz-kon-ranije-cip')).toBeNull();
+  });
+});
+
+/** Konzola izvođenja sa predavanja javlja Ekranu tog predavanja (kanal `gfs-ekran-<id>`) koje je izvođenje u toku. */
+describe('KonzolaPage: Ekran predavanja', () => {
+  const lazniStore = {
+    stanje: signal<NastavnickoStanje | null>(null),
+    greska: signal<string | null>(null),
+    veza: signal<'povezivanje' | 'povezan' | 'prekinut'>('povezan'),
+    joinLink: signal('http://localhost/uzivo/123456'),
+    qrLink: signal(''),
+    cekiranjeQr: signal(null),
+    konzolaLink: signal(''),
+    publikaLink: signal('http://localhost/predavanja/17/ekran'),
+    sat: signal(new ServerskiSat()),
+    ukupnoMs: signal(null),
+    dozvoljene: signal(new Set()),
+    init: vi.fn(), komanda: vi.fn(), sakrij: vi.fn(), preimenuj: vi.fn(), izbaci: vi.fn(), posleVracanja: vi.fn(),
+    daljinskiLink: signal(''),
+  };
+  const naPredavanju = (id: number, status: 'AKTIVNO' | 'ZAVRSENO' = 'AKTIVNO', predavanjeId = 17): NastavnickoStanje => {
+    const s = stanje({ prikaz: 'PRIJAVA' });
+    return { ...s, izvodjenje: { ...s.izvodjenje, id, status, predavanje: { id: predavanjeId, rb: 3, datum: '2026-12-16', tema: null } } };
+  };
+
+  async function prikazi() {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '5' })) } }],
+    });
+    TestBed.overrideComponent(KonzolaPage, { set: { providers: [{ provide: IzvodjenjeStore, useValue: lazniStore }] } });
+    const fixture = TestBed.createComponent(KonzolaPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  beforeEach(() => {
+    LazniKanal.otvoreni = [];
+    vi.stubGlobal('BroadcastChannel', LazniKanal);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    window.name = '';
+    lazniStore.stanje.set(null);
+  });
+
+  it('javlja aktivno izvođenje po učitavanju, posle novog izvođenja u istoj kartici i na „pitaj”; završeno ne javlja', async () => {
+    const ekran = prisluskuj('gfs-ekran-17');
+    lazniStore.stanje.set(naPredavanju(5));
+    const f = await prikazi();
+    expect(ekran).toEqual([{ tip: 'izvodjenje', id: 5 }]);
+
+    lazniStore.stanje.set({ ...naPredavanju(5), verzija: 2 });   // novi snimak istog izvođenja: ništa novo
+    f.detectChanges();
+    await f.whenStable();
+    expect(ekran).toHaveLength(1);
+
+    new LazniKanal('gfs-ekran-17').postMessage({ tip: 'pitaj' });   // Ekran otvoren kasnije
+    expect(ekran).toEqual([{ tip: 'izvodjenje', id: 5 }, { tip: 'pitaj' }, { tip: 'izvodjenje', id: 5 }]);
+
+    lazniStore.stanje.set(naPredavanju(5, 'ZAVRSENO'));
+    f.detectChanges();
+    await f.whenStable();
+    lazniStore.stanje.set(naPredavanju(6));   // „Pokreni” sa završnog ekrana
+    f.detectChanges();
+    await f.whenStable();
+    expect(ekran.at(-1)).toEqual({ tip: 'izvodjenje', id: 6 });
+    expect(ekran.filter(p => (p as { id?: number }).id === 5)).toHaveLength(2);   // završeno 5 se ne javlja ponovo
+
+    f.destroy();
+    expect(LazniKanal.otvoreni.filter(k => k.name === 'gfs-ekran-17')).toHaveLength(2);   // samo kanali iz testa
+  });
+
+  it('izvođenje bez predavanja ne otvara kanal Ekrana, a dugme ostaje „Otvori publiku”', async () => {
+    lazniStore.stanje.set(stanje());
+    const f = await prikazi();
+    expect(LazniKanal.otvoreni.some(k => k.name.startsWith('gfs-ekran-'))).toBe(false);
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Otvori publiku');
+    expect((f.nativeElement as HTMLElement).textContent).not.toContain('Otvori Ekran');
+  });
+
+  it('„Otvori Ekran” za izvođenje sa predavanja otvara (ili samo fokusira) Ekran u prozoru publike', async () => {
+    lazniStore.stanje.set(naPredavanju(5));
+    const f = await prikazi();
+    const dugmad = [...(f.nativeElement as HTMLElement).querySelectorAll('button')];
+    expect(dugmad.some(b => b.textContent?.includes('Otvori publiku'))).toBe(false);
+    const prozor = { location: { href: 'about:blank' }, focus: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(prozor as unknown as Window);
+    dugmad.find(b => b.textContent?.includes('Otvori Ekran'))!.click();
+    expect(open).toHaveBeenCalledWith('', 'gfs-publika', 'popup');
+    expect(prozor.location.href).toBe('http://localhost/predavanja/17/ekran');
+    expect(prozor.focus).toHaveBeenCalled();
   });
 });

@@ -10,6 +10,8 @@ import { map } from 'rxjs';
 
 import { PredavanjaApi } from '../../../core/api/predavanja.api';
 import { PredavanjeDetails } from '../../../core/api/predavanja.models';
+import { JavljanjeEkranu, istoJavljanje, javljajEkranu } from '../../../core/ekran/javljanje-ekranu';
+import { ekranPredavanja } from '../../../core/ekran/kanal-ekrana';
 import { JE_ID } from '../../../core/route-matchers';
 import { NotificationStore } from '../../../core/state/notification.store';
 import { ALATI } from '../../uzivo/crtanje/crtanje.models';
@@ -22,14 +24,16 @@ import { SlojCrtezaComponent } from '../../uzivo/crtanje/sloj-crteza.component';
 import { preskociPrecicu, prebaciCeoEkran } from '../../uzivo/pages/precice';
 import { kljucPrecice, tasterCrtanja } from '../../uzivo/tastatura';
 import { izborEkrana } from '../../uzivo/ui/izbor-ekrana.dialog';
-import { PORUKA_BLOKIRAN, PROZOR_TABLE, otvoriIliFokusiraj, otvoriPublikuNaMonitoru } from '../../uzivo/ui/monitor';
-import { KLJUC_TABLE, naslovTable, publikaTable } from '../ui/tabla';
+import { PORUKA_BLOKIRAN, PROZOR_PUBLIKE, otvoriIliFokusiraj, otvoriPublikuNaMonitoru } from '../../uzivo/ui/monitor';
+import { KLJUC_TABLE, naslovTable } from '../ui/tabla';
 
 /**
  * Tabla sa predavanja (`/predavanja/:id/tabla`, spec crtanja 5.7): projektorski raspored bez ljuske, odmah bela strana i
  * crtanje, bez prezentacije i bez STOMP-a. Ista mašinerija kao konzola (`Crtac`: istorija, upis jedan po jedan, kanal
- * `gfs-tabla-<id>` ka publici), jedna strana po predavanju. Zaglavlje: „Tabla · <predmet>, predavanje <datum>”, publika u
- * prozoru, na monitoru, ceo ekran. Tasteri: `1`-`7` alat, `Ctrl+Z`/`Ctrl+Y`, `Esc` prekida potez, `F` ceo ekran, `P` publika.
+ * `gfs-tabla-<id>` ka publici), jedna strana po predavanju. Zaglavlje: „Tabla · <predmet>, predavanje <datum>”, Ekran
+ * predavanja u prozoru ili na monitoru, „Skloni sa Ekrana” / „Prikaži na Ekranu”, ceo ekran. Tabla javlja Ekranu (kanal
+ * `gfs-ekran-<id>`) da li je prikazana; zatvorena tabla javlja `false`. Ekran je pokazuje kad nema aktivnog izvođenja.
+ * Tasteri: `1`-`7` alat, `Ctrl+Z`/`Ctrl+Y`, `Esc` prekida potez, `F` ceo ekran, `P` Ekran.
  */
 @Component({
   selector: 'app-tabla-predavanja',
@@ -55,8 +59,11 @@ import { KLJUC_TABLE, naslovTable, publikaTable } from '../ui/tabla';
         <p class="uz-kon-meta"><span>pokrenuto sa predavanja, bez prezentacije</span></p>
       </div>
       <div class="uz-kon-akcije">
-        <button mat-stroked-button type="button" aria-keyshortcuts="P" (click)="otvoriPublikuProzor()">
-          <mat-icon svgIcon="open_in_new" />Otvori publiku
+        <button mat-stroked-button type="button" aria-keyshortcuts="P" (click)="otvoriPublikuProzor()" data-otvori-ekran>
+          <mat-icon svgIcon="open_in_new" />Otvori Ekran
+        </button>
+        <button mat-stroked-button type="button" (click)="prebaciNaEkranu()" [attr.aria-pressed]="naEkranu()" data-na-ekranu>
+          <mat-icon [svgIcon]="naEkranu() ? 'visibility_off' : 'visibility'" />{{ naEkranu() ? 'Skloni sa Ekrana' : 'Prikaži na Ekranu' }}
         </button>
         @if (!usko()) {
           <button mat-stroked-button type="button" (click)="naMonitor()"><mat-icon svgIcon="tv" />Otvori na monitoru</button>
@@ -95,6 +102,12 @@ export class TablaPredavanja {
   protected readonly usko = toSignal(
     inject(BreakpointObserver).observe('(max-width: 599.98px)').pipe(map(r => r.matches)), { initialValue: false });
   private readonly povrsina = viewChild(PovrsinaCrtanjaComponent);
+  /** Da li Ekran predavanja pokazuje ovu tablu (kad nema aktivnog izvođenja). */
+  protected readonly naEkranu = signal(true);
+  private readonly zaEkran = computed<JavljanjeEkranu | null>(() => {
+    const id = this.pId();
+    return id === null ? null : { predavanjeId: id, poruka: { tip: 'tabla', prikazana: this.naEkranu() } };
+  }, { equal: istoJavljanje });
 
   constructor() {
     effect(() => {
@@ -102,6 +115,12 @@ export class TablaPredavanja {
       untracked(() => this.pripremi(id));
     });
     inject(DestroyRef).onDestroy(() => this.crtac()?.unisti());
+    javljajEkranu(this.zaEkran, { tip: 'tabla', prikazana: false });
+  }
+
+  /** „Skloni sa Ekrana” / „Prikaži na Ekranu”: tabla ostaje otvorena, Ekran se vraća na predavanje (ili na tablu). */
+  protected prebaciNaEkranu(): void {
+    this.naEkranu.update(v => !v);
   }
 
   private pripremi(id: number | null): void {
@@ -153,14 +172,17 @@ export class TablaPredavanja {
     }
   }
 
+  /** Ekran predavanja (prozor publike): tabla se na njemu vidi dok nema aktivnog izvođenja. */
   private publikaLink(): string | null {
     const id = this.pId();
-    return id === null ? null : new URL(publikaTable(id), this.dokument.baseURI).href;
+    return id === null ? null : new URL(ekranPredavanja(id), this.dokument.baseURI).href;
   }
 
   protected otvoriPublikuProzor(): void {
     const link = this.publikaLink();
-    if (link && !otvoriIliFokusiraj(link, PROZOR_TABLE, 'popup')) {
+    if (!link) return;
+    this.naEkranu.set(true);
+    if (!otvoriIliFokusiraj(link, PROZOR_PUBLIKE, 'popup')) {
       this.obavestenja.greska(PORUKA_BLOKIRAN);
     }
   }
@@ -168,8 +190,9 @@ export class TablaPredavanja {
   protected async naMonitor(): Promise<void> {
     const link = this.publikaLink();
     if (!link) return;
+    this.naEkranu.set(true);
     const izbor = izborEkrana(this.dialog);
-    const w = await otvoriPublikuNaMonitoru(link, izbor.izbor, undefined, PROZOR_TABLE);
+    const w = await otvoriPublikuNaMonitoru(link, izbor.izbor, undefined, PROZOR_PUBLIKE);
     if (!w && !izbor.otkazano()) {
       this.obavestenja.greska(PORUKA_BLOKIRAN);
     }

@@ -426,14 +426,16 @@ describe('IzvodjenjeStore', () => {
       expect(store.qrLink()).toBe(linkCekiranja(TOKEN_B));
     });
 
-    it('qrLinkJeJoinZaPredavanjeOdDrugogDana: QR ne čekira na staro predavanje', async () => {
+    it('predavanje od drugog dana: QR i dalje čekira, a cekiranjeQr nosi datum za upozorenje na tabli', async () => {
       init(saPredavanjem());
       await posle(0);
-      http.expectOne('api/predavanja/17/cekiranje').flush({ ...info(TOKEN_A), datumNijeDanas: true });
-      expect(store.qrLink()).toBe(store.joinLink());
+      http.expectOne('api/predavanja/17/cekiranje').flush({ ...info(TOKEN_A), datumNijeDanas: true, cekirani: [{}, {}] });
+      expect(store.qrLink()).toBe(linkCekiranja(TOKEN_A));
+      expect(store.cekiranjeQr()).toEqual({ broj: 2, datum: '28. 10.' });
       await posle(QR_CEKIRANJE_MS);
-      http.expectOne('api/predavanja/17/cekiranje').flush(info(TOKEN_B)); // datum ispravljen: opet čekira
+      http.expectOne('api/predavanja/17/cekiranje').flush(info(TOKEN_B)); // datum ispravljen: bez upozorenja
       expect(store.qrLink()).toBe(linkCekiranja(TOKEN_B));
+      expect(store.cekiranjeQr()).toEqual({ broj: 0, datum: null });
     });
 
     it('qrLinkJeJoinBezPredavanja', async () => {
@@ -441,26 +443,32 @@ describe('IzvodjenjeStore', () => {
       await posle(QR_CEKIRANJE_MS * 2);
       expect(upit()).toHaveLength(0);
       expect(store.qrLink()).toBe(store.joinLink());
+      expect(store.cekiranjeQr()).toBeNull();
     });
 
-    it('qrLinkPadaNaJoinKadJeTokenNull (i posle greške)', async () => {
-      init(saPredavanjem());
+    it('bez tokena QR je prazan (nikad ulaz kodom); neuspeo upit ostavlja poslednji token', async () => {
+      init(saPredavanjem({ brojCekiranih: 4 }));
+      expect(store.qrLink()).toBe('');                       // pre prvog odgovora
+      expect(store.cekiranjeQr()).toEqual({ broj: 4, datum: null });   // broj iz snimka dok upit ne stigne
       await posle(0);
       http.expectOne('api/predavanja/17/cekiranje').flush(info(null));
-      expect(store.qrLink()).toBe(store.joinLink());
+      expect(store.qrLink()).toBe('');
       await posle(QR_CEKIRANJE_MS);
       http.expectOne('api/predavanja/17/cekiranje').flush(info(TOKEN_A));
       expect(store.qrLink()).toBe(linkCekiranja(TOKEN_A));
       await posle(QR_CEKIRANJE_MS);
       http.expectOne('api/predavanja/17/cekiranje').flush(null, { status: 500, statusText: 'Server Error' });
-      expect(store.qrLink()).toBe(store.joinLink());
+      expect(store.qrLink()).toBe(linkCekiranja(TOKEN_A));
+      await posle(QR_CEKIRANJE_MS);
+      http.expectOne('api/predavanja/17/cekiranje').flush(info(TOKEN_B));   // posle greške upit ide dalje
+      expect(store.qrLink()).toBe(linkCekiranja(TOKEN_B));
     });
 
-    it('neCitaInfoKadQrNijeNaEkranu: tek komanda Q (qrPrikazan) pokreće upit; skrivanje ga gasi', async () => {
+    it('neCitaInfoKadQrNijeNaEkranu: tek komanda Q (qrPrikazan) pokreće upit; skrivanje ga gasi i briše token', async () => {
       init(saPredavanjem({ prikaz: 'SLAJD', qrPrikazan: false }));
       await posle(QR_CEKIRANJE_MS * 2);
       expect(upit()).toHaveLength(0);
-      expect(store.qrLink()).toBe(store.joinLink());
+      expect(store.qrLink()).toBe('');
 
       store.prihvati(saPredavanjem({ verzija: 2, prikaz: 'SLAJD', qrPrikazan: true }));
       await posle(0);
@@ -470,7 +478,16 @@ describe('IzvodjenjeStore', () => {
       store.prihvati(saPredavanjem({ verzija: 3, prikaz: 'SLAJD', qrPrikazan: false }));
       await posle(QR_CEKIRANJE_MS * 2);
       expect(upit()).toHaveLength(0);
-      expect(store.qrLink()).toBe(store.joinLink());
+      expect(store.qrLink()).toBe('');   // sledeće Q ne pokazuje stari token
+    });
+
+    it('publikaLink: izvođenje sa predavanja ide na Ekran predavanja, ostalo na svoju publiku', async () => {
+      init(saPredavanjem());
+      expect(store.publikaLink()).toMatch(/\/predavanja\/17\/ekran$/);
+      await posle(0);
+      http.expectOne('api/predavanja/17/cekiranje').flush(info(TOKEN_A));
+      store.prihvati({ ...stanje({ verzija: 9 }) });
+      expect(store.publikaLink()).toMatch(/\/izvodjenja\/\d+\/publika$/);
     });
 
     it('završeno izvođenje: QR je ulazak, bez upita', async () => {

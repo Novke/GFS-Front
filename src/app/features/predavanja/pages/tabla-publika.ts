@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { map } from 'rxjs';
+import { map, of } from 'rxjs';
 
 import { JE_ID } from '../../../core/route-matchers';
 import { CrtanjeApi } from '../../uzivo/crtanje/crtanje.api';
@@ -19,6 +19,7 @@ export const PROVERA_TABLE_MS = 3_000;
  * Prozor publike table sa predavanja (`/predavanja/:id/tabla/publika`, spec crtanja 5.7): bela strana 16:9 preko celog
  * ekrana i crtež (`Gledalac`). Dok stiže puls table iz istog pregledača, crtež (i potez u nastajanju) ide kanalom; bez
  * pulsa server na {@link PROVERA_TABLE_MS} ms dok se prozor vidi, i odmah posle povratka iz sna. `F` je ceo ekran.
+ * Ugrađena u Ekran predavanja dobija `predavanjeId` (adresa je tada Ekranova).
  */
 @Component({
   selector: 'app-tabla-publika',
@@ -40,9 +41,11 @@ export class TablaPublika {
   private readonly api = inject(CrtanjeApi);
   private readonly dokument = inject(DOCUMENT);
 
+  /** Ekran predavanja zadaje predavanje; samostalna stranica ga čita iz adrese. */
+  readonly predavanjeId = input<number | null>(null);
   /** `:id` je na roditeljskoj ruti (`TABLA_RUTE`). */
-  private readonly id = toSignal(inject(ActivatedRoute).parent!.paramMap.pipe(map(p => p.get('id') ?? '')), { initialValue: '' });
-  private readonly pId = computed(() => (JE_ID.test(this.id()) ? Number(this.id()) : null));
+  private readonly id = toSignal(inject(ActivatedRoute).parent?.paramMap.pipe(map(p => p.get('id') ?? '')) ?? of(''), { initialValue: '' });
+  private readonly pId = computed(() => this.predavanjeId() ?? (JE_ID.test(this.id()) ? Number(this.id()) : null));
   protected readonly gledalac = signal<Gledalac | null>(null);
 
   constructor() {

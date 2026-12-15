@@ -11,7 +11,7 @@ import { smanjenoKretanje } from '../ui/kretanje';
 import { PostoljeComponent } from '../ui/postolje.component';
 import { kadroviPrelaza } from '../ui/prelaz-slajda';
 import { PokretPrelaza, PrelazDirective } from '../ui/prelaz.directive';
-import { PrijavaEkranComponent } from '../ui/prijava-ekran.component';
+import { CekiranjeQr, PrijavaEkranComponent } from '../ui/prijava-ekran.component';
 import { QrKodComponent } from '../ui/qr-kod.component';
 import { RangListaComponent } from '../ui/rang-lista.component';
 import { RangTacnostiProjektorComponent } from '../ui/rang-tacnosti-projektor.component';
@@ -41,7 +41,8 @@ export interface UlaziSlajda {
   /** Zadatak slajd (inače `null`): prikaz iz njega čita samo `javniRezultat`. */
   zadatak: NastavnickiZadatak | null;
   tajmer: TajmerUlaz | null;
-  kodTraka: KodTraka;
+  /** Traka "host/uzivo · kod" na slajdu; `null` u izvođenju sa predavanja (tamo se ulazi samo čekiranjem). */
+  kodTraka: KodTraka | null;
 }
 
 /** Javne projekcije snimka za prikaz slajda (`javniRezultat`, nikad nastavnički `rezultat`; Zadatak: `zadatak.javniRezultat`). */
@@ -55,7 +56,7 @@ export function ulaziSlajda(s: NastavnickoStanje, sat: ServerskiSat | null, host
     odgovoriliOd: sl.tip === 'ZADATAK' && s.runda && s.faza !== 'CEKA' ? odgovorili(s).od : null,
     zadatak: sl.tip === 'ZADATAK' ? s.zadatak ?? null : null,
     tajmer: s.faza === 'OTVORENO' && s.runda && sat ? { rokMs: s.runda.rokMs, preostaloMs: s.runda.preostaloMs, sat } : null,
-    kodTraka: { host, kod: s.izvodjenje.kod },
+    kodTraka: s.izvodjenje.predavanje ? null : { host, kod: s.izvodjenje.kod },
   };
 }
 
@@ -120,6 +121,15 @@ const PAMTI_CRTEZA = 4;
     /* Q ekran: link za fajlove ispod koda za ulazak, za kasnioce (manji od koda, da kod ostane glavni) */
     .uz-scena-qr-fajlovi { margin: 1.5cqw 0 0; font-size: 2.2cqw; font-weight: 600; color: var(--muted); }
     .uz-scena-qr-fajlovi strong { display: block; font-family: var(--font-mono); font-size: 3.2cqw; color: var(--ink); }
+    /* Q u izvođenju sa predavanja: jedan QR, čekiranje (spec ekrana predavanja), bez /uzivo i koda */
+    .uz-scena-qr--cekiranje .uz-scena-qr-kod { width: 44cqw; }
+    .uz-scena-qr-mesto { position: relative; }
+    .uz-scena-qr-ucitava { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: 2.2cqw; }
+    .uz-scena-qr-poziv { margin: 0; max-width: 34cqw; font-size: 3.6cqw; font-weight: 700; line-height: 1.15; }
+    .uz-scena-qr-cekirano { margin: 0; font-size: 3.2cqw; font-weight: 600; }
+    .uz-scena-qr-cekirano strong { color: var(--primary); font-size: 7cqw; font-variant-numeric: tabular-nums; }
+    .uz-scena-qr-datum { margin: 0; max-width: 34cqw; padding: 0.8cqw 1.2cqw; border: 0.25cqw solid currentColor; border-radius: 0.8cqw;
+      color: var(--warn); font-size: 2.2cqw; font-weight: 600; }
     .uz-scena-ugao { position: absolute; top: 1.4cqw; right: 2cqw; max-width: 45%; overflow: hidden; text-overflow: ellipsis;
       white-space: nowrap; color: var(--muted); font-size: 1.6cqw; font-weight: 600; }
   `,
@@ -127,7 +137,8 @@ const PAMTI_CRTEZA = 4;
     @let s = stanje();
     @switch (s.prikaz) {
       @case ('PRIJAVA') {
-        <app-prijava-ekran [kod]="s.izvodjenje.kod" [link]="joinLink()" [qr]="qrSadrzaj()" [imena]="imena()" [broj]="s.ucesnici.length" />
+        <app-prijava-ekran [kod]="s.izvodjenje.kod" [link]="joinLink()" [qr]="qrSadrzaj()" [cekiranje]="cekiranje()"
+                           [imena]="imena()" [broj]="s.ucesnici.length" />
         <!-- fajlovi uz celu prezentaciju: link dok se studenti okupljaju (i na K) -->
         @if (trakaFajlova(); as fajlovi) { <app-fajlovi-traka [fajlovi]="fajlovi" /> }
       }
@@ -189,6 +200,24 @@ const PAMTI_CRTEZA = 4;
     }
     @if (s.qrPrikazan) {
       <div class="uz-okvir uz-scena-sloj">
+        @if (cekiranje(); as c) {
+          <section class="uz-platno uz-scena-qr uz-scena-qr--cekiranje" aria-label="QR kod za čekiranje">
+            <div class="uz-scena-qr-kod uz-scena-qr-mesto">
+              <app-qr-kod [tekst]="qrSadrzaj()" [velicina]="900" />
+              @if (!qrSadrzaj()) { <p class="uz-scena-qr-ucitava" role="status">Učitavam QR…</p> }
+            </div>
+            <div class="uz-scena-qr-info" data-cekiranje>
+              <p class="uz-scena-qr-poziv">Skeniraj QR telefonom da potvrdiš prisustvo</p>
+              <p class="uz-scena-qr-cekirano" data-cekirano>Čekirano: <strong>{{ c.broj }}</strong></p>
+              @if (c.datum) {
+                <p class="uz-scena-qr-datum" role="alert" data-drugi-datum>Ovo predavanje je od {{ c.datum }} Da li si hteo novo predavanje?</p>
+              }
+              @if (s.fajlovi; as fajlovi) {
+                <p class="uz-scena-qr-fajlovi" data-qr-fajlovi>Fajlovi za vežbu: <strong>{{ fajlovi.link }}</strong></p>
+              }
+            </div>
+          </section>
+        } @else {
         <section class="uz-platno uz-scena-qr" aria-label="QR kod za prijavu">
           <app-qr-kod class="uz-scena-qr-kod" [tekst]="qrSadrzaj()" [velicina]="900" />
           <div class="uz-scena-qr-info">
@@ -199,6 +228,7 @@ const PAMTI_CRTEZA = 4;
             }
           </div>
         </section>
+        }
       </div>
     }
     @if (s.ekran !== 'NORMALAN') {
@@ -217,9 +247,14 @@ const PAMTI_CRTEZA = 4;
 export class PublikaScenaComponent {
   readonly stanje = input.required<NastavnickoStanje>();
   readonly joinLink = input.required<string>();
-  /** Sadržaj QR-a (`IzvodjenjeStore.qrLink`: link čekiranja za izvođenje sa predavanja); prazno = `joinLink`. Tekst ostaje kod. */
+  /**
+   * Sadržaj QR-a (`IzvodjenjeStore.qrLink`). Bez `cekiranje`: prazno = `joinLink`, tekst je kod. Uz `cekiranje` (izvođenje sa
+   * predavanja) to je samo link čekiranja; prazno znači da tokena još nema (mesto za QR i „Učitavam QR…”, nikad ulaz kodom).
+   */
   readonly qrLink = input<string>('');
-  protected readonly qrSadrzaj = computed(() => this.qrLink() || this.joinLink());
+  /** `IzvodjenjeStore.cekiranjeQr`: izvođenje sa predavanja ima jedan QR, čekiranje (prijava i `Q`); `null` = ulaz kodom. */
+  readonly cekiranje = input<CekiranjeQr | null>(null);
+  protected readonly qrSadrzaj = computed(() => (this.cekiranje() ? this.qrLink() : this.qrLink() || this.joinLink()));
   protected readonly naslovRanga = computed(() => this.stanje().rangPrikaz === 'PREDAVANJE' ? 'Rang predavanja' : 'Rang-lista');
   /** Natpis u uglu ranga: koja prezentacija, ili koje predavanje (Shift+L). */
   protected readonly ugaoRanga = computed(() => {
@@ -360,7 +395,8 @@ export class PublikaScenaComponent {
     if (!s.fajlovi || (s.prikaz !== 'SLAJD' && s.prikaz !== 'PRIJAVA')) return null;
     return (s.fajloviNaTabli ?? s.prikaz === 'SLAJD') ? s.fajlovi : null;
   });
-  protected readonly kodTraka = computed<KodTraka>(() => ({ host: this.host(), kod: this.stanje().izvodjenje.kod }));
+  protected readonly kodTraka = computed<KodTraka | null>(() =>
+    this.stanje().izvodjenje.predavanje ? null : { host: this.host(), kod: this.stanje().izvodjenje.kod });
 
   protected krajPrelaza(kljuc: number): void {
     this.zavrsen.set(kljuc);
