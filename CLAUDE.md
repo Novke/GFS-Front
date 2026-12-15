@@ -195,7 +195,8 @@ the front only routes and shows.
 - **Teacher session** (`core/auth/`): `SesijaStore` (root; `proveri()` = one shared `GET api/auth/ja`, success cached; 401
   `odjavljen`, network/5xx `nepoznato` and the route loads anyway, so a deploy does not log anybody out; `ponisti()`),
   `AuthApi` (`api/auth/*`), `nastavnikGuard` (`canMatch`) **per route**: on the shell route and on every teacher route
-  outside it (the five `ProjectorLayout` routes: lecture projector, onboarding QR, publika, konzola, daljinski; the two
+  outside it (the `ProjectorLayout` routes: lecture Ekran (the old `predavanja/:id/projektor` only redirects to it), onboarding QR,
+  publika, konzola, daljinski, test projector, lecture board; the two
   legacy `onboarding/:id[/qr]` redirects in `legacy-redirects.ts`). Without a session it returns a `UrlTree` to
   `/prijava?nazad=<nazadIzUrla(url)>`. **No guard** on `upis`, `uzivo`, `nalog`, `prijava` (and later `render/slajd`); a new
   teacher route outside the shell must get `canMatch: [nastavnikGuard]` (`app.routes.spec.ts` lists the guarded URLs).
@@ -365,18 +366,24 @@ lecture not finished) and writes the PRISUSTVO activity; the front only shows th
 - **Token and link:** `GET api/predavanja/{id}/cekiranje` (teacher, `core/api/cekiranje.api.ts`, always `LOCAL_ERRORS`) returns
   `{token, vaziDoMs, serverVremeMs, datumNijeDanas, cekirani[]}`; the token is `<predavanjeId>.<22 chars>`, changes every 10 s and
   is `null` for a finished lecture. `linkCekiranja(token)` = `new URL('nalog/cas/' + token, document.baseURI)`. The secret never
-  reaches the front. `CekiranjeApi` is in `core` because the lecture projector, the lecture page and Uživo share it.
-- **Teacher screens:** the lecture projector (`predavanja/:id/projektor`, link "Čekiranje" on the lecture page) polls every 3 s
+  reaches the front. `CekiranjeApi` is in `core` because the lecture Ekran, the lecture page and Uživo share it.
+- **Teacher screens:** the lecture Ekran in its lecture mode (`predavanja/:id/ekran`, button "Ekran" on the lecture page, see
+  "Ekran predavanja"; the component is still `pages/predavanje-projektor.ts`, embedded with `[ugradjen]="true"`) polls every 3 s
   (`CEKIRANJE_MS`, only while the tab is visible, `exhaustMap`, an error keeps the last QR) and shows the QR as large as the screen height allows (right column `min(60vw, 100dvh - 120px)`, canvas 1080 px), and in the left column under the attendance number the
   instruction, "Čekirano: N" (count only, never names on the projector) and the address and, when `datumNijeDanas`, "Ovo predavanje je od … Da li si
   hteo novo predavanje?". The lecture page polls every 5 s (`OSVEZAVANJE_DETALJA_MS`) while live: the "Čekirani" panel
   (`ui/cekirani-panel`: time, "kasnio" after 15 min, "isti telefon kao X") and `PredavanjeStore.osvezi()`, which merges server
   activities only into rows without pending saves (per-student confirmation counters snapshotted at request time), so a check-in
-  appears in the grid without overwriting a teacher's click. Uživo: while the run belongs to a lecture and the join screen or the
-  Q overlay is shown, `IzvodjenjeStore` polls the same endpoint every 3 s (`QR_CEKIRANJE_MS`) and `qrLink` becomes the check-in
-  link (the QR content only; the printed text stays the short join link). A lecture from another day (`datumNijeDanas`) keeps the
-  join QR, so the board never checks students into an old lecture without the projector's warning. Console and remote show "čekirano N"; the answer count
-  is `N / max(brojOcekivanih ?? ucesnici, brojOdgovora)`.
+  appears in the grid without overwriting a teacher's click. Uživo: a run that belongs to a lecture has **one QR, the check-in**
+  (spec `2026-12-15-ekran-predavanja-design.md`): while the join screen or the Q overlay is shown, `IzvodjenjeStore` polls the same
+  endpoint every 3 s (`QR_CEKIRANJE_MS`), `qrLink` is the check-in link (`''` until the first token, the QR then says "Učitavam QR…";
+  a failed request keeps the last token) and `cekiranjeQr` (`{broj, datum}`) switches `prijava-ekran` and the Q overlay to the
+  check-in look ("Skeniraj QR telefonom da potvrdiš prisustvo", "Čekirano: N", "U prezentaciji: N"), **without the join code or
+  link**; a lecture from another day shows the QR with the warning "Ovo predavanje je od … Da li si hteo novo predavanje?" (same as
+  the Ekran). The strip "…/uzivo · kod …" on slides (`kodTraka`) is hidden for lecture runs. A run without a lecture keeps the join
+  QR and code. Since the backend rule of the same branch (GFSSystem `UcesnikService`) a run of a lecture admits only a signed-in
+  student who is "on the class" (check-in in the last 5 h or any activity on the lecture), so a join code alone would not help a
+  student anyway. Console and remote show "čekirano N"; the answer count is `N / max(brojOcekivanih ?? ucesnici, brojOdgovora)`.
 - **Student `/nalog/cas` and `/nalog/cas/:token`** (`features/nalog/pages/cas.page.ts`, public, `CasApi` = only
   `api/public/nalog/cas`, `/skeniraj`, `/potvrdi`, all `LOCAL_ERRORS`): with a token the address is replaced by `/nalog/cas` at once
   (`Location.replaceState`, the token stays in no history), then `POST skeniraj`. A signed-in student gets the lecture state; a
@@ -419,6 +426,48 @@ lecture not finished) and writes the PRISUSTVO activity; the front only shows th
   prezentaciju", the "Predavanje je u toku" strip and Čas view, axe in day mode, projector QR changes and shows no names, a finished
   lecture has no QR and no request). The mock's `cekiranje.uToku` is set by the test. The mock (`MockApi.cekiranje`) returns a new token on every `GET predavanja/:id/cekiranje`
   so the test sees the change without waiting 10 s.
+
+## Ekran predavanja (one projector window for the whole class)
+
+Branch `feature/ekran-predavanja` in GFSSystem and GFS-Front (2026-12-15). Spec `docs/superpowers/specs/2026-12-15-ekran-predavanja-design.md`
+in `Novke/GFS-deploy`, plan next to it. Before it a class needed two or three projector windows (the lecture projector with the check-in QR,
+the run's `publika`, the board's audience) and the teacher alt-tabbed between them; now the lecture page has one button **"Ekran"**
+(`data-ekran`) that opens one window which shows the right thing by itself and never reloads (fullscreen stays).
+- **Route and modes:** `predavanja/:id/ekran` (`features/predavanja/pages/ekran-predavanja.ts`, `EkranPredavanja`, `ProjectorLayout` with
+  `celaStrana` and `projekcija`, `nastavnikGuard`, title "Ekran"); `predavanja/:id/projektor` only redirects here (old links and open tabs).
+  Host attribute `data-rezim` = the mode, priority **run > board > lecture** (`rezimEkrana` in `data-access/ekran.pravila.ts`):
+  `izvodjenje` = the embedded `app-publika [izvodjenjeId]` (slides, questions, Home/Q with the check-in QR, polls over the slide);
+  `tabla` = `app-tabla-publika [predavanjeId]` plus `app-anketa-projektor` over it; `predavanje` = `app-predavanje-projektor [ugradjen]`
+  (title, attendance, check-in QR, poll instead of the QR; embedded = no back link, Esc ignored, toolbar hidden in fullscreen, "Pun ekran").
+- **Which run:** `GET izvodjenja?predavanjeId=<id>` (`PrezentacijePredavanjaApi.izvodjenja`) every 3 s (`EKRAN_PROVERA_MS`), one request at
+  a time, only while the window is visible and at once on `visibilitychange`; `aktivnoIzvodjenje` takes the newest `AKTIVNO`. Plus the
+  channel (below): a console of the same browser reports its run at once; `posleUpita` keeps such a hint for `NAGOVESTAJ_MS` (8 s) even when
+  the query does not list it yet, after that the server wins. When the embedded publika sees `ZAVRSENO` it emits `zavrseno({id,
+  krajNaPlatnu})`: the Ekran keeps the podium or "Hvala!" on the wall for `KRAJ_NA_EKRANU_MS` (20 s) when the run ended from the end
+  screen (`krajNaPlatnu`), otherwise it returns at once, then polls again (a next run may already be running); a new run replaces the end
+  screen immediately. Finished runs are remembered (`zavrsena`), so a late query answer or hint never brings one back.
+- **Channel** (`core/ekran/kanal-ekrana.ts`, `BroadcastChannel('gfs-ekran-<predavanjeId>')`, `PorukaEkrana` = `{tip: 'izvodjenje', id}` |
+  `{tip: 'tabla', prikazana}` | `{tip: 'pitaj'}`): the Ekran sends `pitaj` when it opens; sources answer it with their current message.
+  Sources use `core/ekran/javljanje-ekranu.ts` `javljajEkranu(signal, naOdlasku?)` (injection context): it opens the channel for the
+  signal's lecture, sends on every change, answers `pitaj`, sends `naOdlasku` on `pagehide`, lecture change and destroy, and resends on a
+  bfcache `pageshow`. The console reports an `AKTIVNO` run that has a lecture (`zaEkran` in `konzola.page.ts`); the board reports
+  `{tip: 'tabla', prikazana: naEkranu()}` and `prikazana: false` on leaving. `BroadcastChannel` reaches every same-origin tab, so the
+  switch works however the console or board was opened.
+- **Opening and focusing:** the Ekran sets `window.name = 'gfs-publika'` (`PROZOR_PUBLIKE`); "Ekran" on the lecture page, "Otvori Ekran"
+  in the console (the console's button says "Otvori Ekran" for a lecture run, `nazivPublike`, and "Otvori publiku" otherwise; both use
+  `IzvodjenjeStore.publikaLink`, which is the Ekran URL for a lecture run) and on the board (`P`) all call `otvoriIliFokusiraj(url,
+  'gfs-publika', 'popup')`, which only focuses a window already at that URL. Finding a window by name works only inside one browsing
+  context group, and `target="_blank"` implies `noopener` (a new group): so the lecture page's "Tabla" link, the "Tabla sa ovog časa"
+  thumbnail and "Nastavi" carry `rel="opener"` (same origin, no tabnabbing risk), and the console opened by "Pokreni prezentaciju" comes
+  from `window.open` of the lecture page. A tab opened any other way (typed address, bookmark) opens a second Ekran window instead of
+  focusing the first; both work, because the switch itself goes over the channel and the query.
+- **Keys:** `F` toggles fullscreen only in the lecture mode; in a run and on the board the embedded pages handle their own keys.
+- **Tests:** unit specs next to each file (`ekran.pravila`, `ekran-predavanja` with stubbed children, `LazniKanal` and fake timers,
+  `kanal-ekrana`, `javljanje-ekranu` through the console and board specs, publika input/output, scene check-in QR); e2e
+  `e2e/ekran-predavanja.spec.ts` (button opens and refocuses without reload, old address redirects, run on the lecture with one QR and no
+  code strip and the return after the end, console of the same group switches the Ekran over the channel alone and its "Otvori Ekran"
+  only focuses, "Nastavi" and "Tabla" focus too, board shown and hidden, run beats board, axe day). `lazniBroker` / `nastavnickiBroker`
+  also take a `BrowserContext`, so popups opened by the page get the fake STOMP broker too.
 
 ## Raspored i najava odsustva (timetable, absence announcements)
 
@@ -793,7 +842,8 @@ over STOMP; teacher commands are REST.
   `javno.api`); `uzivo-putanje.ts`: the only path builders; `uzivo.routes.ts`: route children.
 - Layouts (paths unchanged since the first release, they may be printed as QR codes): `prezentacije`, `prezentacije/:id`,
   `prezentacije/:id/izvodjenja` and `izvodjenja/:id/pregled` in the shell; `izvodjenja/:id/publika|konzola|daljinski` and the
-  lecture board `predavanja/:id/tabla` and `predavanja/:id/tabla/publika` (see "Crtanje u izvođenju") in `ProjectorLayout`;
+  lecture board `predavanja/:id/tabla` and `predavanja/:id/tabla/publika` (see "Crtanje u izvođenju") and the lecture Ekran
+  `predavanja/:id/ekran` (see "Ekran predavanja") in `ProjectorLayout`;
   `uzivo`, `uzivo/:kod` in `PublicLayout`. The last two layouts get `data: { celaStrana: true }` (no
   content frame), because these pages draw the whole screen themselves. `daljinski` also gets `pratiRezim: true`
   (`ProjectorLayout` then drops `.rezim-dan`, so the phone follows day/night); projector and console stay day.
@@ -1545,10 +1595,13 @@ Spec `docs/superpowers/specs/2026-11-23-crtanje-uzivo-design.md` and plan `docs/
   "Slajd N" / "Slajd N, bela pozadina" / "Obrisan slajd"; click opens a large view dialog. No card without drawings.
 - **Lecture board** (`features/predavanja`): "Tabla" next to "Pokreni prezentaciju" on a live lecture opens `predavanja/:id/tabla` in a
   new tab (`pages/tabla-predavanja.ts`, one lazy `loadChildren` entry `tabla.routes.ts` because of the initial budget): header
-  "Tabla · <predmet>, predavanje <datum>" (`ui/tabla.ts`), "Otvori publiku" (`P`, window `gfs-tabla`, so it never replaces a run's
-  audience window), "Otvori na monitoru", "Ceo ekran" (`F`); white page and drawing at once, keys `1`-`7`, `Ctrl+Z`/`Ctrl+Y`, `Esc`
+  "Tabla · <predmet>, predavanje <datum>" (`ui/tabla.ts`), "Otvori Ekran" (`P`, `data-otvori-ekran`: opens or only focuses the
+  lecture Ekran in window `gfs-publika`), "Skloni sa Ekrana" / "Prikaži na Ekranu" (`data-na-ekranu`, `aria-pressed`; the board
+  reports `{tip: 'tabla', prikazana}` on the Ekran channel through `core/ekran/javljanje-ekranu`, `prikazana: false` on `pagehide`
+  and destroy), "Otvori na monitoru", "Ceo ekran" (`F`); white page and drawing at once, keys `1`-`7`, `Ctrl+Z`/`Ctrl+Y`, `Esc`
   cancels a stroke. No STOMP: `GET/PUT predavanja/{id}/tabla`. The audience `predavanja/:id/tabla/publika` (`pages/tabla-publika.ts`,
-  reads `:id` from the parent route) uses the channel while the board's pulse arrives, otherwise asks `GET ?posle=<verzija>` every
+  reads `:id` from the parent route, or the input `predavanjeId` inside the Ekran; the route stays for an old open window) uses the
+  channel while the board's pulse arrives, otherwise asks `GET ?posle=<verzija>` every
   3 s while visible (204 = unchanged) and at once after sleep. The lecture page shows "Tabla sa ovog časa" (`ui/tabla-casa.ts`) when the
   saved board is not empty (re-read when the tab is shown again); its link reopens the board, also on a finished lecture.
 - **Keys** (`tastatura.ts`, help `pages/pomoc-precice.dialog.ts`): `D` = drawing (console only; the audience ignores it),
@@ -1835,7 +1888,7 @@ mockup `mockups/2026-11-23-brza-anketa/` next to it. Anonymous to the teacher: n
   depend on the filter. **`KontekstAnkete.samoIstorija`** (lecture page of a **finished** lecture, button `data-ankete-istorija` "Ankete"):
   the panel opens straight on Istorija, there is no start screen, no shortcuts and no launching (`mogucnosti` returns nothing and a message,
   "Pokreni ponovo" is hidden, on a phone Back goes only from results to the list).
-- **Projectors:** `ui/anketa-projektor.component.ts` (uživo `publika` and `predavanja/:id/projektor`) polls `aktivne?predavanjeId=` every
+- **Projectors:** `ui/anketa-projektor.component.ts` (uživo `publika` and the lecture Ekran in its lecture and board modes) polls `aktivne?predavanjeId=` every
   2 s while visible, never shows an error; bars only when `rezultatPrikazan`, otherwise question, options and "N glasova". On `publika`
   it is a window over the slide; the lecture projector uses `[ugradjen]="true"` (host `display: contents`, the card is a grid item) and
   puts it in the right column instead of the check-in QR (`prikazana()` via `viewChild`), which comes back when the poll leaves.
@@ -2048,7 +2101,7 @@ empty presentation stayed behind. The fix is one mechanism, not a guard per call
   work, and at most once towards the same release within 5 min (`sessionStorage` `gfs.izdanje.osvezavanje`), so a cache or proxy
   that keeps serving the old page cannot loop. `IzdanjeTraka` (in `AppComponent`) shows "Dostupna je nova verzija GFS-a."
   with "Osveži" (plain reload; the browser asks when there is unsaved work) and "Kasnije" (hidden until an even newer release); not
-  on routes with `data: { projekcija: true }` (lecture projector, onboarding QR, uživo audience), which are seen on the wall.
+  on routes with `data: { projekcija: true }` (lecture Ekran, onboarding QR, uživo audience), which are seen on the wall.
 - **Everything of it lives in the initial bundle** (+6 974 B; the budget became 800 000 B): a stale tab cannot load any lazy chunk,
   so nothing here may be lazy, and nothing here may import a feature. Do not "optimise" it into a `@defer` or a dynamic import.
 - **A flow that creates something before it needs a lazy chunk** must load the chunk first: "Nova prezentacija" -> "Iz PowerPointa"
