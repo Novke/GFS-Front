@@ -174,13 +174,14 @@ describe('meriFormule (MERA_FORMULE, nastavnički prikazi)', () => {
     }
   }
 
-  it('nelinearna širina markupa (re-recenzija 3, Critical 1): najviše jedna korekcija, pa 20 merenja bez upisa', async () => {
-    // kao MathLive: oko k = 0,9 širina skače (0,904 -> 321 px, 0,917 -> 336 px); okvir 310 px, rezerva 6 px
+  it('nelinearna širina markupa (re-recenzija 3, Critical 1): korak nadole u istom prolazu, pa 20 merenja bez upisa', async () => {
+    // kao MathLive: oko k = 0,9 širina skače (0,904 -> 321 px, 0,917 -> 336 px); okvir 310 px, rezerva 6 px.
+    // Bez ijednog javljanja `ResizeObserver`-a: upis k ne menja širinu bloka, pa ga pregledač ne bi ni javio (14.12.2026:
+    // kad je korak čekao sledeći događaj, formula je posle kasnog fonta ostajala odsečena)
     const w = (k: number) => 330 * k + (k > 0.85 && k < 0.95 ? 30 : 0);
     const { fixture, upisano, upisa } = napravi(NastavnickiOkvir, 'p', w, () => 310);
     await stabilno(fixture);
-    expect(Number(upisano())).toBeCloseTo(304 / 330, 3); // iz mere pri k = 1
-    await merenja(fixture, 1); // ista širina okvira: formula prelazi -> jedan korak nadole
+    expect(upisa(), 'k iz mere pri k = 1 (prelazi), pa jedan korak nadole').toBe(2);
     const posle = Number(upisano());
     expect(posle).toBeLessThan(304 / 330);
     expect(w(posle)).toBeLessThanOrEqual(310); // konačno stanje ne prelazi ivicu

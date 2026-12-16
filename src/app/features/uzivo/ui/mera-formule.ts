@@ -13,6 +13,9 @@ import type { MeraFormule } from './tekst-formule.component';
  * širina sadržaja bloka, `font-size` teksta i epoha fontova. Samo promena ulaza (>= 0,5 px, novi fontovi) računa k iznova,
  * od mere pri k = 1 (simetrično, raste ili pada), uz najviše `MAX_KOREKCIJA` koraka nadole dok formula zaista prelazi
  * ivicu. Isti ulaz (npr. `ResizeObserver` posle sopstvenog upisa) ne upisuje ništa, osim tih koraka nadole.
+ * Koraci nadole idu odmah, u istom prolazu (14.12.2026): blok ima stalnu širinu, pa upis k ne menja njegovu veličinu i
+ * `ResizeObserver` posle njega ne javlja ništa. Kad su koraci čekali sledeći događaj, formula je ostajala odsečena (17 px na
+ * projektoru 1366) ako je poslednji događaj bio `loadingdone` kasnog KaTeX fonta (e2e `uzivo-formule-tekst`, pad na CI-ju).
  * Blok mora imati širinu koja ne zavisi od formule (provereno: tekst pitanja `flex: 1`, pločica `flex: 1` u
  * `minmax(0, 1fr)`, blok teksta rezultata `flex: 1 1 0` posle značke u ćeliji `minmax(0, 1fr)`, pregled izvođenja blok); i
  * kad ne bi, formula koja pri k = 1 ne prelazi ostaje na k = 1, pa okvir koji se skuplja na sadržaj ne pravi spiralu.
@@ -109,8 +112,10 @@ function upisi(el: HTMLElement, k: number): void {
 
 /**
  * Posle crtanja (faza `mixedReadWrite`, posle upisa markupa). Jedan prolaz: (1) čitanja za sve formule; (2) formule sa
- * novim ulazom se vraćaju na k = 1; (3) njihova čitanja pri k = 1; (4) svi upisi. Najviše dva prinudna rasporeda po prolazu,
- * nikad naizmenično po formuli. Ponovo meri na `ResizeObserver` trenutnih blokova i na `document.fonts` `loadingdone`.
+ * novim ulazom se vraćaju na k = 1; (3) njihova čitanja pri k = 1; (4) svi upisi; (5) najviše `MAX_KOREKCIJA` krugova: čitanja
+ * upisanih formula, pa koraci nadole za one koje i dalje prelaze. Najviše dva prinudna rasporeda po prolazu, plus jedan po
+ * krugu korekcije (samo dok neka formula prelazi), nikad naizmenično po formuli. Ponovo meri na `ResizeObserver` trenutnih
+ * blokova i na `document.fonts` `loadingdone`.
  */
 export const meriFormule: MeraFormule = (host, spremno) => {
   const preracun = signal(0);
@@ -152,19 +157,30 @@ export const meriFormule: MeraFormule = (host, spremno) => {
       nove.forEach((m) => m.el.style.removeProperty('--uz-formula-k'));
       const pri1 = nove.map((m) => izmeri(m.el) ?? m);
       // (4) upisi
+      let upisane: HTMLElement[] = [];
       for (const m of pri1) {
         // formula koja pri k = 1 ne prelazi ostaje cela (i u okviru koji se skuplja na sadržaj: bez spirale)
         const k = m.prelazi ? koeficijentFormule(m.sirinaMarkupa, m.raspolozivo, MIN_K_FORMULE) : 1;
         stanja.set(m.el, { sirina: m.sirina, fs: m.fs, fontovi, korekcija: 0 });
         upisi(m.el, k);
+        if (k < 1) {
+          upisane.push(m.el);
+        }
       }
-      for (const m of iste) {
+      const korak = (m: Mera): boolean => {
         const s = stanja.get(m.el)!;
         const stari = trenutniK(m.el);
-        if (m.prelazi && s.korekcija < MAX_KOREKCIJA && stari > MIN_K_FORMULE) {
-          s.korekcija++;
-          upisi(m.el, korakNadole(stari, m.sirinaMarkupa, m.raspolozivo, MIN_K_FORMULE));
+        if (!m.prelazi || s.korekcija >= MAX_KOREKCIJA || stari <= MIN_K_FORMULE) {
+          return false;
         }
+        s.korekcija++;
+        upisi(m.el, korakNadole(stari, m.sirinaMarkupa, m.raspolozivo, MIN_K_FORMULE));
+        return true;
+      };
+      upisane.push(...iste.filter(korak).map((m) => m.el));
+      // (5) koraci nadole odmah: upis k ne menja veličinu bloka, pa ga `ResizeObserver` ne bi javio
+      for (let krug = 0; krug < MAX_KOREKCIJA && upisane.length > 0; krug++) {
+        upisane = upisane.map(izmeri).filter((m): m is Mera => !!m && korak(m)).map((m) => m.el);
       }
     },
   });

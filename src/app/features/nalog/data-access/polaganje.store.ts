@@ -176,6 +176,12 @@ export const PolaganjeStore = signalStore(
       for (const z of p.zadaci ?? []) {
         const lok = store.zadaci()[z.zadatakId];
         const server = z.uneto ?? {};
+        if (lok && z.rev < lok.rev) {
+          // zastareo odgovor: čitanje je server obradio pre čuvanja koje je već potvrđeno (rev na serveru samo raste), pa bi
+          // vratilo prazno ili staro polje na ekran i stari rev; sledeća izmena bi tada izgubila i ono što je server već sačuvao
+          zadaci[z.zadatakId] = lok;
+          continue;
+        }
         if (lok && lok.status !== 'cisto') {
           // lokalno neposlato ili u letu: zadrži uneto, samo novi rev
           zadaci[z.zadatakId] = { ...lok, rev: Math.max(lok.rev, z.rev), sacuvano: z.sacuvano ?? lok.sacuvano };

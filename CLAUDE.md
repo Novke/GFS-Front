@@ -788,7 +788,8 @@ over STOMP; teacher commands are REST.
   `loadingdone`). MathLive's markup width is **not linear** in k, so k is computed only when the formula's **input** changes
   (block content width or font size by >= 0.5 px, or new fonts): from the measure at k = 1 (stays 1 when it does not overflow
   there, so a frame that shrinks to its content cannot spiral), then at most `MAX_KOREKCIJA` (2) steps down while it really
-  overflows, then nothing; the same input (e.g. the `ResizeObserver` callback after its own write) writes nothing. The earlier
+  overflows, all in the **same pass** (writing k does not change the block's size, so no `ResizeObserver` callback would bring
+  the next step; when steps waited for the next event, a formula stayed clipped by 17 px after a late KaTeX font), then nothing; the same input (e.g. the `ResizeObserver` callback after its own write) writes nothing. The earlier
   "grow while it fits, shrink when it overflows" rule oscillated ~60 times a second; `uzivo-formule-tekst.spec.ts` counts style
   writes during 1 s of rest after resizing (900-1920 px, tiles and results) and expects 0. `meriFormule` is provided through the
   token `MERA_FORMULE` **only** by `slajd-prikaz`, `pitanje-plocice`,
