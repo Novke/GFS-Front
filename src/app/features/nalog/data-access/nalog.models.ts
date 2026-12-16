@@ -59,6 +59,8 @@ export interface StudentJa {
    * stalno piše „Prijavljen: Ime · Nisi ti? Odjavi“. Stari backend ga ne šalje.
    */
   nacin?: NacinPrijave;
+  /** Vokativ imena za pozdrav, već rešen (inače ime); stari backend ga ne šalje. */
+  vokativ?: string | null;
 }
 
 /** `POST api/public/nalog/pomoc`: uvek "Javili smo nastavniku." (stvarno obaveštenje najviše 1/h po indeksu). */

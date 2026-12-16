@@ -26,11 +26,12 @@ export interface StudentDialogCfg {
   student?: StudentInfo | null;
 }
 
-type Polje = 'grupaId' | 'ime' | 'prezime' | 'indeks' | 'godina' | 'email' | 'brojTelefona' | 'datumRodjenja' | 'opstina';
+type Polje = 'grupaId' | 'ime' | 'vokativ' | 'prezime' | 'indeks' | 'godina' | 'email' | 'brojTelefona' | 'datumRodjenja' | 'opstina';
 
 const LABELE: Record<Polje, string> = {
   grupaId: 'Grupa',
   ime: 'Ime',
+  vokativ: 'Vokativ',
   prezime: 'Prezime',
   indeks: 'Indeks',
   godina: 'Godina upisa',
@@ -82,6 +83,12 @@ const prazno = (v: string | null | undefined): string | null => v?.trim() || nul
               <mat-label>Ime</mat-label>
               <input matInput id="ime" formControlName="ime" maxlength="60" autocomplete="off" data-ime />
               @if (poruka('ime'); as m) { <mat-error>{{ m }}</mat-error> }
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Vokativ (za pozdrav)</mat-label>
+              <input matInput id="vokativ" formControlName="vokativ" maxlength="40" autocomplete="off" data-vokativ />
+              <mat-hint>Npr. Ivane, Savo. Prazno = pozdrav imenom.</mat-hint>
+              @if (poruka('vokativ'); as m) { <mat-error>{{ m }}</mat-error> }
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Prezime</mat-label>
@@ -165,6 +172,7 @@ export class StudentDialog implements OnInit {
         Validators.required,
       ),
       ime: new FormControl(s?.ime ?? '', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
+      vokativ: new FormControl(s?.vokativ ?? '', { nonNullable: true, validators: [Validators.maxLength(40)] }),
       prezime: new FormControl(s?.prezime ?? '', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
       indeks: new FormControl(s?.indeks ?? '', {
         nonNullable: true,
@@ -223,6 +231,7 @@ export class StudentDialog implements OnInit {
     const v = this.forma.getRawValue();
     const podaci = {
       ime: v.ime.trim(),
+      vokativ: prazno(v.vokativ),
       prezime: v.prezime.trim(),
       indeks: v.indeks.trim(),
       godina: v.godina as number,

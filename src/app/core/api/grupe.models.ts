@@ -21,6 +21,8 @@ export interface StudentInfo {
   indeks: string | null;
   brojTelefona: string | null;
   email: string | null;
+  /** Vokativ imena za pozdrav (do 40 znakova); `null` = nije unet. */
+  vokativ?: string | null;
   datumRodjenja: string | null;
   opstina: string | null;
 }
@@ -37,6 +39,8 @@ export interface CreateStudentCmd {
   indeks: string;
   brojTelefona: string | null;
   email: string | null;
+  /** Vokativ imena za pozdrav (do 40 znakova); `null` = nije unet. */
+  vokativ?: string | null;
   datumRodjenja: string | null;
   opstina: string | null;
 }
@@ -52,6 +56,8 @@ export interface UpdateStudentCmd {
   indeks: string;
   godina: number;
   email: string | null;
+  /** Vokativ imena za pozdrav (do 40 znakova); `null` = nije unet. */
+  vokativ?: string | null;
   brojTelefona: string | null;
   datumRodjenja: string | null;
   opstina: string | null;

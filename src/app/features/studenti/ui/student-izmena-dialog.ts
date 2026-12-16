@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@ang
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatOption, MatSelect } from '@angular/material/select';
@@ -25,11 +25,12 @@ export interface StudentIzmenaCfg {
   grupaId: number | null;
 }
 
-type ImeKontrole = 'grupa' | 'ime' | 'prezime' | 'indeks' | 'godina' | 'email' | 'telefon' | 'datum' | 'opstina';
+type ImeKontrole = 'grupa' | 'ime' | 'vokativ' | 'prezime' | 'indeks' | 'godina' | 'email' | 'telefon' | 'datum' | 'opstina';
 
 const LABELE: Record<ImeKontrole, string> = {
   grupa: 'Grupa',
   ime: 'Ime',
+  vokativ: 'Vokativ',
   prezime: 'Prezime',
   indeks: 'Indeks',
   godina: 'Godina upisa',
@@ -52,7 +53,7 @@ const prazno = (v: string): string | null => v.trim() || null;
   selector: 'app-student-izmena-dialog',
   imports: [
     ErrorPanel, FormErrorBanner, MatButton, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle, MatError,
-    MatFormField, MatInput, MatLabel, MatOption, MatProgressSpinner, MatSelect, ReactiveFormsModule,
+    MatFormField, MatHint, MatInput, MatLabel, MatOption, MatProgressSpinner, MatSelect, ReactiveFormsModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -84,6 +85,14 @@ const prazno = (v: string): string | null => v.trim() || null;
                 <mat-label>Ime</mat-label>
                 <input matInput formControlName="ime" maxlength="60" autocomplete="off" data-ime />
                 @if (poruka('ime'); as m) {
+                  <mat-error>{{ m }}</mat-error>
+                }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Vokativ (za pozdrav)</mat-label>
+                <input matInput formControlName="vokativ" maxlength="40" autocomplete="off" data-vokativ />
+                <mat-hint>Npr. Ivane, Savo. Prazno = pozdrav imenom.</mat-hint>
+                @if (poruka('vokativ'); as m) {
                   <mat-error>{{ m }}</mat-error>
                 }
               </mat-form-field>
@@ -169,6 +178,7 @@ export class StudentIzmenaDialog implements OnInit {
   protected readonly forma = new FormGroup({
     grupa: new FormControl<number | null>(this.cfg.grupaId, Validators.required),
     ime: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
+    vokativ: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(40)] }),
     prezime: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
     indeks: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(2), Validators.maxLength(20)] }),
     godina: new FormControl<number | null>(null, [Validators.required, Validators.min(2000), Validators.max(2100)]),
@@ -209,6 +219,7 @@ export class StudentIzmenaDialog implements OnInit {
     this.imeStudenta.set([s.ime, s.prezime].filter(Boolean).join(' ') || 'Student');
     this.forma.patchValue({
       ime: s.ime ?? '',
+      vokativ: s.vokativ ?? '',
       prezime: s.prezime ?? '',
       indeks: s.indeks ?? '',
       grupa: s.grupaId ?? this.cfg.grupaId,
@@ -243,6 +254,7 @@ export class StudentIzmenaDialog implements OnInit {
     const cmd: UpdateStudentCmd = {
       grupaId: v.grupa as number,
       ime: v.ime.trim(),
+      vokativ: v.vokativ.trim(),
       prezime: v.prezime.trim(),
       indeks: v.indeks.trim(),
       godina: v.godina as number,

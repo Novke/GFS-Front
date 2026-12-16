@@ -34,7 +34,7 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
     <app-nalog-okvir naslov="Studentski portal">
       @if (ja(); as s) {
         <section class="pozdrav" aria-labelledby="pozdrav-naslov" data-pozdrav>
-          <h2 id="pozdrav-naslov">Zdravo, {{ s.ime }}!</h2>
+          <h2 id="pozdrav-naslov">Zdravo, {{ s.vokativ || s.ime }}!</h2>
           <p class="uvod">Dobro došli na studentski portal: časovi, predmeti, vežbanje i ocene na jednom mestu.</p>
           @if (grupa(); as g) {
             <p class="grupa">{{ g }}</p>
