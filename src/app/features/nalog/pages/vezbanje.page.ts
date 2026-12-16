@@ -8,7 +8,9 @@ import { VrednostPolja } from '../../uzivo/ui/polja-zadatka';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import { ProveraVezbanja, RazlogIzvlacenja, ResenjeVezbanja, TipVezbanja, ZadatakVezbanja } from '../data-access/portal.models';
+import { adresaPredmeta, jeSegmentPredmeta } from '../data-access/adresa-predmeta';
 import { idIzRute, nivoIzUpita, nivoZaCitac, putanjaPrijave, status, ucinak, zvezdice } from '../data-access/portal.pravila';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
@@ -17,11 +19,13 @@ import { VezbanjeUnos } from '../ui/vezbanje-unos.component';
 const NIJE_OTVOREN = 'Ovaj tip nije otvoren za vežbanje.';
 
 /**
- * Vežbanje jednog tipa (`/nalog/predmet/:id/vezbanje/:tipId[?nivo=1-3]`, spec studentskog dela 5.4): bez bodova, ceo tip
+ * Vežbanje jednog tipa (`/student/<predmet>/vezbanje/:tipId[?nivo=1-3]`, spec studentskog dela 5.4): bez bodova, ceo tip
  * (sve aktivne varijante, svi nivoi ili izabran nivo). `GET predmeti/{id}/vezbanje` daje naziv, put i broj zadataka po nivou
  * (tip koga nema u odgovoru nije otvoren grupi studenta: poruka, bez zahteva za zadatak), pa `POST vezbanje` izvlači zadatak
  * (server preskače poslednjih 5). "Proveri" i "Prikaži rešenje" idu preko id-ja pokušaja; tuđ ili zatvoren je 404.
- * 401 vodi na prijavu sa povratkom ovde. Promena nivoa izvlači novi zadatak tog nivoa.
+ * 401 vodi na prijavu sa povratkom ovde. Promena nivoa izvlači novi zadatak tog nivoa. `<predmet>` (šifra ili broj) razrešava
+ * spisak predmeta (`PredmetiStudenta`), a adresa se zamenjuje kanonskom (broj predmeta sa šifrom postaje šifra); predmet koji
+ * student nema je "Ovaj tip nije otvoren za vežbanje.", kao tip koga nema.
  *
  * Podaci o učenju (spec 4.2 i 4.3): svako izvlačenje kaže razlog (`PRVI` otvaranje, `NIVO` promena nivoa, `NOVI` dugme), pa
  * server zna koji je zadatak preskočen. Merač posete `VEZBANJE` (objekat = tip) nastaje posle prvog uspešnog izvlačenja (server
@@ -34,8 +38,8 @@ const NIJE_OTVOREN = 'Ovaj tip nije otvoren za vežbanje.';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-nalog-okvir naslov="Vežbanje">
-      @if (predmet(); as pid) {
-        <a class="nazad" [routerLink]="['/nalog/predmet', pid]">← Nazad na predmet</a>
+      @if (adresaNazad(); as nazad) {
+        <a class="nazad" [routerLink]="nazad">← Nazad na predmet</a>
       }
       @if (tip(); as t) {
         <h2>{{ t.naziv }}</h2>
@@ -102,8 +106,8 @@ const NIJE_OTVOREN = 'Ovaj tip nije otvoren za vežbanje.';
   `,
 })
 export class VezbanjePage implements OnInit {
-  /** `:id` (predmet) i `:tipId` iz rute, `?nivo=` iz upita (`withComponentInputBinding`). */
-  readonly id = input<string | null | undefined>(null);
+  /** `predmet` (šifra ili broj) i `:tipId` iz rute, `?nivo=` iz upita (`withComponentInputBinding`). */
+  readonly predmet = input<string | null | undefined>(null);
   readonly tipId = input<string | null | undefined>(null);
   readonly nivo = input<string | null | undefined>(null);
 
@@ -111,8 +115,14 @@ export class VezbanjePage implements OnInit {
   private readonly router = inject(Router);
   private readonly ucenjeApi = inject(UcenjeApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly predmeti = inject(PredmetiStudenta);
 
-  protected readonly predmet = computed(() => idIzRute(this.id()));
+  /** Razrešen predmet (`null` dok se razrešava ili kad ga student nema). */
+  private readonly predmetStudenta = signal<{ id: number; sifra?: string | null } | null>(null);
+  protected readonly adresaNazad = computed(() => {
+    const p = this.predmetStudenta();
+    return p ? adresaPredmeta(p) : null;
+  });
   private readonly tipIdBroj = computed(() => idIzRute(this.tipId()));
   protected readonly tip = signal<TipVezbanja | null>(null);
   protected readonly nijeOtvoren = signal(false);
@@ -148,14 +158,36 @@ export class VezbanjePage implements OnInit {
     this.ucitajTip();
   }
 
+  /** Predmet iz adrese (jednom; posle kanonske adrese strana ostaje ista), pa tip. */
   protected ucitajTip(): void {
-    const predmet = this.predmet();
+    const segment = this.predmet();
     const tipId = this.tipIdBroj();
     this.greska.set(null);
-    if (predmet === null || tipId === null) {
+    if (!jeSegmentPredmeta(segment) || tipId === null) {
       this.nijeOtvoren.set(true);
       return;
     }
+    const poznat = this.predmetStudenta();
+    if (poznat) {
+      this.ucitajTipPredmeta(poznat.id, tipId);
+      return;
+    }
+    this.zahtev?.unsubscribe();
+    this.zahtev = this.predmeti.razresi(segment!).subscribe({
+      next: p => {
+        if (p === null) {
+          this.nijeOtvoren.set(true);
+          return;
+        }
+        this.predmetStudenta.set(p);
+        this.predmeti.kanonizuj(`${adresaPredmeta(p)}/vezbanje/${tipId}`);
+        this.ucitajTipPredmeta(p.id, tipId);
+      },
+      error: (e: unknown) => this.neuspeh(e),
+    });
+  }
+
+  private ucitajTipPredmeta(predmet: number, tipId: number): void {
     this.zahtev?.unsubscribe();
     this.zahtev = this.api.vezbanje(predmet).subscribe({
       next: teme => {

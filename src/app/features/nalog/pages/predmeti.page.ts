@@ -5,15 +5,17 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { porukaGreske } from '../data-access/nalog.pravila';
-import { PortalApi } from '../data-access/portal.api';
+import { adresaPredmeta } from '../data-access/adresa-predmeta';
 import { PredmetStudenta } from '../data-access/portal.models';
 import { opisPredmeta, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
 /**
- * Tab **Predmeti** (`/nalog/predmeti`, spec studentskog dela 5.1 i 12.2): predmeti koje student sluša (sopstvena grupa i
+ * Tab **Predmeti** (`/student/predmeti`, spec studentskog dela 5.1 i 12.2): predmeti koje student sluša (sopstvena grupa i
  * grupe predavanja na kojima je bio), sa "Prisutan na x od y", brojem tipova za vežbanje i oznakom "Ocena objavljena".
- * Samo `GET api/public/nalog/predmeti`; 401 vodi na prijavu sa povratkom ovde.
+ * Samo `GET api/public/nalog/predmeti` (uvek svež, i pamti ga `PredmetiStudenta` za adrese predmeta); 401 vodi na prijavu sa
+ * povratkom ovde. Kartica vodi na `/student/<šifra>` (predmet bez šifre: `/student/<id>`).
  */
 @Component({
   selector: 'app-predmeti-page',
@@ -29,7 +31,7 @@ import { NalogOkvir } from '../ui/nalog-okvir.component';
           <ul class="predmeti">
             @for (p of lista; track p.id) {
               <li>
-                <a class="predmet" [routerLink]="['/nalog/predmet', p.id]" [attr.data-predmet]="p.id">
+                <a class="predmet" [routerLink]="adresa(p)" [attr.data-predmet]="p.id">
                   <span class="naziv">{{ p.naziv }}</span>
                   <span class="opis">{{ opis(p) }}</span>
                   @if (p.ocenaObjavljena) {
@@ -71,12 +73,13 @@ import { NalogOkvir } from '../ui/nalog-okvir.component';
   `,
 })
 export class PredmetiPage {
-  private readonly api = inject(PortalApi);
+  private readonly spisak = inject(PredmetiStudenta);
   private readonly router = inject(Router);
 
   protected readonly predmeti = signal<PredmetStudenta[] | null>(null);
   protected readonly greska = signal<string | null>(null);
   protected readonly opis = opisPredmeta;
+  protected readonly adresa = (p: PredmetStudenta) => adresaPredmeta(p);
   private zahtev?: Subscription;
 
   constructor() {
@@ -87,8 +90,8 @@ export class PredmetiPage {
   protected ucitaj(): void {
     this.zahtev?.unsubscribe();
     this.greska.set(null);
-    this.zahtev = this.api.predmeti().subscribe({
-      next: lista => this.predmeti.set(lista ?? []),
+    this.zahtev = this.spisak.osvezi().subscribe({
+      next: lista => this.predmeti.set(lista),
       error: (e: unknown) => {
         if (status(e) === 401) {
           void this.router.navigateByUrl(putanjaPrijave(this.router.url));

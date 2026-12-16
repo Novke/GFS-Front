@@ -4,17 +4,24 @@ import { adresaStavke, kadaStiglo } from './obavestenja.pravila';
 
 describe('adresaStavke', () => {
   it.each([
-    ['nalog', '/nalog'],
-    ['nalog/cas', '/nalog/cas'],
-    ['nalog/predmet/7', '/nalog/predmet/7'],
-    ['nalog/predmet/7?tab=materijali', '/nalog/predmet/7?tab=materijali'],
-    ['raspored/termini?od=2026-11-03', '/nalog'],
-    ['?obavestenja=otvori', '/nalog'],
-    ['https://evil.example/nalog', '/nalog'],
-    ['//evil.example/nalog', '/nalog'],
-    ['nalog/../raspored', '/nalog'],
-    ['nalogx', '/nalog'],
-    ['', '/nalog'],
+    ['student', '/student'],
+    ['student/cas', '/student/cas'],
+    ['student/pocetna', '/student/pocetna'],
+    ['student/predmet/7', '/student/predmet/7'],
+    // stari redovi zvona u bazi (pre `/student`): ista strana pod novim prefiksom
+    ['nalog', '/student'],
+    ['nalog/cas', '/student/cas'],
+    ['nalog/predmet/7', '/student/predmet/7'],
+    ['nalog/predmet/7?tab=materijali', '/student/predmet/7?tab=materijali'],
+    ['raspored/termini?od=2026-11-03', '/student'],
+    ['?obavestenja=otvori', '/student'],
+    ['https://evil.example/student', '/student'],
+    ['//evil.example/nalog', '/student'],
+    ['nalog/../raspored', '/student'],
+    ['student/../raspored', '/student'],
+    ['nalogx', '/student'],
+    ['studenti/4', '/student'],
+    ['', '/student'],
   ])('%s', (putanja, adresa) => {
     expect(adresaStavke(putanja)).toBe(adresa);
   });

@@ -15,7 +15,7 @@ const REZULTAT: RezultatTestaStudenta = {
 };
 
 /**
- * Strana rezultata (`nalog/test/:id/rezultat`): namerno otvoren rezultat šalje `?pregled=1` (server tada beleži
+ * Strana rezultata (`student/test/:id/rezultat`): namerno otvoren rezultat šalje `?pregled=1` (server tada beleži
  * `REZULTAT_TESTA`), pa merač posete `REZULTAT_TESTA` (objekat = test) kreće posle uspešnog odgovora (spec podataka o učenju 4.1, 4.2).
  */
 describe('RezultatTestaPage', () => {

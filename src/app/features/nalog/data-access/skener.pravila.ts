@@ -1,7 +1,8 @@
 /**
  * Skener QR-a unutar aplikacije (spec „Aplikacija i obaveštenja“ 4.5) u dva režima:
- * - `cas` (tab Čas): prihvata **samo** našu adresu čekiranja, isti origin i putanju `nalog/cas/<token>` ispod `<base href>`;
- * - `racunar` (kartica testa „samo na računaru“): prihvata **samo** QR prijave računara sa `/r`, putanju `nalog/racunar/<token>`.
+ * - `cas` (tab Čas): prihvata **samo** našu adresu čekiranja, isti origin i putanju `student/cas/<token>` ispod `<base href>`;
+ * - `racunar` (kartica testa „samo na računaru“): prihvata **samo** QR prijave računara sa `/r`, putanju `student/racunar/<token>`.
+ * Stari prefiks `nalog/...` (QR-ovi i ekrani pre adrese `/student`, 2026-12) prolazi isto, a pogodak uvek vodi pod `/student`.
  * Upit i heš se odbacuju; sve ostalo je „Ovo nije QR za čekiranje.“, odnosno „Ovo nije QR sa računara.“.
  */
 
@@ -10,10 +11,16 @@ export type RezimSkenera = 'cas' | 'racunar';
 /** Token iz QR-a (`<predavanjeId>.<22 znaka>` za čekiranje danas; ovde samo bezbedan skup znakova, server proverava ostalo). */
 const TOKEN = /^[A-Za-z0-9._~-]{1,200}$/u;
 
-/** Putanja ispod `<base href>` koju režim prihvata (bez kose crte na kraju; posle nje tačno jedan segment, token). */
-const PUTANJA: Record<RezimSkenera, string> = { cas: 'nalog/cas', racunar: 'nalog/racunar' };
+/** Putanja ispod `<base href>` na koju pogodak vodi (bez kose crte na kraju; posle nje tačno jedan segment, token). */
+const PUTANJA: Record<RezimSkenera, string> = { cas: 'student/cas', racunar: 'student/racunar' };
 
-function tokenIzPutanje(tekst: string, baseUri: string, putanja: string): string | null {
+/** Putanje koje režim prihvata u QR-u: nova i stara (`nalog/...`). */
+const PRIHVATA: Record<RezimSkenera, readonly string[]> = {
+  cas: ['student/cas', 'nalog/cas'],
+  racunar: ['student/racunar', 'nalog/racunar'],
+};
+
+function tokenIzPutanje(tekst: string, baseUri: string, putanje: readonly string[]): string | null {
   let url: URL;
   let osnova: URL;
   try {
@@ -26,7 +33,8 @@ function tokenIzPutanje(tekst: string, baseUri: string, putanja: string): string
     return null;
   }
   const ostatak = url.pathname.slice(osnova.pathname.length);
-  if (!ostatak.startsWith(`${putanja}/`)) {
+  const putanja = putanje.find(p => ostatak.startsWith(`${p}/`));
+  if (putanja === undefined) {
     return null;
   }
   const segment = ostatak.slice(putanja.length + 1);
@@ -42,14 +50,14 @@ function tokenIzPutanje(tekst: string, baseUri: string, putanja: string): string
   return TOKEN.test(token) ? token : null;
 }
 
-/** QR čekiranja sa table: token iz `nalog/cas/<token>` ili `null`. */
+/** QR čekiranja sa table: token iz `student/cas/<token>` (ili starog `nalog/cas/<token>`), inače `null`. */
 export function tokenIzQr(tekst: string, baseUri: string): string | null {
-  return tokenIzPutanje(tekst, baseUri, PUTANJA.cas);
+  return tokenIzPutanje(tekst, baseUri, PRIHVATA.cas);
 }
 
-/** QR prijave računara sa `/r`: token iz `nalog/racunar/<token>` ili `null`. */
+/** QR prijave računara sa `/r`: token iz `student/racunar/<token>` (ili starog `nalog/racunar/<token>`), inače `null`. */
 export function racunarTokenIzQr(tekst: string, baseUri: string): string | null {
-  return tokenIzPutanje(tekst, baseUri, PUTANJA.racunar);
+  return tokenIzPutanje(tekst, baseUri, PRIHVATA.racunar);
 }
 
 /** Token za režim skenera (`cas` ili `racunar`), ili `null` kad QR nije onaj koji režim traži. */

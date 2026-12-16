@@ -6,15 +6,16 @@
 export const OSVEZAVANJE_ZVONA_MS = 120_000;
 
 /**
- * Putanja stavke u adresu unutar naloga: server šalje relativnu putanju (`nalog`, `nalog/cas`, `nalog/predmet/7`); sve što
- * nije pod `nalog` (ili sadrži `..`, šemu, `//`) vodi na `/nalog`.
+ * Putanja stavke u adresu unutar naloga: server šalje relativnu putanju (`student`, `student/cas`, `student/predmet/7`; stari
+ * redovi u bazi `nalog/...`, koji postaju `student/...`); sve što nije pod `student` ili `nalog` (ili sadrži `..`, šemu, `//`)
+ * vodi na `/student`.
  */
 export function adresaStavke(putanja: string): string {
   const p = putanja.trim();
-  if (!/^nalog(\/[A-Za-z0-9_\-/]*)?(\?[A-Za-z0-9_=&%.-]*)?$/u.test(p) || p.includes('..') || p.includes('//')) {
-    return '/nalog';
+  if (!/^(?:student|nalog)(\/[A-Za-z0-9_\-/]*)?(\?[A-Za-z0-9_=&%.-]*)?$/u.test(p) || p.includes('..') || p.includes('//')) {
+    return '/student';
   }
-  return `/${p}`;
+  return `/${p.replace(/^nalog/u, 'student')}`;
 }
 
 const dvocifreno = (n: number) => String(n).padStart(2, '0');

@@ -71,7 +71,7 @@ describe('DashboardCountsStore', () => {
     http.expectNone(URL);
   });
 
-  it('sam nastanak ne zove ništa (javna ruta posle odjave, npr. /nalog, ne sme da dobije nastavnički zahtev)', () => {
+  it('sam nastanak ne zove ništa (javna ruta posle odjave, npr. /student, ne sme da dobije nastavnički zahtev)', () => {
     TestBed.inject(DashboardCountsStore);
     http.expectNone(URL);
     navigacija();

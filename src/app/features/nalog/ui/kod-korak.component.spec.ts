@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CEKANJE_PONOVO_S, KodKorak } from './kod-korak.component';
 
-/** Korak "kod" (spec prijave 5.1 tačke 2 i 4): prezentaciona komponenta, F5 (`nalog/moodle`) je koristi isto. */
+/** Korak "kod" (spec prijave 5.1 tačke 2 i 4): prezentaciona komponenta, F5 (`student/moodle`) je koristi isto. */
 describe('KodKorak', () => {
   let fixture: ComponentFixture<KodKorak>;
   const el = () => fixture.nativeElement as HTMLElement;
@@ -101,7 +101,7 @@ describe('KodKorak', () => {
     expect(dugme('Pošalji ponovo').disabled).toBe(false);
   });
 
-  /** Roditelj kao `/nalog`: "Prijavi se" -> `salje` dok zahtev traje, pa greška servera i `salje` false. */
+  /** Roditelj kao `/student`: "Prijavi se" -> `salje` dok zahtev traje, pa greška servera i `salje` false. */
   function greskaRoditelja(poruka: string): void {
     fixture.componentRef.setInput('salje', true);
     fixture.componentRef.setInput('greska', null);

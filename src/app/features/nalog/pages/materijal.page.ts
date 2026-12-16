@@ -7,7 +7,9 @@ import { Subscription } from 'rxjs';
 import { FajlKratko, jeHtml, nazivBezHtml, urlPrikazaNaloga } from '../../../shared/util/fajlovi';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
+import { adresaPredmeta, jeSegmentPredmeta } from '../data-access/adresa-predmeta';
 import { idIzRute, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 
@@ -18,10 +20,12 @@ type Stanje = 'ucitava' | 'nema' | 'greska' | 'prikaz' | 'napustio';
 export const SANDBOX_MATERIJALA = 'allow-scripts';
 
 /**
- * HTML materijal uz prezentaciju (`/nalog/predmet/:predmetId/materijal/:fajlId`, spec HTML materijala 2026-12-05, odluka 6):
+ * HTML materijal uz prezentaciju (`/student/<predmet>/materijal/:fajlId`, spec HTML materijala 2026-12-05, odluka 6):
  * tanka traka (← Nazad na predmet, naziv bez `.html`) i ispod nje materijal preko celog ostatka ekrana. Van ljuske tabova
  * (ceo ekran, bez donjih tabova) i lenja.
  *
+ * `<predmet>` (šifra ili broj) razrešava spisak predmeta (`PredmetiStudenta`; predmet koji student nema je "Materijal nije
+ * pronađen."), a adresa se zamenjuje kanonskom (broj predmeta sa šifrom postaje šifra).
  * Naziv i pravo daje postojeći spisak fajlova predmeta (`GET api/public/nalog/predmeti/<id>/fajlovi`): fajl kog tu nema
  * ili nije HTML je "Materijal nije pronađen." bez okvira. Materijal je `<iframe sandbox="allow-scripts"
  * referrerpolicy="no-referrer">` sa `src` = `api/public/nalog/fajlovi/<id>/prikaz`; server ga šalje sa
@@ -41,7 +45,7 @@ export const SANDBOX_MATERIJALA = 'allow-scripts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="traka">
-      <a class="nazad" [routerLink]="nazad()" [queryParams]="nazadUpit()" data-nazad>← Nazad na predmet</a>
+      <a class="nazad" [routerLink]="nazad()" data-nazad>← Nazad na predmet</a>
       <h1 class="naslov" data-naslov>{{ naslov() }}</h1>
     </header>
     @switch (stanje()) {
@@ -84,8 +88,8 @@ export const SANDBOX_MATERIJALA = 'allow-scripts';
   `,
 })
 export class MaterijalPage {
-  /** `:predmetId` i `:fajlId` iz rute, `?deo=` deo Materijala iz kog je otvoren (`withComponentInputBinding`). */
-  readonly predmetId = input<string | null | undefined>(null);
+  /** `predmet` (šifra ili broj) i `:fajlId` iz rute, `?deo=` deo Materijala iz kog je otvoren (`withComponentInputBinding`). */
+  readonly predmet = input<string | null | undefined>(null);
   readonly fajlId = input<string | null | undefined>(null);
   readonly deo = input<string | null | undefined>(null);
 
@@ -94,9 +98,12 @@ export class MaterijalPage {
   private readonly dokument = inject(DOCUMENT);
   private readonly ucenjeApi = inject(UcenjeApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly predmeti = inject(PredmetiStudenta);
   private readonly okvir = viewChild<ElementRef<HTMLElement>>('okvir');
 
-  private readonly predmet = computed(() => idIzRute(this.predmetId()));
+  /** Razrešen predmet; `undefined` dok se razrešava, `null` kad ga student nema. */
+  private readonly predmetStudenta = signal<{ id: number; sifra?: string | null } | null | undefined>(undefined);
+  private readonly predmetId = computed(() => this.predmetStudenta()?.id ?? null);
   private readonly fajlBroj = computed(() => idIzRute(this.fajlId()));
   protected readonly fajl = signal<FajlKratko | null>(null);
   protected readonly stanje = signal<Stanje>('ucitava');
@@ -107,28 +114,42 @@ export class MaterijalPage {
     const f = this.fajl();
     return f ? nazivBezHtml(f.naziv) : 'Materijal';
   });
+  /** Povratak na predmet, u isti deo Materijala (Ispiti otvaraju sa `?deo=ispiti`: `/student/uupr/ispiti`). */
   protected readonly nazad = computed(() => {
-    const p = this.predmet();
-    return p === null ? '/nalog/predmeti' : `/nalog/predmet/${p}`;
-  });
-  /** Povratak u isti deo Materijala (Ispiti otvaraju sa `?deo=ispiti`); bez uvoza `materijali.pravila`, da se chunk ne deli. */
-  protected readonly nazadUpit = computed(() => {
+    const p = this.predmetStudenta();
     const d = this.deo();
-    return this.predmet() !== null && (d === 'ispiti' || d === 'vezbanje') ? { deo: d } : null;
+    return p ? adresaPredmeta(p, d === 'ispiti' || d === 'vezbanje' ? d : null) : '/student/predmeti';
   });
 
   private zahtev?: Subscription;
+  private razresavanje?: Subscription;
   /** Okvir koji je sad na strani (merač ga čita kroz `okvir()`), `null` kad ga nema. */
   private okvirMaterijala: HTMLIFrameElement | null = null;
   /** Merač posete materijala trenutnog okvira; najviše jedan živ. */
   private merac: PracenjePosete | null = null;
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.zahtev?.unsubscribe());
+    this.destroyRef.onDestroy(() => {
+      this.zahtev?.unsubscribe();
+      this.razresavanje?.unsubscribe();
+    });
     effect(() => {
       this.predmet();
+      untracked(() => this.razresi());
+    });
+    effect(() => {
+      const p = this.predmetId();
       this.fajlBroj();
-      untracked(() => this.ucitaj());
+      if (p !== null) {
+        untracked(() => this.ucitajFajlove(p));
+      }
+    });
+    effect(() => {
+      const p = this.predmetStudenta();
+      const f = this.fajlBroj();
+      if (p && f !== null) {
+        untracked(() => this.predmeti.kanonizuj(`${adresaPredmeta(p)}/materijal/${f}`));
+      }
     });
     // okvir postoji samo u stanju `prikaz`; svaki prelaz (nov fajl, napustio, kraj stranice) uklanja stari
     effect(onCleanup => {
@@ -149,12 +170,52 @@ export class MaterijalPage {
     });
   }
 
+  /** "Pokušaj ponovo": predmet iz adrese, ako još nije razrešen, inače spisak fajlova. */
   protected ucitaj(): void {
+    const p = this.predmetStudenta();
+    if (p) {
+      this.ucitajFajlove(p.id);
+    } else {
+      this.razresi();
+    }
+  }
+
+  /**
+   * Predmet iz adrese. Isti predmet (npr. posle kanonske adrese, ista komponenta) ne dira prikaz; drugi pokreće učitavanje
+   * fajlova (efekat nad `predmetId`).
+   */
+  private razresi(): void {
+    this.razresavanje?.unsubscribe();
+    const segment = this.predmet();
+    if (!jeSegmentPredmeta(segment)) {
+      this.predmetStudenta.set(null);
+      this.fajl.set(null);
+      this.stanje.set('nema');
+      return;
+    }
+    if (this.predmetStudenta() === undefined) {
+      this.stanje.set('ucitava');
+    }
+    this.razresavanje = this.predmeti.razresi(segment!).subscribe({
+      next: p => {
+        if (p === null) {
+          this.zahtev?.unsubscribe();
+          this.predmetStudenta.set(null);
+          this.fajl.set(null);
+          this.stanje.set('nema');
+        } else if (p.id !== this.predmetStudenta()?.id) {
+          this.predmetStudenta.set(p);
+        }
+      },
+      error: (e: unknown) => this.neuspeh(e),
+    });
+  }
+
+  private ucitajFajlove(predmet: number): void {
     this.zahtev?.unsubscribe();
     this.fajl.set(null);
-    const predmet = this.predmet();
     const id = this.fajlBroj();
-    if (predmet === null || id === null) {
+    if (id === null) {
       this.stanje.set('nema');
       return;
     }
@@ -165,15 +226,17 @@ export class MaterijalPage {
         this.fajl.set(f);
         this.prikazi();
       },
-      error: (e: unknown) => {
-        if (status(e) === 401) {
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
-          return;
-        }
-        this.greska.set(porukaGreske(e));
-        this.stanje.set('greska');
-      },
+      error: (e: unknown) => this.neuspeh(e),
     });
+  }
+
+  private neuspeh(e: unknown): void {
+    if (status(e) === 401) {
+      void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+      return;
+    }
+    this.greska.set(porukaGreske(e));
+    this.stanje.set('greska');
   }
 
   /** Prikaz (i "Otvori ponovo"): nov okvir pravi efekat iznad. */

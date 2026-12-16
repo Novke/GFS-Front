@@ -17,7 +17,7 @@ import { TestKarticaComponent } from '../ui/test-kartica.component';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 
 /**
- * Tab **Početna** (`/nalog/pocetna`, prvi tab posle prijave): pozdrav po imenu sa grupom i generacijom
+ * Tab **Početna** (`/student/pocetna`, prvi tab posle prijave): pozdrav po imenu sa grupom i generacijom
  * (`GET api/public/nalog/ja`), dugme **WhatsApp grupa** sopstvene grupe kad je nastavnik postavio link (stoji i posle
  * pridruživanja, kao prečica; samo kanonski `https://chat.whatsapp.com/<kod>`, `waLinkZaPrikaz`), kartica "Naredni časovi"
  * (`ui/naredni-casovi`, sama čita `api/public/nalog/casovi`), iznad nje kartice anketa za celu grupu (`AnketeKarticeComponent`,

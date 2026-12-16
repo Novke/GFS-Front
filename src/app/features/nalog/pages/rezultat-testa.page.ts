@@ -11,7 +11,7 @@ import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 
 /**
- * Rezultat testa (`nalog/test/:id/rezultat`, u ljusci tabova; spec online testova 14 i 24.4): zbir (do objave „privremeno“), a kad
+ * Rezultat testa (`student/test/:id/rezultat`, u ljusci tabova; spec online testova 14 i 24.4): zbir (do objave „privremeno“), a kad
  * server dozvoli poeni po zadatku i ✓ / ✗ po polju; tačne vrednosti i slika rešenja samo uz objavu sa „Pokaži tačne odgovore“.
  * Test na papiru: samo ukupni poeni. 404 dok rezultat nije dozvoljen.
  *
@@ -23,7 +23,7 @@ import { RezultatTesta } from '../ui/rezultat-testa.component';
   imports: [RouterLink, RezultatTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <a class="nazad" routerLink="/nalog/predmeti">← Predmeti</a>
+    <a class="nazad" routerLink="/student/predmeti">← Predmeti</a>
     @if (greska(); as g) {
       <p class="greska" role="alert" data-greska>{{ g }}</p>
     } @else if (r(); as r) {

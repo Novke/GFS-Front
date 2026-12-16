@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bezbednoNazad, nazadIzUrla } from './nazad';
+import { bezbednoNazad, javnoNazad, nazadIzUrla, noviPrefiksNaloga } from './nazad';
 
 describe('bezbednoNazad', () => {
   it.each([
@@ -65,5 +65,32 @@ describe('nazadIzUrla', () => {
   it('putanja koju ni posle kodiranja ne bi prihvatio bezbednoNazad daje null', () => {
     expect(nazadIzUrla('/a/../b')).toBeNull();
     expect(nazadIzUrla('//evil.com')).toBeNull();
+  });
+});
+
+/** Studentski deo je od šifre predmeta pod `/student`; stari prefiks `nalog` se prima i prevodi (spec šifre predmeta 4.5). */
+describe('javnoNazad i noviPrefiksNaloga', () => {
+  it.each([
+    ['student', 'student'],
+    ['student/cas', 'student/cas'],
+    ['nalog', 'student'],
+    ['nalog/cas', 'student/cas'],
+    ['nalog?x=1', 'student?x=1'],
+    ['nalog/predmet/3?k=ocena', 'student/predmet/3?k=ocena'],
+    ['uzivo/123456', 'uzivo/123456'],
+    ['upis/abc', 'upis/abc'],
+  ])('javnoNazad(%s) = %s', (ulaz, izlaz) => {
+    expect(javnoNazad(ulaz)).toBe(izlaz);
+  });
+
+  it.each(['predavanja/3', 'nalozi', 'studenti', 'studentx', '//evil.com', 'https://x', null, ''])('javnoNazad(%s) = null', ulaz => {
+    expect(javnoNazad(ulaz)).toBeNull();
+  });
+
+  it('noviPrefiksNaloga menja samo ceo prvi segment', () => {
+    expect(noviPrefiksNaloga('nalog/moodle')).toBe('student/moodle');
+    expect(noviPrefiksNaloga('nalog#x')).toBe('student#x');
+    expect(noviPrefiksNaloga('nalozi')).toBe('nalozi');
+    expect(noviPrefiksNaloga('uzivo/nalog')).toBe('uzivo/nalog');
   });
 });

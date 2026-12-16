@@ -14,7 +14,7 @@ import { NalogOkvir } from '../ui/nalog-okvir.component';
 type Korak = 'ucitavanje' | 'ceka' | 'greska';
 
 /**
- * Izbor testa na računaru u učionici (`nalog/test`, 9.12.2026): jedina strana naloga koju vidi sesija RACUNAR (ostale vraća
+ * Izbor testa na računaru u učionici (`student/test`, 9.12.2026): jedina strana naloga koju vidi sesija RACUNAR (ostale vraća
  * čuvar `samoTestNaRacunaru`). Pita spisak otvorenih testova (`GET testovi`) i odmah prelazi na jedan test
  * (`testNaRacunaru`: započet pa najmanji id sa otvorenim ulazom; kad su svi predati, poslednji predat, zbog rezultata i
  * same odjave); strana testa zatim sama ulazi. Bez otvorenog testa piše {@link NEMA_OTVORENOG_TESTA} i pita na
@@ -103,7 +103,7 @@ export class TestNaRacunaruPage {
     if (this.sesija.ja()?.nacin !== 'RACUNAR') {
       // oznaka računara je zastarela (telefonska sesija u ovom pregledaču): skini je, inače bi čuvar vraćao ovde
       this.sesija.oznaciRacunar(false);
-      this.idi('nalog/pocetna');
+      this.idi('student/pocetna');
       return;
     }
     this.sesija.oznaciRacunar(true);
@@ -116,7 +116,7 @@ export class TestNaRacunaruPage {
       next: lista => {
         const id = testNaRacunaru(lista ?? []);
         if (id !== null) {
-          this.idi(`nalog/test/${id}`);
+          this.idi(`student/test/${id}`);
           return;
         }
         this.greska.set(null);

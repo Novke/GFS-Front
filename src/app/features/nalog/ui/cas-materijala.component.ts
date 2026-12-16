@@ -34,7 +34,7 @@ import { PlocicaMaterijala } from './plocica-materijala.component';
       </summary>
       <div class="telo">
         @if (c.pregled) {
-          <a class="prez-link" [routerLink]="['/nalog/prezentacija', c.id]" [attr.data-prezentacija]="c.id">
+          <a class="prez-link" [routerLink]="['/student/prezentacija', c.id]" [attr.data-prezentacija]="c.id">
             <mat-icon svgIcon="slideshow" />Pogledaj prezentaciju
           </a>
         }

@@ -107,7 +107,7 @@ function obrisiKopiju(testId: number, zadatakId: number): void {
 const statusGreske = (e: unknown) => (e instanceof HttpErrorResponse ? e.status : e instanceof TimeoutError ? 0 : -1);
 
 /**
- * Polaganje online testa na nalogu studenta (`nalog/test/:id`, plan 6). Pruža ga strana (živi dok je strana otvorena).
+ * Polaganje online testa na nalogu studenta (`student/test/:id`, plan 6). Pruža ga strana (živi dok je strana otvorena).
  *
  * Ništa uneto se ne gubi: svaka izmena odmah ide u `sessionStorage` (`gfs-test-<testId>-<zadatakId>`) i u memoriju, a čuva se
  * posle {@link ZADRZAVANJE_CUVANJA_MS} jednim `PUT` po zadatku (najviše jedan zahtev u letu po zadatku; šalje se poslednje

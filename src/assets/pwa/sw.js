@@ -5,8 +5,9 @@
  * poruke i na klik otvara putanju iz poruke, i to samo unutar svog opsega (isti origin). Registruje ga `core/pwa/service-worker.ts`
  * sa opsegom korena aplikacije; nginx fronta za ovaj fajl šalje `Service-Worker-Allowed: /` i `no-store`.
  *
- * Poruka: JSON `{naslov, tekst, putanja, oznaka, vrsta?}`; `putanja` je relativna prema korenu aplikacije (`nalog`, `nalog/cas`,
- * `nalog/predmet/7`, `raspored/termini?od=2026-11-03`, `?obavestenja=otvori`, `` za nastavničku početnu); `vrsta` je vrsta
+ * Poruka: JSON `{naslov, tekst, putanja, oznaka, vrsta?}`; `putanja` je relativna prema korenu aplikacije (`student`, `student/cas`,
+ * `student/predmet/7`, stari server `nalog/...` (aplikacija ga preusmerava na `student/...`), `raspored/termini?od=2026-11-03`,
+ * `?obavestenja=otvori`, `` za nastavničku početnu); `vrsta` je vrsta
  * obaveštenja (`OTKAZAN_CAS`, `PODSETNIK`, ...).
  *
  * Podaci o učenju (spec 4.1, `OBAVESTENJE_DODIR`): dodir na studentsko obaveštenje (putanja u nalogu) javlja se na
@@ -15,7 +16,7 @@
  */
 'use strict';
 
-const OSNOVNO = { naslov: 'GFS', tekst: 'Imaš novo obaveštenje.', putanja: 'nalog', oznaka: 'gfs' };
+const OSNOVNO = { naslov: 'GFS', tekst: 'Imaš novo obaveštenje.', putanja: 'student', oznaka: 'gfs' };
 /** Ikonice su pored ovog fajla (`assets/pwa/`), a ne relativno prema korenu. */
 const IKONA = new URL('ikona-192.png', self.location.href).href;
 const ZNACKA = new URL('znacka-96.png', self.location.href).href;
@@ -63,13 +64,13 @@ function procitaj(data) {
 }
 
 /**
- * Dodir na obaveštenje iz naloga studenta (`nalog`, `nalog/...`, `nalog?...`): `OBAVESTENJE_DODIR`, detalj = vrsta malim slovima.
+ * Dodir na obaveštenje iz naloga studenta (`student`, `student/...`, `student?...`, i stari prefiks `nalog`): `OBAVESTENJE_DODIR`, detalj = vrsta malim slovima.
  * Bez `keepalive`: `event.waitUntil` već drži worker živim dok se zahtev ne završi, a podrška za `keepalive` u workeru se razlikuje
  * po pregledačima (odbijen zahtev bi tiho izgubio događaj).
  */
 function javiDodir(podaci) {
   const putanja = podaci && podaci.putanja;
-  if (typeof putanja !== 'string' || !/^nalog(?:[/?#]|$)/.test(putanja)) {
+  if (typeof putanja !== 'string' || !/^(?:student|nalog)(?:[/?#]|$)/.test(putanja)) {
     return Promise.resolve();
   }
   const vrsta = podaci.vrsta;

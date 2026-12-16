@@ -1,16 +1,23 @@
 import { Route } from '@angular/router';
 
+import { materijalMatcher, predmetMatcher, vezbanjeMatcher } from './data-access/adresa-predmeta';
 import { samoTestNaRacunaru } from './data-access/racunar.guard';
 
 /**
- * Deca rute `nalog` (u `PublicLayout`-u, `app.routes.ts`; student na telefonu, bez sesije nastavnika). I sam niz je lenj
- * (`loadChildren`), pa početni bundle nosi samo ulaz. Javni 404 za pogrešan link pod `/nalog` dodaje `app.routes.ts`
- * (`NotFound` je u `core/layout`, van allow-liste javnog feature-a).
+ * Deca rute `student` (u `PublicLayout`-u, `app.routes.ts`; student na telefonu, bez sesije nastavnika; do 2026-12 `student`, a
+ * stari `/student/...` zauvek preusmerava ovamo). I sam niz je lenj (`loadChildren`), pa početni bundle nosi samo ulaz. Javni
+ * 404 za pogrešan link pod `/student` dodaje `app.routes.ts` (`NotFound` je u `core/layout`, van allow-liste javnog feature-a).
  *
  * Prijavljen student (spec studentskog dela 12.1) je u ljusci tabova Početna · Čas · Predmeti · Ja (`NalogTabovi`, lenja);
- * strana prijave (`''`), `moodle`, `racunar/:token` i HTML materijal (`predmet/:predmetId/materijal/:fajlId`, ceo ekran)
- * su van nje. Polaganje testa (`nalog/test/:id`, cela širina) je ruta u `app.routes.ts` (svoj `PublicLayout` sa
+ * strana prijave (`''`), `moodle`, `racunar/:token` i HTML materijal (`<predmet>/materijal/:fajlId`, ceo ekran)
+ * su van nje. Polaganje testa (`student/test/:id`, cela širina) je ruta u `app.routes.ts` (svoj `PublicLayout` sa
  * `celaStrana`). Pregled prezentacije je zaseban lenji chunk (projektorski renderer slajda).
+ *
+ * **Predmet po šifri** (spec šifre predmeta i adrese `/student`, 4.1): `<predmet>[/<odeljak>]`, `<predmet>/vezbanje/:tipId` i
+ * `<predmet>/materijal/:fajlId`, gde je `<predmet>` šifra (malim slovima) ili broj predmeta bez šifre (`adresa-predmeta.ts`,
+ * matcheri). Matcheri stoje **posle** fiksnih ruta (`pocetna`, `cas`, `predmeti`, `ja`, `moodle`, `prezentacija`, `predmet`,
+ * `test`, `racunar`), a rezervisane reči (`REZERVISANE_SIFRE`) nikad nisu predmet. Stari oblik `predmet/:id[...]` (iz
+ * `/student/predmet/...`, zvona, push-a i mejlova) vodi strana-prevodilac na kanonsku adresu.
  *
  * **Računar u učionici** (sesija RACUNAR, 9.12.2026) vidi samo test: `test` bira test i ulazi u njega, a čuvar
  * `samoTestNaRacunaru` vraća na `test` sa svake strane ljuske tabova, HTML materijala, Moodle-a i odobravanja računara. Strana
@@ -24,7 +31,7 @@ export const NALOG_RUTE: Route[] = [
     loadComponent: () => import('./pages/nalog.page').then(x => x.NalogPage),
   },
   {
-    // računar u učionici (sesija RACUNAR): izbor testa, pa pravo u test (`nalog/test/:id` je u `app.routes.ts`)
+    // računar u učionici (sesija RACUNAR): izbor testa, pa pravo u test (`student/test/:id` je u `app.routes.ts`)
     path: 'test',
     pathMatch: 'full',
     title: 'Test',
@@ -38,7 +45,7 @@ export const NALOG_RUTE: Route[] = [
     loadComponent: () => import('./pages/moodle.page').then(x => x.MoodlePage),
   },
   {
-    // telefon odobrava prijavu računara (QR sa `/r`); neprijavljen ide na `nalog?nazad=nalog/racunar/<token>`
+    // telefon odobrava prijavu računara (QR sa `/r`); neprijavljen ide na `student?nazad=student/racunar/<token>`
     path: 'racunar/:token',
     title: 'Prijava računara',
     canActivate: [samoTestNaRacunaru],
@@ -46,7 +53,7 @@ export const NALOG_RUTE: Route[] = [
   },
   {
     // HTML materijal uz prezentaciju (spec HTML materijala 2026-12-05): ceo ekran, van ljuske tabova, `iframe` u sandbox-u
-    path: 'predmet/:predmetId/materijal/:fajlId',
+    matcher: materijalMatcher,
     title: 'Materijal',
     canActivate: [samoTestNaRacunaru],
     loadComponent: () => import('./pages/materijal.page').then(x => x.MaterijalPage),
@@ -81,16 +88,20 @@ export const NALOG_RUTE: Route[] = [
         loadComponent: () => import('./pages/predmeti.page').then(x => x.PredmetiPage),
       },
       {
-        // `?k=materijali|istorija|ocena`
+        // stari oblik (`/student/predmet/:id?k=…&deo=…`, linkovi iz zvona, push-a i mejlova): prevodilac na `/student/<predmet>/...`
         path: 'predmet/:id',
         title: 'Predmet',
-        loadComponent: () => import('./pages/predmet.page').then(x => x.PredmetPage),
+        loadComponent: () => import('./pages/stara-adresa-predmeta.page').then(x => x.StaraAdresaPredmetaPage),
       },
       {
-        // `?nivo=1-3`
         path: 'predmet/:id/vezbanje/:tipId',
         title: 'Vežbanje',
-        loadComponent: () => import('./pages/vezbanje.page').then(x => x.VezbanjePage),
+        loadComponent: () => import('./pages/stara-adresa-predmeta.page').then(x => x.StaraAdresaPredmetaPage),
+      },
+      {
+        path: 'predmet/:id/materijal/:fajlId',
+        title: 'Materijal',
+        loadComponent: () => import('./pages/stara-adresa-predmeta.page').then(x => x.StaraAdresaPredmetaPage),
       },
       {
         path: 'prezentacija/:id',
@@ -107,6 +118,19 @@ export const NALOG_RUTE: Route[] = [
         path: 'ja',
         title: 'Ja',
         loadComponent: () => import('./pages/ja.page').then(x => x.JaPage),
+      },
+      // posle svih fiksnih ruta: segment koji nije ni jedna od njih je predmet (šifra ili broj), ako nije rezervisan
+      {
+        // `?nivo=1-3`
+        matcher: vezbanjeMatcher,
+        title: 'Vežbanje',
+        loadComponent: () => import('./pages/vezbanje.page').then(x => x.VezbanjePage),
+      },
+      {
+        // `/student/uupr` (Materijali, Časovi), `/ispiti`, `/vezbanje`, `/istorija`, `/ocena`, `/testovi`; `/casovi` -> bez odeljka
+        matcher: predmetMatcher,
+        title: 'Predmet',
+        loadComponent: () => import('./pages/predmet.page').then(x => x.PredmetPage),
       },
     ],
   },

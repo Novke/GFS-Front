@@ -7,7 +7,7 @@ import { API_URL } from '../../../core/api/api-url';
 import { CasStanje, SkeniranjeOdgovor } from './cas.models';
 
 /**
- * Čekiranje studenta (`/nalog/cas`, javna ruta): samo `api/public/nalog/cas*`. Greške prikazuje stranica (`LOCAL_ERRORS`).
+ * Čekiranje studenta (`/student/cas`, javna ruta): samo `api/public/nalog/cas*`. Greške prikazuje stranica (`LOCAL_ERRORS`).
  */
 @Injectable({ providedIn: 'root' })
 export class CasApi {

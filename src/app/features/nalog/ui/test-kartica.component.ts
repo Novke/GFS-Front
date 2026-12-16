@@ -14,7 +14,7 @@ import { SkenerQr } from './skener-qr.component';
  * na 20 s dok je strana vidljiva (i odmah kad se vrati u prvi plan). Bez otvorenog testa ne crta ništa; greške ćute (sledeći
  * upit redovno). Test „samo na računaru“ (spec 24.2) na uređaju koji nije prijavljen računar nema dugme za ulaz, nego uputstvo
  * „Radi se na računaru: otvori gfs.trif.rs/r i skeniraj kod“ i dugme „Skeniraj QR sa računara“ (skener u aplikaciji, režim
- * `racunar`: prihvata samo QR sa `/r` i vodi na `nalog/racunar/<token>`, pa se broj potvrđuje u aplikaciji umesto u browseru u
+ * `racunar`: prihvata samo QR sa `/r` i vodi na `student/racunar/<token>`, pa se broj potvrđuje u aplikaciji umesto u browseru u
  * koji bi odvela kamera telefona); predat test i dalje ima „Pogledaj“ (rezultat se čita odasvud).
  *
  * Više testova „samo na računaru“ odjednom (npr. zadaci i teorija, 9.12.2026): **jedna** kartica „Testovi na računaru“ sa
@@ -50,7 +50,7 @@ import { SkenerQr } from './skener-qr.component';
         <h2 class="tk-naslov" [id]="'test-kartica-' + t.testId">{{ t.naziv }}</h2>
         <p class="tk-opis">{{ t.predmet }} · {{ t.trajanjeMin }} min</p>
         <div class="tk-dno">
-          <a class="tk-dugme" [routerLink]="['/nalog/test', t.testId]" data-test-udji>
+          <a class="tk-dugme" [routerLink]="['/student/test', t.testId]" data-test-udji>
             {{ t.faza === 'ULAZ' ? 'Uđi' : t.faza === 'PREDATO' ? 'Pogledaj' : 'Nastavi' }}
           </a>
         </div>

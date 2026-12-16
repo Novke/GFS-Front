@@ -4,7 +4,7 @@
   "short_name": "GFS",
   "description": "Nalog studenta: čas, predmeti i obaveštenja.",
   "lang": "sr-Latn",
-  "start_url": "../../nalog",
+  "start_url": "../../student",
   "scope": "../../",
   "display": "standalone",
   "theme_color": "#111c30",

@@ -33,7 +33,7 @@ export function razlogServera(e: unknown): string | null {
 /** `javnoNazad` živi u `shared/util/nazad` (koristi ga i veza za studente na `/prijava`); ovde ostaje izvoz zbog postojećih uvoza. */
 export { javnoNazad } from '../../../shared/util/nazad';
 
-/** Putanja cilja bez query-ja i završne `/` (`nalog/?x=1` -> `nalog`): da li `nazad` vodi na istu stranicu. */
+/** Putanja cilja bez query-ja i završne `/` (`student/?x=1` -> `student`): da li `nazad` vodi na istu stranicu. */
 export function putanjaCilja(cilj: string): string {
   return cilj.split('?', 1)[0].replace(/\/+$/u, '');
 }

@@ -75,7 +75,7 @@ const link = (putanja: string) => new URL(putanja, document.baseURI).href;
  * - `posleVracanja(skrivenoMs)` (uz `pratiPovratak`): stranica je ponovo vidljiva ili je mreža ponovo tu; uvek `osvezi`, a
  *   posle `PONOVO_POVEZI_POSLE_MS` i više (ili `Infinity` za `online`) još i `ponovoPovezi`.
  * - `qrLink`: šta je u QR-u na tabli. Izvođenje sa predavanja ima jedan QR, čekiranje (spec ekrana predavanja): dok je QR
- *   na ekranu (prijava ili taster Q) to je link čekiranja (`nalog/cas/<token>`, token sa `GET predavanja/{id}/cekiranje`
+ *   na ekranu (prijava ili taster Q) to je link čekiranja (`student/cas/<token>`, token sa `GET predavanja/{id}/cekiranje`
  *   na 3 s dok je tab vidljiv), i za predavanje od drugog dana (tabla tada piše upozorenje, `cekiranjeQr.datum`); student
  *   se čekira i odmah ulazi u izvođenje. Dok tokena još nema `''` (tabla crta mesto za QR); neuspeo upit ostavlja
  *   poslednji token, a odgovor bez tokena (predavanje završeno) daje `cekiranjeQr.zatvoreno`. Ulaz kodom (`joinLink`) ostaje samo izvođenju bez predavanja: gost tu ne ulazi, a student mora da

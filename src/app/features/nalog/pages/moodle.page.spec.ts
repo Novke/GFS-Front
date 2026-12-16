@@ -8,7 +8,7 @@ import { tekucaSkolska } from '../../../shared/util/indeks';
 import type { StudentJa } from '../data-access/nalog.models';
 import { MoodlePage } from './moodle.page';
 
-/** Predlog godine upisa na /nalog/moodle: početna godina tekuće školske godine. */
+/** Predlog godine upisa na /student/moodle: početna godina tekuće školske godine. */
 const G = tekucaSkolska();
 
 const STANJE = 'api/public/nalog/stanje';
@@ -35,7 +35,7 @@ const greska = (status: number, statusText: string) => ({ status, statusText });
 const bezSadrzaja = { status: 204, statusText: 'No Content' };
 
 /**
- * Javna ruta `/nalog/moodle` (spec prijave 8.3): Moodle je preusmerio studenta bez veze (uparivanje: indeks -> kod ->
+ * Javna ruta `/student/moodle` (spec prijave 8.3): Moodle je preusmerio studenta bez veze (uparivanje: indeks -> kod ->
  * `POST api/public/lti/povezi`), nastavnika (`?uloga=nastavnik`) ili grešku (`?greska=<kod>`). Zove samo
  * `api/public/nalog/*` i `api/public/lti/povezi`.
  */
@@ -151,7 +151,7 @@ describe('MoodlePage', () => {
       await otvori({ greska: kod });
       expect(naslov()).toBe('Prijava iz Moodle-a nije uspela');
       expect(el().querySelector('[role="alert"]')?.textContent?.trim()).toBe(poruka);
-      expect(link('Otvori GFS')?.getAttribute('href')).toBe('/nalog');
+      expect(link('Otvori GFS')?.getAttribute('href')).toBe('/student');
       http.expectNone(() => true);
     });
 
@@ -211,7 +211,7 @@ describe('MoodlePage', () => {
       await stabilno();
       expect(naslov()).toBe('Moodle nalog je povezan');
       expect(el().textContent).toContain('Sledeći put iz Moodle-a ulaziš jednim klikom, bez koda.');
-      expect(link('Otvori nalog')?.getAttribute('href')).toBe('/nalog/ja');
+      expect(link('Otvori nalog')?.getAttribute('href')).toBe('/student/ja');
       expect(dugme('Nastavi')).toBeUndefined();
       expect(navigacija).not.toHaveBeenCalled();
     });
@@ -338,7 +338,7 @@ describe('MoodlePage', () => {
       await stabilno();
       expect(naslov()).toBe('Povezivanje nije uspelo');
       expect(el().querySelector('[role="alert"]')?.textContent?.trim()).toBe(PORUKA_409);
-      expect(link('Otvori GFS')?.getAttribute('href')).toBe('/nalog');
+      expect(link('Otvori GFS')?.getAttribute('href')).toBe('/student');
     });
 
     it('povezi 410 (veza iz Moodle-a istekla ili iskorišćena): tekst servera doslovno', async () => {
@@ -457,7 +457,7 @@ describe('MoodlePage', () => {
       await stabilno();
       expect(naslov()).toBe('Povezivanje nije uspelo');
       expect(el().querySelector('[role="alert"]')?.textContent?.trim()).toBe(PORUKA_410);
-      expect(link('Otvori GFS')?.getAttribute('href')).toBe('/nalog');
+      expect(link('Otvori GFS')?.getAttribute('href')).toBe('/student');
       expect(dugme('Poveži')).toBeUndefined();
       http.expectNone(() => true);
     });
@@ -503,7 +503,7 @@ describe('MoodlePage', () => {
       expect(navigacija).toHaveBeenCalledExactlyOnceWith('uzivo/ABC123');
     });
 
-    it.each(['predavanja/3', '//evil.example.test', 'nalog/moodle', 'nalog/moodle?greska=x'])(
+    it.each(['predavanja/3', '//evil.example.test', 'student/moodle', 'student/moodle?greska=x'])(
       'nazad=%s (nastavnička, spoljna ili ista stranica): bez "Nastavi"',
       async nazad => {
         await otvoriTok(true, nazad);

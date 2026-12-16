@@ -80,15 +80,15 @@ const ZAVRSENO = 'Izvođenje je završeno.';
 const IZBACEN = 'Izbačen si iz ovog izvođenja.';
 const PRVO_CEKIRANJE = 'Prvo se čekiraj: skeniraj QR sa table.';
 /** Prijava studenta (ruta agenta prijave): bodovan run bez prijavljenog studenta ide tamo, pa se vraća na `uzivo/<kod>`. */
-const NALOG = 'nalog?nazad=uzivo/';
+const NALOG = 'student?nazad=uzivo/';
 
 /**
- * Prijava studenta za bodovan run: `nalog?nazad=uzivo/<kod>`, i `&godina=<Y>` kad izvođenje zna godinu upisa grupe svog
- * predavanja (predlog godine u formi za prijavu; `/nalog` je i sam proverava).
+ * Prijava studenta za bodovan run: `student?nazad=uzivo/<kod>`, i `&godina=<Y>` kad izvođenje zna godinu upisa grupe svog
+ * predavanja (predlog godine u formi za prijavu; `/student` je i sam proverava).
  */
 export function nalogUrl(kod: string, info: JavnoIzvodjenjeInfo | null | undefined): string {
   const g = info?.godinaUpisa ?? 0; // kratko: studentsko zatvorenje ima tesan budžet (e2e/lenji-formule.spec.ts)
-  return NALOG + kod + (g > 999 ? '&godina=' + g : ''); // /nalog sam odbacuje godinu koja nije četvorocifrena
+  return NALOG + kod + (g > 999 ? '&godina=' + g : ''); // /student sam odbacuje godinu koja nije četvorocifrena
 }
 
 const POCETNO: StudentState = {
@@ -186,7 +186,7 @@ const je404 = (e: unknown) => status(e) === 404;
  * Sme da zove samo `api/public/uzivo/*` (kroz {@link JavnoApi}) i `api/public/ws`.
  *
  * - `otvori(kod)`: `info` (naziv), pa `ja` -> kolačić važi: STOMP i faza `uzivo`; 404: faza `ime`. Bodovan run
- *   (`prijavaObavezna`) bez prijavljenog studenta odmah ide na `nalog?nazad=uzivo/<kod>` (i na 403 prijave); prijavljen
+ *   (`prijavaObavezna`) bez prijavljenog studenta odmah ide na `student?nazad=uzivo/<kod>` (i na 403 prijave); prijavljen
  *   student bez učesnika ulazi bez forme imena (`prijava(kod, '')`: server uzima ime iz baze).
  * - STOMP: `/topic/izvodjenja/{id}/javno`, `/user/queue/licno`, `/user/queue/greske` i `/app/izvodjenja/{id}/pocetno`
  *   (snimak odmah, i posle svakog ponovnog povezivanja, jer `watch` ponovo pretplaćuje; lično pre javnog). Starija

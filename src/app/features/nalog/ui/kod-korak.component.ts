@@ -18,7 +18,7 @@ export const CEKANJE_PONOVO_S = 60;
  * mejla, polje za 6 cifara (`inputmode=numeric`, `autocomplete=one-time-code`; nalepljen kod sa razmacima ili crticom
  * postaje 6 cifara), "Pošalji ponovo" posle {@link CEKANJE_PONOVO_S} s, "Ne stiže mi kod" i "Drugi indeks". Prezentaciona
  * komponenta (bez HTTP-a): roditelj šalje zahteve; `slanjeBroj` raste sa svakim uspešnim slanjem koda i pokreće čekanje
- * ispočetka. Koriste je `/nalog` i (F5) `/nalog/moodle`.
+ * ispočetka. Koriste je `/student` i (F5) `/student/moodle`.
  */
 @Component({
   selector: 'app-nalog-kod-korak',

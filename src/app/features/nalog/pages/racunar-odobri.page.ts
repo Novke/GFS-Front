@@ -10,8 +10,8 @@ import { PORUKA_ZAHTEV_ISTEKAO, RacunarZaOdobrenje } from '../data-access/testov
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
 /**
- * Odobrenje prijave računara sa telefona (`nalog/racunar/:token`, link iz QR-a na `/r`; plan 5.1): „Prijavi računar 4827 kao
- * Ana Kovač (GD5/2026)?“ → Potvrdi. Neprijavljen telefon (401) ide na `nalog?nazad=nalog/racunar/<token>` i vraća se ovde.
+ * Odobrenje prijave računara sa telefona (`student/racunar/:token`, link iz QR-a na `/r`; plan 5.1): „Prijavi računar 4827 kao
+ * Ana Kovač (GD5/2026)?“ → Potvrdi. Neprijavljen telefon (401) ide na `student?nazad=nalog/racunar/<token>` i vraća se ovde.
  * 410: zahtev je istekao ili iskorišćen; 403: ova sesija nije telefon sa kodom (npr. drugi računar).
  */
 @Component({
@@ -22,18 +22,18 @@ import { NalogOkvir } from '../ui/nalog-okvir.component';
     <app-nalog-okvir naslov="Prijava računara">
       @if (greska(); as g) {
         <p class="poruka" role="alert" data-greska>{{ g }}</p>
-        <a mat-stroked-button class="dugme" routerLink="/nalog/pocetna">Nazad na nalog</a>
+        <a mat-stroked-button class="dugme" routerLink="/student/pocetna">Nazad na nalog</a>
       } @else if (gotovo()) {
         <h2>Računar je prijavljen</h2>
         <p data-odobreno>Računar {{ r()?.broj }} je sada prijavljen kao ti. Kad završiš, odjavi se na računaru.</p>
-        <a mat-stroked-button class="dugme" routerLink="/nalog/pocetna">Nazad na nalog</a>
+        <a mat-stroked-button class="dugme" routerLink="/student/pocetna">Nazad na nalog</a>
       } @else if (r(); as r) {
         <h2>Prijaviti računar?</h2>
         <p class="pitanje" data-pitanje>Prijavi računar <strong class="broj">{{ r.broj }}</strong> kao <strong>{{ r.ime }} {{ r.prezime }}</strong> ({{ r.indeks }})?</p>
         <p class="tiho">Proveri da je broj isti kao na ekranu računara ispred tebe.</p>
         <p class="upozorenje" data-upozorenje-indeks>Potvrdi samo ako sediš za tim računarom. Nastavnik na kraju proverava indeks.</p>
         <button mat-flat-button type="button" class="dugme" [disabled]="salje()" (click)="odobri()" data-potvrdi>Potvrdi</button>
-        <a mat-button class="dugme" routerLink="/nalog/pocetna">Odustani</a>
+        <a mat-button class="dugme" routerLink="/student/pocetna">Odustani</a>
       } @else {
         <p class="tiho" role="status">Učitavanje…</p>
       }

@@ -32,7 +32,7 @@ const G = tekucaSkolska();
 
 const greska = (status: number, statusText: string) => ({ status, statusText });
 
-/** Tab Početna sa zamenom `/nalog` u istoriji: kuda ide prijavljen student bez (bezbednog) `nazad` (spec studentskog dela 12.1). */
+/** Tab Početna sa zamenom `/student` u istoriji: kuda ide prijavljen student bez (bezbednog) `nazad` (spec studentskog dela 12.1). */
 const NA_CAS = [NALOG_POCETNA, { replaceUrl: true }] as const;
 
 /**
@@ -105,7 +105,7 @@ describe('NalogPage', () => {
       http.expectNone(JA);
     });
 
-    it('prijavljen bez nazad: GET stanje, pa tab Početna umesto /nalog u istoriji (bez GET ja)', async () => {
+    it('prijavljen bez nazad: GET stanje, pa tab Početna umesto /student u istoriji (bez GET ja)', async () => {
       await otvoriStranu(null, true);
       expect(navigacija).toHaveBeenCalledExactlyOnceWith(...NA_CAS);
       http.expectNone(JA);
@@ -343,7 +343,7 @@ describe('NalogPage', () => {
       http.expectNone(JA);
     });
 
-    it.each(['upis/tok_en', 'nalog/moodle'])('nazad=%s (javna ruta) posle prijave: navigateByUrl', async nazad => {
+    it.each(['upis/tok_en', 'student/moodle'])('nazad=%s (javna ruta) posle prijave: navigateByUrl', async nazad => {
       await otvoriStranu(nazad);
       await doKoda();
       await prijaviKodom();
@@ -352,7 +352,7 @@ describe('NalogPage', () => {
       expect(navigacija).toHaveBeenCalledExactlyOnceWith(nazad);
     });
 
-    it.each(['nalog', 'nalog/', 'nalog?x=1'])(
+    it.each(['student', 'student/', 'student?x=1'])(
       'nazad=%s (ista stranica): posle prijave tab Početna',
       async nazad => {
         await otvoriStranu(nazad);
@@ -370,7 +370,7 @@ describe('NalogPage', () => {
       expect(navigacija).not.toHaveBeenCalled();
       expect(el().querySelector('h2')?.textContent).toBe('Prijavljen si');
       expect(el().querySelector('[data-prijavljen]')?.textContent).toContain('Ana Primerović');
-      expect(el().querySelector('a[href="/nalog/pocetna"]')?.textContent).toContain('Moj nalog');
+      expect(el().querySelector('a[href="/student/pocetna"]')?.textContent).toContain('Moj nalog');
       dugme('Nastavi')!.click();
       expect(navigacija).toHaveBeenCalledExactlyOnceWith('uzivo/ABC123');
     });

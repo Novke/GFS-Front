@@ -19,6 +19,11 @@ export interface PredmetStudenta {
   predavanja: number;
   tipovaZaVezbanje: number;
   ocenaObjavljena: boolean;
+  /**
+   * Šifra predmeta velikim slovima (`UUPR`; spec šifre predmeta i adrese `/student`), `null` za predmet bez šifre (i stariji
+   * backend bez polja): adresa je tada `/student/<id>`.
+   */
+  sifra?: string | null;
 }
 
 /** Predavanje u istoriji: `aktivnost` `null` = nije bio; `svojaGrupa` false kad sluša sa drugom grupom (ponavlja). */
