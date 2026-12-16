@@ -363,8 +363,12 @@ export class MockApi {
     const n = this.podaci.nalogStudenta;
     this.podaci.prijavljenStudent = da ? `${n.ime} ${n.prezime}` : null;
   }
+  /** Da li je {@link MockApi.TOKEN_POZIVA} već potrošen. */
+  pozivIskoriscen = false;
   /** Jedini kod koji mok prihvata pri prijavi studenta (kao da je stigao mejlom). */
   static readonly KOD_NALOGA = '246810';
+  /** Token iz mejla dobrodošlice (`nalog/dobrodoslica#<token>`): važi za jedan `POST public/nalog/poziv`, posle toga 410. */
+  static readonly TOKEN_POZIVA = 'Poziv_Token-0123456789abcdefABCD';
   /** Kod koji vraća `kod-za-diktiranje` (izmišljen). */
   static readonly KOD_DIKTIRAN = '135790';
   /**
@@ -1693,6 +1697,13 @@ export class MockApi {
         { id: this.sledeciId++, opis: 'Linux · Chrome', nacin: n.nacin, prviUlaz: lokalnoVreme(new Date()), poslednjiUlaz: lokalnoVreme(new Date()), trenutni: true },
         ...n.uredjaji.filter(u => !u.trenutni),
       ];
+      return { status: 204 };
+    });
+    post('public/nalog/poziv', z => {
+      const jednokratan = this.pozivIskoriscen === false && (z.telo as { token?: unknown } | null)?.token === MockApi.TOKEN_POZIVA;
+      if (!jednokratan) return greska(410, 'Link je istekao ili je već iskorišćen.');
+      this.pozivIskoriscen = true;
+      this.studentPrijavljen = true;
       return { status: 204 };
     });
     get('public/nalog/ja', () => (this.studentPrijavljen ? ok(d.nalogStudenta) : bezSesijeStudenta()));

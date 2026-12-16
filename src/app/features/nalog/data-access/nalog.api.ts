@@ -31,6 +31,14 @@ export class NalogApi {
     return this.http.post<void>(`${this.koren}/prijava`, telo, { context: this.lokalneGreske });
   }
 
+  /**
+   * Prijava linkom iz mejla dobrodošlice (token je iz fragmenta adrese, nikad iz query-ja): 204 + kolačić `gfs_student` (365 dana);
+   * 410 "Link je istekao ili je već iskorišćen.", 409 "Odjavi se kao nastavnik.", 429. Troši token, pa se zove samo klikom na dugme.
+   */
+  poziv(token: string): Observable<void> {
+    return this.http.post<void>(`${this.koren}/poziv`, { token }, { context: this.lokalneGreske });
+  }
+
   stanje(): Observable<StanjeNaloga> {
     return this.http.get<StanjeNaloga>(`${this.koren}/stanje`, { context: this.lokalneGreske });
   }
