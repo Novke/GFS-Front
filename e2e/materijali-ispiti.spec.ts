@@ -37,11 +37,11 @@ test.describe('materijali studenta: Časovi, Ispiti, Vežbanje (telefon)', () =>
     dozvoljeni401: /^\/api\/public\/nalog\/(ja|cas|predmeti|prijava|obavestenja)$/,
   });
 
-  test('tri dugmeta: brojevi i tačka, `?deo=` menja adresu bez nove stavke u istoriji; nepoznat deo = Časovi', async ({ page, mock, javnaMreza }) => {
+  test('tri dugmeta: brojevi i tačka, deo je u adresi (/student/pug/ispiti) bez nove stavke u istoriji; nepoznat deo = 404', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog/predmeti');
+    await page.goto('student/predmeti');
     await page.locator(`[data-predmet="${PREDMET}"]`).click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug$`));
 
     await ocekuj(page.getByRole('navigation', { name: 'Delovi materijala' }).getByRole('link')).toHaveCount(3);
     await ocekuj(deo(page, 'casovi')).toHaveText('Časovi · 1');
@@ -56,23 +56,25 @@ test.describe('materijali studenta: Časovi, Ispiti, Vežbanje (telefon)', () =>
     await ocekuj(page.locator(`[data-cas="${PRIPREMA}"], [data-cas="${PROSLI_ISPIT}"]`)).toHaveCount(0);
 
     await deo(page, 'ispiti').click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}\\?deo=ispiti$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug/ispiti$`));
     await ocekuj(deo(page, 'ispiti')).toHaveAttribute('aria-current', 'page');
     await ocekuj(page.locator('[data-ispit]')).toHaveCount(2);
     await deo(page, 'vezbanje').click();
-    await ocekuj(page).toHaveURL(/\?deo=vezbanje$/);
+    await ocekuj(page).toHaveURL(/\/student\/pug\/vezbanje$/);
     await ocekuj(page.locator(`[data-tip="${TIP}"]`)).toContainText('2 → 10');
     await deo(page, 'casovi').click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug$`));
     // `replaceUrl`: Nazad ne prolazi kroz delove, nego vraća na spisak predmeta
     await page.goBack();
-    await ocekuj(page).toHaveURL(/\/nalog\/predmeti$/);
+    await ocekuj(page).toHaveURL(/\/student\/predmeti$/);
 
-    // nepoznata vrednost: Časovi, adresa se ne ispravlja
-    await page.goto(`nalog/predmet/${PREDMET}?deo=nesto`);
+    // `/casovi` je podrazumevan deo: adresa se ispravlja na kraću
+    await page.goto(`student/pug/casovi`);
     await ocekuj(deo(page, 'casovi')).toHaveAttribute('aria-current', 'page');
-    await ocekuj(page.locator(`[data-cas="${PREZENTACIJA}"]`)).toBeVisible();
-    await ocekuj(page).toHaveURL(/\?deo=nesto$/);
+    await ocekuj(page).toHaveURL(/\/student\/pug$/);
+    // nepoznat deo nije strana predmeta: javni 404
+    await page.goto(`student/pug/nesto`);
+    await ocekuj(page.getByText('Stranica nije pronađena')).toBeVisible();
 
     ocekuj(javnaMreza.api.filter(z => !API_NALOGA.test(z))).toEqual([]);
     ocekuj(javnaMreza.odgovori401).toEqual([]);
@@ -80,7 +82,7 @@ test.describe('materijali studenta: Časovi, Ispiti, Vežbanje (telefon)', () =>
 
   test('Ispiti: predstojeći pa „Prošli ispiti”; HTML kao veliko „Otvori” i nazad na Ispite; priprema nije puštena = bez pregleda', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
-    await page.goto(`nalog/predmet/${PREDMET}?deo=ispiti`);
+    await page.goto(`student/pug/ispiti`);
     const kartice = page.locator('[data-ispit]');
     await ocekuj(kartice).toHaveCount(2);
     ocekuj(await kartice.evaluateAll(l => l.map(x => x.getAttribute('data-ispit')))).toEqual([String(PRIPREMA), String(PROSLI_ISPIT)]);
@@ -94,7 +96,7 @@ test.describe('materijali studenta: Časovi, Ispiti, Vežbanje (telefon)', () =>
     const veliko = priprema.locator(`[data-otvori-veliko="${FAJL_SKRIPTA}"]`);
     await ocekuj(veliko).toContainText('Skripta');
     await ocekuj(veliko).toContainText('HTML · 40 KB');
-    await ocekuj(veliko).toHaveAttribute('href', new RegExp(`/nalog/predmet/${PREDMET}/materijal/${FAJL_SKRIPTA}\\?deo=ispiti$`));
+    await ocekuj(veliko).toHaveAttribute('href', new RegExp(`/student/pug/materijal/${FAJL_SKRIPTA}\\?deo=ispiti$`));
     const pdf = priprema.locator(`[data-fajl="${FAJL_ROKOVI}"]`);
     await ocekuj(pdf).toContainText('Stari rokovi.pdf');
     await ocekuj(pdf.locator('[data-preuzmi]')).toHaveAttribute('href', `api/public/nalog/fajlovi/${FAJL_ROKOVI}`);
@@ -112,11 +114,11 @@ test.describe('materijali studenta: Časovi, Ispiti, Vežbanje (telefon)', () =>
     await ocekuj(prosla.locator(`[data-fajl="${FAJL_STARI_ROK}"]`)).toContainText('Rešenja roka.pdf');
 
     await veliko.click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}/materijal/${FAJL_SKRIPTA}\\?deo=ispiti$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug/materijal/${FAJL_SKRIPTA}\\?deo=ispiti$`));
     await ocekuj(page.getByRole('heading', { level: 1 })).toHaveText('Skripta');
     await ocekuj(page.locator('iframe[data-materijal]')).toHaveAttribute('sandbox', 'allow-scripts');
     await page.getByRole('link', { name: '← Nazad na predmet' }).click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}\\?deo=ispiti$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug/ispiti$`));
     await ocekuj(deo(page, 'ispiti')).toHaveAttribute('aria-current', 'page');
     await ocekuj(page.locator(`[data-ispit="${PRIPREMA}"]`)).toBeVisible();
 
@@ -125,7 +127,7 @@ test.describe('materijali studenta: Časovi, Ispiti, Vežbanje (telefon)', () =>
     await page.locator(`[data-cas="${PREZENTACIJA}"] [data-fajl="${FAJL_HTML}"]`).getByRole('link', { name: 'Otvori' }).click();
     await ocekuj(page).toHaveURL(new RegExp(`/materijal/${FAJL_HTML}$`));
     await page.getByRole('link', { name: '← Nazad na predmet' }).click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug$`));
 
     ocekuj(mock.portal.prikazi).toEqual([FAJL_SKRIPTA, FAJL_HTML]);
     ocekuj(javnaMreza.api.filter(z => !API_NALOGA.test(z))).toEqual([]);
@@ -138,8 +140,8 @@ test.describe('materijali studenta: Časovi, Ispiti, Vežbanje (telefon)', () =>
       await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
       await page.setViewportSize({ width: 360, height: 800 });
       mock.studentPrijavljen = true;
-      for (const [d, znak] of [['', `[data-cas="${PREZENTACIJA}"]`], ['?deo=ispiti', `[data-ispit="${PRIPREMA}"]`], ['?deo=vezbanje', `[data-tip="${TIP}"]`]]) {
-        await page.goto(`nalog/predmet/${PREDMET}${d}`);
+      for (const [d, znak] of [['', `[data-cas="${PREZENTACIJA}"]`], ['/ispiti', `[data-ispit="${PRIPREMA}"]`], ['/vezbanje', `[data-tip="${TIP}"]`]]) {
+        await page.goto(`student/pug${d}`);
         await ocekuj(page.locator(znak)).toBeVisible();
         await bezOzbiljnihKrsenja(page);
       }

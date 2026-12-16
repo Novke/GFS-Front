@@ -92,14 +92,14 @@ const opcijeDogadjaja = (telo: unknown) => ({
 test.describe('service worker: obaveštenja i dodir (sw.js)', () => {
   test('push: data nosi putanju i vrstu iz poruke (vrsta samo kad je ima)', async () => {
     const sw = pokreni();
-    sw.push({ naslov: 'Sutra nema časa', tekst: 'Uvod', putanja: 'nalog/cas', oznaka: 'otkazan-17', vrsta: 'OTKAZAN_CAS' });
+    sw.push({ naslov: 'Sutra nema časa', tekst: 'Uvod', putanja: 'student/cas', oznaka: 'otkazan-17', vrsta: 'OTKAZAN_CAS' });
     sw.push({ naslov: 'Nastavnik', putanja: 'raspored/termini?od=2026-12-10', oznaka: 'mnogo' });
-    sw.push({ naslov: 'Predug', putanja: 'nalog', vrsta: 'X'.repeat(41) });
+    sw.push({ naslov: 'Predug', putanja: 'student', vrsta: 'X'.repeat(41) });
     await sw.zavrseno();
     expect(sw.prikazana.map(p => p.opcije['data'])).toEqual([
-      { putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' },
+      { putanja: 'student/cas', vrsta: 'OTKAZAN_CAS' },
       { putanja: 'raspored/termini?od=2026-12-10' },
-      { putanja: 'nalog' },
+      { putanja: 'student' },
     ]);
     expect(Object.keys(sw.prikazana[1].opcije['data'] as object)).toEqual(['putanja']);
     expect(sw.pozivi).toEqual([]);
@@ -107,18 +107,18 @@ test.describe('service worker: obaveštenja i dodir (sw.js)', () => {
 
   test('dodir na studentsko obaveštenje sa vrstom: OBAVESTENJE_DODIR sa detaljem (mala slova), pa prozor', async () => {
     const sw = pokreni();
-    sw.klik({ putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' });
+    sw.klik({ putanja: 'student/cas', vrsta: 'OTKAZAN_CAS' });
     await sw.zavrseno();
     expect(sw.pozivi).toEqual([{ url: DOGADJAJ, opcije: opcijeDogadjaja({ vrsta: 'OBAVESTENJE_DODIR', detalj: 'otkazan_cas' }) }]);
     expect(sw.pozivi[0].opcije).not.toHaveProperty('keepalive');
-    expect(sw.otvoreni).toEqual(['https://gfs.example.test/nalog/cas']);
+    expect(sw.otvoreni).toEqual(['https://gfs.example.test/student/cas']);
   });
 
   test('bez vrste (obaveštenje od pre izdanja): događaj se šalje bez detalja', async () => {
     const sw = pokreni();
-    sw.klik({ putanja: 'nalog' });
-    sw.klik({ putanja: 'nalog/predmet/3', vrsta: '  ' });
-    sw.klik({ putanja: 'nalog?k=1', vrsta: 7 });
+    sw.klik({ putanja: 'student' });
+    sw.klik({ putanja: 'student/predmet/3', vrsta: '  ' });
+    sw.klik({ putanja: 'student?k=1', vrsta: 7 });
     await sw.zavrseno();
     expect(sw.pozivi.map(p => p.opcije.body)).toEqual([
       JSON.stringify({ vrsta: 'OBAVESTENJE_DODIR' }),
@@ -127,12 +127,25 @@ test.describe('service worker: obaveštenja i dodir (sw.js)', () => {
     ]);
   });
 
+  test('stari prefiks naloga (server pre šifre predmeta): nalog/... je i dalje studentsko obaveštenje; prozor ga otvara, aplikacija preusmerava', async () => {
+    const sw = pokreni();
+    sw.klik({ putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' });
+    sw.klik({ putanja: 'nalog' });
+    sw.klik({ putanja: 'nalozi', vrsta: 'X' });
+    await sw.zavrseno();
+    expect(sw.pozivi.map(p => p.opcije.body)).toEqual([
+      JSON.stringify({ vrsta: 'OBAVESTENJE_DODIR', detalj: 'otkazan_cas' }),
+      JSON.stringify({ vrsta: 'OBAVESTENJE_DODIR' }),
+    ]);
+    expect(sw.otvoreni).toEqual(['https://gfs.example.test/nalog/cas', 'https://gfs.example.test/nalog', 'https://gfs.example.test/nalozi']);
+  });
+
   test('putanja se računa prema opsegu (aplikacija ispod /gfs/)', async () => {
     const sw = pokreni({ opseg: 'https://primer.test/gfs/' });
-    sw.klik({ putanja: 'nalog/cas', vrsta: 'PODSETNIK' });
+    sw.klik({ putanja: 'student/cas', vrsta: 'PODSETNIK' });
     await sw.zavrseno();
     expect(sw.pozivi.map(p => p.url)).toEqual(['https://primer.test/gfs/api/public/nalog/dogadjaj']);
-    expect(sw.otvoreni).toEqual(['https://primer.test/gfs/nalog/cas']);
+    expect(sw.otvoreni).toEqual(['https://primer.test/gfs/student/cas']);
   });
 
   test('nastavnička obaveštenja i sve van naloga: ništa se ne šalje, prozor se otvara kao pre', async () => {
@@ -155,14 +168,14 @@ test.describe('service worker: obaveštenja i dodir (sw.js)', () => {
 
   test('mreža koja visi ne usporava otvaranje ni fokus prozora', async () => {
     const sw = pokreni({ fetch: () => new Promise(() => undefined) });
-    sw.klik({ putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' });
+    sw.klik({ putanja: 'student/cas', vrsta: 'OTKAZAN_CAS' });
     await krug();
     expect(sw.pozivi).toHaveLength(1);
-    expect(sw.otvoreni).toEqual(['https://gfs.example.test/nalog/cas']);
+    expect(sw.otvoreni).toEqual(['https://gfs.example.test/student/cas']);
 
     const fokusirani: string[] = [];
     const prozor: Prozor = {
-      url: 'https://gfs.example.test/nalog/pocetna',
+      url: 'https://gfs.example.test/student/pocetna',
       focus: async () => {
         fokusirani.push('focus');
         return prozor;
@@ -173,25 +186,25 @@ test.describe('service worker: obaveštenja i dodir (sw.js)', () => {
       },
     };
     const sw2 = pokreni({ fetch: () => new Promise(() => undefined), prozori: [prozor] });
-    sw2.klik({ putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' });
+    sw2.klik({ putanja: 'student/cas', vrsta: 'OTKAZAN_CAS' });
     await krug();
-    expect(fokusirani).toEqual(['focus', 'https://gfs.example.test/nalog/cas']);
+    expect(fokusirani).toEqual(['focus', 'https://gfs.example.test/student/cas']);
     expect(sw2.otvoreni).toEqual([]);
   });
 
   test('odbijen ili pukao fetch ne obara waitUntil i prozor se otvara', async () => {
     const odbija = pokreni({ fetch: () => Promise.reject(new TypeError('mreža')) });
-    odbija.klik({ putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' });
+    odbija.klik({ putanja: 'student/cas', vrsta: 'OTKAZAN_CAS' });
     await expect(odbija.zavrseno()).resolves.toBeDefined();
-    expect(odbija.otvoreni).toEqual(['https://gfs.example.test/nalog/cas']);
+    expect(odbija.otvoreni).toEqual(['https://gfs.example.test/student/cas']);
 
     const baca = pokreni({
       fetch: () => {
         throw new TypeError('nema fetch-a');
       },
     });
-    baca.klik({ putanja: 'nalog/cas', vrsta: 'OTKAZAN_CAS' });
+    baca.klik({ putanja: 'student/cas', vrsta: 'OTKAZAN_CAS' });
     await expect(baca.zavrseno()).resolves.toBeDefined();
-    expect(baca.otvoreni).toEqual(['https://gfs.example.test/nalog/cas']);
+    expect(baca.otvoreni).toEqual(['https://gfs.example.test/student/cas']);
   });
 });

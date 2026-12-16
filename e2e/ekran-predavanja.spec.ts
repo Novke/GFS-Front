@@ -15,7 +15,7 @@ import { nastavnickiBroker } from './uzivo-nastavnik';
 const GRUPA = { id: 1, naziv: 'GD-2025', godinaUpisa: 2025, brojStudenata: 0 };
 const PREDAVANJE = { id: 1, rb: 1, datum: '2026-10-06', tema: 'Petlje i nizovi' };
 /** QR čekiranja predavanja 1 (token oblika servera, mok ga menja na svaki upit). */
-const QR_CEKIRANJA = /^QR kod: http.*\/nalog\/cas\/1\.T{21}\d$/;
+const QR_CEKIRANJA = /^QR kod: http.*\/student\/cas\/1\.T{21}\d$/;
 
 /** Izvođenje 7 pripada predavanju 1 (snimci) i aktivno je u `GET izvodjenja?predavanjeId=1` kad `uListi`. */
 function izvodjenjeNaPredavanju(mock: MockApi, uListi = true): IzvodjenjeNaPredavanju {
