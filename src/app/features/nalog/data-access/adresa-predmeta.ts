@@ -1,11 +1,10 @@
-import type { UrlMatcher, UrlSegment } from '@angular/router';
-
 import { REZERVISANE_SIFRE, uAdresu } from '../../../shared/util/sifra-predmeta';
 
 /*
  * Adresa predmeta na nalogu studenta (spec šifre predmeta i adrese `/student`, 4.1-4.3): `/student/<predmet>[/<odeljak>]`, gde je
- * `<predmet>` šifra malim slovima (`uupr`) ili, za predmet bez šifre, njegov broj (`1`). Čiste funkcije i matcheri ruta, bez
- * Angular servisa (tipovi rutera samo kao tipovi). Stari oblik `/nalog/predmet/<id>?k=…&deo=…` prevodi {@link novaAdresa}.
+ * `<predmet>` šifra malim slovima (`uupr`) ili, za predmet bez šifre, njegov broj (`1`). Čiste funkcije, bez Angular servisa;
+ * matcheri ruta su u `rute-predmeta.ts` (da strane predmeta ne vuku tabelu ruta naloga u svoj lenji paket). Stari oblik
+ * `/nalog/predmet/<id>?k=…&deo=…` prevodi {@link novaAdresa}.
  */
 
 /** Koren studentskog dela u adresi (do 2026-12 `nalog`; stari prefiks i dalje radi kroz preusmerenje). */
@@ -18,9 +17,6 @@ const BROJ = /^[1-9]\d{0,14}$/u;
 /** Kartice strane predmeta i delovi Materijala (isti nazivi kao `KarticaPredmeta` i `DeoMaterijala`). */
 export type KarticaAdrese = 'materijali' | 'istorija' | 'ocena' | 'testovi';
 export type DeoAdrese = 'casovi' | 'ispiti' | 'vezbanje';
-
-/** Odeljci strane predmeta kao poslednji segment adrese; `casovi` je podrazumevan (adresa bez odeljka). */
-export const ODELJCI_PREDMETA: readonly string[] = ['casovi', 'ispiti', 'vezbanje', 'istorija', 'ocena', 'testovi'];
 
 /** Segment koji može biti predmet: 1-6 slova i cifara i nije rezervisana reč (`cas`, `ja`, `test`...). */
 export function jeSegmentPredmeta(s: string | null | undefined): boolean {
@@ -98,34 +94,3 @@ export function novaAdresa(p: { id: number; sifra?: string | null }, stara: Star
 export function bezUpita(url: string): string {
   return url.split(/[?#]/u, 1)[0];
 }
-
-// ------------------------------------------------------------------------------------------------------------- matcheri
-
-/** `<predmet>` ili `<predmet>/<odeljak>`: parametri `predmet` i `odeljak` (strana predmeta). */
-export const predmetMatcher: UrlMatcher = (segmenti: UrlSegment[]) => {
-  if (segmenti.length < 1 || segmenti.length > 2 || !jeSegmentPredmeta(segmenti[0].path)) {
-    return null;
-  }
-  if (segmenti.length === 2 && !ODELJCI_PREDMETA.includes(segmenti[1].path)) {
-    return null;
-  }
-  const posParams: Record<string, UrlSegment> = { predmet: segmenti[0] };
-  if (segmenti.length === 2) {
-    posParams['odeljak'] = segmenti[1];
-  }
-  return { consumed: segmenti, posParams };
-};
-
-/** `<predmet>/<reč>/<broj>`: parametri `predmet` i `ime` (npr. `vezbanje/:tipId`, `materijal/:fajlId`). */
-export function predmetSaBrojem(rec: string, ime: string): UrlMatcher {
-  return (segmenti: UrlSegment[]) =>
-    segmenti.length === 3 && jeSegmentPredmeta(segmenti[0].path) && segmenti[1].path === rec && BROJ.test(segmenti[2].path)
-      ? { consumed: segmenti, posParams: { predmet: segmenti[0], [ime]: segmenti[2] } }
-      : null;
-}
-
-/** Vežbanje jednog tipa: `<predmet>/vezbanje/<tipId>`. */
-export const vezbanjeMatcher = predmetSaBrojem('vezbanje', 'tipId');
-
-/** HTML materijal: `<predmet>/materijal/<fajlId>`. */
-export const materijalMatcher = predmetSaBrojem('materijal', 'fajlId');

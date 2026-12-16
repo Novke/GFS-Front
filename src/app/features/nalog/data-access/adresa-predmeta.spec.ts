@@ -1,9 +1,9 @@
 import { UrlSegment } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 
-import {
-  adresaPredmeta, materijalMatcher, nadjiPredmet, novaAdresa, odeljakPolozaja, polozajIzOdeljka, predmetMatcher, vezbanjeMatcher,
-} from './adresa-predmeta';
+import { REZERVISANE_SIFRE } from '../../../shared/util/sifra-predmeta';
+import { adresaPredmeta, jeSegmentPredmeta, nadjiPredmet, novaAdresa, odeljakPolozaja, polozajIzOdeljka } from './adresa-predmeta';
+import { REZERVISANO_U_RUTI, materijalMatcher, predmetMatcher, vezbanjeMatcher } from './rute-predmeta';
 
 const seg = (putanja: string): UrlSegment[] => putanja.split('/').map(p => new UrlSegment(p, {}));
 const parametri = (m: ReturnType<typeof predmetMatcher>) =>
@@ -35,6 +35,13 @@ describe('adresa predmeta', () => {
     'uupr/kolokvijum', 'uupr/Ispiti', 'uupr/ispiti/x', 'uupr/materijal',
   ])('predmetMatcher ne prepoznaje %s', putanja => {
     expect(uparuj(predmetMatcher, putanja)).toBeNull();
+  });
+
+  it('matcheri (bez uvoza, rute-predmeta) i jeSegmentPredmeta imaju iste rezervisane reči i isti oblik segmenta', () => {
+    expect(REZERVISANO_U_RUTI).toEqual(REZERVISANE_SIFRE);
+    for (const s of ['uupr', 'UUPR', '1', 'm2', 'cas', 'Ja', 'test', 'abcdefg', 'uu-pr', '']) {
+      expect(uparuj(predmetMatcher, s) !== null, s).toBe(jeSegmentPredmeta(s));
+    }
   });
 
   it('vežbanje i materijal: <predmet>/<reč>/<broj>', () => {

@@ -1,6 +1,6 @@
 import { Route } from '@angular/router';
 
-import { materijalMatcher, predmetMatcher, vezbanjeMatcher } from './data-access/adresa-predmeta';
+import { materijalMatcher, predmetMatcher, vezbanjeMatcher } from './data-access/rute-predmeta';
 import { samoTestNaRacunaru } from './data-access/racunar.guard';
 
 /**
