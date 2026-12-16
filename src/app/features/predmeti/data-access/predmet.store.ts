@@ -119,6 +119,12 @@ export const PredmetStore = signalStore(
           ucitajNastavu({ id, godina });
         }
       },
+      /** Predmet posle izmene na serveru (npr. nova šifra, `PATCH predmeti/{id}/sifra`); drugi predmet se ignoriše. */
+      postaviPredmet(predmet: PredmetInfo): void {
+        if (predmet.id === store.id()) {
+          patchState(store, { predmet });
+        }
+      },
       postaviGrupu(grupa: number | null): void {
         patchState(store, { grupa });
       },

@@ -8,6 +8,11 @@ import { API_URL } from './api-url';
 export interface PredmetInfo {
   id: number;
   naziv: string;
+  /**
+   * Šifra predmeta velikim slovima (`UUPR`; adresa za studente `/student/uupr`), `null` dok je nastavnik ne upiše. Opciono u
+   * tipu: ugnežđeni predmeti u drugim DTO-ima (predavanje, test...) i stariji backend je nemaju.
+   */
+  sifra?: string | null;
 }
 
 export interface GrupaInfo {
