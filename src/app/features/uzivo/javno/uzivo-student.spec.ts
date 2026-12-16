@@ -285,7 +285,7 @@ describe('UzivoStudentPage: povratak na čas (?sa=cas)', () => {
     await vi.advanceTimersByTimeAsync(POVRATAK_NA_CAS_MS - 1);
     expect(navigacija).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(navigacija).toHaveBeenCalledWith('nalog/cas', { replaceUrl: true });
+    expect(navigacija).toHaveBeenCalledWith('student/cas', { replaceUrl: true });
   });
 
   it('posleKrajaBezSaCasOstaje', async () => {
@@ -304,7 +304,7 @@ describe('UzivoStudentPage: povratak na čas (?sa=cas)', () => {
     expect(el.textContent).toContain('Nastavnik te je uklonio iz ovog izvođenja.');
     expect(el.textContent).not.toContain('Uđi ponovo');
     await vi.advanceTimersByTimeAsync(POVRATAK_NA_CAS_MS);
-    expect(navigacija).toHaveBeenCalledWith('nalog/cas', { replaceUrl: true });
+    expect(navigacija).toHaveBeenCalledWith('student/cas', { replaceUrl: true });
   });
 
   it('bodovanoBezCekiranjaPrikazujePoruku: poruka servera, bez forme imena i bez "Pokušaj ponovo"', async () => {
@@ -490,14 +490,14 @@ describe('UzivoStudentPage: Izađi, tačnost i pamćenje izlaska', () => {
   it('Izađi sa časa: tab Čas uz zamenu u istoriji', async () => {
     const f = await pripremi({ sa: 'cas' });
     (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-izadji]')!.click();
-    expect(navigacija).toHaveBeenCalledExactlyOnceWith('nalog/cas', { replaceUrl: true });
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student/cas', { replaceUrl: true });
   });
 
   it('Izađi: prijavljen student bez ?sa=cas ide na Početnu, gost na unos koda', async () => {
     let f = await pripremi({});
     lazni.info.set({ naziv: 'Statika', prijavljenStudent: true } as never);
     (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-izadji]')!.click();
-    expect(navigacija).toHaveBeenCalledExactlyOnceWith('nalog/pocetna');
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student/pocetna');
     f.destroy();
     TestBed.resetTestingModule();
     f = await pripremi({});

@@ -19,9 +19,15 @@ const jePrijava = (url: string) => url === '/prijava' || url.startsWith('/prijav
 /**
  * Javne rute studenta (`PublicLayout`, bez sesije nastavnika). Nastavnički zahtev tu ne bi smeo ni da postoji (ljuska i
  * njeni store-ovi osvežavaju samo dok ljuska živi), ali zakasneli odgovor (npr. zahtev ljuske poslat pre odjave i prelaska
- * na `/nalog` u istoj kartici) ne sme studenta da odvede na `/prijava`.
+ * na `/student` u istoj kartici) ne sme studenta da odvede na `/prijava`. `nalog` je stari naziv studentskog dela (preusmerava se
+ * na `/student`, ali navigacija u toku može još da ga nosi).
  */
-const JAVNA_RUTA = /^\/(upis|uzivo|nalog|f)(?:[/?#]|$)/;
+const JAVNA_RUTA = /^\/(upis|uzivo|student|nalog|f|r)(?:[/?#]|$)/;
+
+/** URL rutera je javna ruta studenta (tu 401 nastavničkog API-ja samo poništava sesiju, bez odlaska na `/prijava`). */
+export function jeJavnaRuta(url: string): boolean {
+  return JAVNA_RUTA.test(url);
+}
 
 /**
  * Šta se radi kad server odbije sesiju nastavnika (401 sa nastavničkog API-ja), jednom za sve paralelne zahteve:
@@ -52,9 +58,9 @@ export class IstekSesije {
   obradi(): void {
     const router = this.injector.get(Router);
     const url = router.url;
-    // i navigacija koja još traje (npr. odjava -> /nalog): njen cilj odlučuje, ne URL koji se upravo napušta
+    // i navigacija koja još traje (npr. odjava -> /student): njen cilj odlučuje, ne URL koji se upravo napušta
     const cilj = router.currentNavigation()?.finalUrl ?? router.currentNavigation()?.extractedUrl;
-    if ([url, cilj ? router.serializeUrl(cilj) : null].some(u => u !== null && JAVNA_RUTA.test(u))) {
+    if ([url, cilj ? router.serializeUrl(cilj) : null].some(u => u !== null && jeJavnaRuta(u))) {
       this.injector.get(SesijaStore).ponisti();
       return;
     }

@@ -29,7 +29,7 @@ const SADA = () => new Date().toISOString();
  *
  * - **Broj** se osvežava istim ritmom kao `DashboardCountsStore` (`periodicnoOsvezavanje`: posle navigacije najviše jednom u
  *   15 s, na 60 s dok je tab vidljiv), ali tek kad ga `pokreni` uključi, i samo dok živi ono što ga je uključilo (zvono u
- *   gornjoj traci, dakle ljuska). Zato ništa od ovoga ne radi na javnim rutama (`upis`, `uzivo`, `nalog`) ni na `/prijava`
+ *   gornjoj traci, dakle ljuska). Zato ništa od ovoga ne radi na javnim rutama (`upis`, `uzivo`, `student`) ni na `/prijava`
  *   posle odjave. Greške broja su tihe; broj ostaje poslednji poznat.
  * - **Lista** se učitava na zahtev (`ucitaj`: otvaranje liste, Početna); kad je učitana, a broj se promeni, učitava se ponovo.
  * - **Akcije** (`procitano`, `reseno`, `procitajSve`) odmah menjaju prikaz, greška ide u snackbar (zahtev nije tih), a posle

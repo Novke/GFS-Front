@@ -1,7 +1,7 @@
 /*
  * Indeks studenta u tri dela (smer + broj + godina upisa), isto kao backend `IndeksUtil`. Broj indeksa se ponavlja iz
  * generacije u generaciju, pa je student jednoznačan tek po paru (indeks, godina). Čiste funkcije bez uvoza: koriste ih javne
- * forme (`nalog`, `upis`; allow-lista `gfs/javna-ruta-uvozi`) i `shared/forms/indeks-polja`.
+ * forme (`student`, `upis`; allow-lista `gfs/javna-ruta-uvozi`) i `shared/forms/indeks-polja`.
  */
 
 /** Smer studija: šifra je prvi deo indeksa (`GD5`), naziv je za prikaz. */

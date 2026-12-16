@@ -32,7 +32,7 @@ type Ucitano = { tip: 'ok'; p: PredavanjeDetails; grupa: ReadonlySet<number> | n
  * prisutni iz grupe ("od 14"), a stariji (studenti van grupe) kao "+N stariji". "Pun ekran" (Fullscreen API);
  * Esc van punog ekrana vraća na predavanje.
  *
- * Dok je predavanje živo, desno je QR za čekiranje (`nalog/cas/<token>`): token sa servera (tajna ga ne napušta),
+ * Dok je predavanje živo, desno je QR za čekiranje (`student/cas/<token>`): token sa servera (tajna ga ne napušta),
  * nov na 10 s, čita se na 3 s dok je tab vidljiv. QR zauzima celu visinu ekrana (da ga skeniraju i iz poslednje klupe); uputstvo,
  * "Čekirano: N" (bez imena) i ista adresa kao tekst stoje u levoj koloni, ispod broja prisutnih.
  * Neuspeo upit ostavlja poslednji QR. Završeno predavanje i `token: null` nemaju QR. Dok je predavanje živo, brza anketa

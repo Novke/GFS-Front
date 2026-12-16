@@ -18,13 +18,13 @@ const RAZMAK_MS = 300;
 
 /**
  * Skener QR-a za čekiranje unutar aplikacije (spec „Aplikacija i obaveštenja“ 4.5): student ostaje u aplikaciji umesto da
- * otvara kameru telefona (na iPhone-u bi ga ona odvela u Safari). Prihvata samo `nalog/cas/<token>` sa istog origina
+ * otvara kameru telefona (na iPhone-u bi ga ona odvela u Safari). Prihvata samo `student/cas/<token>` sa istog origina
  * (`tokenIzQr`) i vodi na postojeću rutu čekiranja, bez novog API-ja. Ako kamere nema ili je odbijena: „Slikaj tablu“
  * (`capture="environment"`, sistemska kamera bez dozvole sajtu), pa tekst „Otvori kameru telefona…“ kao danas.
  * Čitač (`BarcodeDetector` ili lenji `jsqr`) se učitava tek na dodir. Kamera se gasi pri zatvaranju, pogotku i odlasku.
  *
  * Režim `racunar` (kartica testa „samo na računaru“): isti skener, ali prihvata samo QR prijave računara sa `/r`
- * (`nalog/racunar/<token>`, `racunarTokenIzQr`) i vodi na postojeću stranu odobrenja; tuđ QR: „Ovo nije QR sa računara.“.
+ * (`student/racunar/<token>`, `racunarTokenIzQr`) i vodi na postojeću stranu odobrenja; tuđ QR: „Ovo nije QR sa računara.“.
  * Podrazumevani režim je `cas`, sa istim tekstovima i ponašanjem kao pre režima.
  */
 @Component({

@@ -52,7 +52,7 @@ describe('JaPage', () => {
     await stabilno();
   }
 
-  const odjava = (poruka: string) => ['nalog', { replaceUrl: true, state: { info: poruka } }];
+  const odjava = (poruka: string) => ['student', { replaceUrl: true, state: { info: poruka } }];
 
   beforeEach(() => {
     potvrda = true;
@@ -158,10 +158,10 @@ describe('JaPage', () => {
   it('GET ja 401: prijava sa povratkom na tab Ja', async () => {
     fixture = TestBed.createComponent(JaPage);
     fixture.detectChanges();
-    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/nalog/ja');
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/student/ja');
     http.expectOne(JA).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
     await stabilno();
-    expect(navigacija).toHaveBeenCalledExactlyOnceWith('nalog?nazad=nalog/ja');
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student?nazad=student/ja');
   });
 
   it('greška mreže: poruka i "Pokušaj ponovo"', async () => {

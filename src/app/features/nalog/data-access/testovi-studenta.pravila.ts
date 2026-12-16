@@ -179,7 +179,7 @@ export function ukupnoDana(stavke: { poeni: number | null; maxPoena: number }[])
 
 // ------------------------------------------------------------------------------- računar u učionici: samo test (9.12.2026)
 
-/** Strana izbora testa na računaru (`nalog/test`) pita spisak testova na ovoliko dok nijedan nije otvoren. */
+/** Strana izbora testa na računaru (`student/test`) pita spisak testova na ovoliko dok nijedan nije otvoren. */
 export const IZBOR_TESTA_MS = 5_000;
 
 /** Tekst kad računar nema otvoren test. */

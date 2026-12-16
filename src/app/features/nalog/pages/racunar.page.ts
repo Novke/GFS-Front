@@ -34,7 +34,7 @@ type Korak = 'provera' | 'prijavljen' | 'qr' | 'stalo' | 'indeks' | 'kod' | 'got
  * Prijava računara u laboratoriji (`/r`, javna; online testovi faza 2, spec 11 i plan 5.1). QR sa adresom
  * `<base>/nalog/racunar/<token>` i veliki broj od 4 cifre; student ga skenira telefonom na kome je već prijavljen i potvrdi, a
  * ova strana pita `GET racunar/zahtev` na 3 s (samo dok je QR na ekranu i strana vidljiva) i na ODOBREN ide pravo na test
- * (`nalog/test`, izbor testa; kolačić sesije RACUNAR postavlja server; Početnu računar nikad ne vidi). Zahtev se sam obnavlja pred istek najviše {@link NAJVISE_OBNOVA} puta, pa strana staje.
+ * (`student/test`, izbor testa; kolačić sesije RACUNAR postavlja server; Početnu računar nikad ne vidi). Zahtev se sam obnavlja pred istek najviše {@link NAJVISE_OBNOVA} puta, pa strana staje.
  * Kad je neko već prijavljen: „Nastavi kao …“ ili „Odjavi i prijavi mene“. „Imam kod“: indeks + kod sa mejla ili od nastavnika,
  * prijava sa `racunar: true`. Zove samo `api/public/nalog/*`.
  */
@@ -149,7 +149,7 @@ export class RacunarPage {
       const c = this.platno()?.nativeElement;
       const z = this.zahtev();
       if (c && z) {
-        void toCanvas(c, new URL(`nalog/racunar/${z.token}`, this.dokument.baseURI).href, { width: 320, margin: 1 });
+        void toCanvas(c, new URL(`student/racunar/${z.token}`, this.dokument.baseURI).href, { width: 320, margin: 1 });
       }
     });
     const tik = setInterval(() => this.otkucaj(), 1_000);

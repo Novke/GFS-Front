@@ -72,7 +72,7 @@ describe('SkenerQr', () => {
     expect(el.querySelector('[data-poruka-skenera]')?.textContent).toBe('Ovo nije QR za čekiranje.');
     expect(idi).not.toHaveBeenCalled();
     expect(pogodi(f, [`${osnova()}nalog/cas/17.abc`])).toBe(true);
-    expect(idi).toHaveBeenCalledWith('/nalog/cas/17.abc');
+    expect(idi).toHaveBeenCalledWith('/student/cas/17.abc');
   });
 
   it('režim računar: dugme „Skeniraj QR sa računara“, QR čekiranja odbija, QR sa /r vodi na odobrenje u aplikaciji', async () => {
@@ -86,7 +86,7 @@ describe('SkenerQr', () => {
     expect(idi).not.toHaveBeenCalled();
     expect(pogodi(f, ['nešto drugo', `${osnova()}nalog/racunar/RacunarToken0123?x=1`])).toBe(true);
     f.detectChanges();
-    expect(idi).toHaveBeenCalledWith('/nalog/racunar/RacunarToken0123');
+    expect(idi).toHaveBeenCalledWith('/student/racunar/RacunarToken0123');
     expect(el.querySelector('[data-poruka-skenera]')).toBeNull();
   });
 

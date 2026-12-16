@@ -22,8 +22,8 @@ import { SkenerQr } from '../ui/skener-qr.component';
 
 type Faza = 'ucitavanje' | 'naCasu' | 'nijeNaCasu' | 'poruka';
 
-/** Posle prijave kodom `/nalog` vraća ovde (`javnoNazad` pušta `nalog/...`). */
-const NA_PRIJAVU = 'nalog?nazad=nalog/cas';
+/** Posle prijave kodom `/student` vraća ovde (`javnoNazad` pušta `student/...`). */
+const NA_PRIJAVU = 'student?nazad=student/cas';
 
 /** `sessionStorage` može da baci (privatni režim, zabranjeno skladište): tada ključa nema, student skenira ponovo. */
 function citajKljuc(): string | null {
@@ -73,15 +73,15 @@ const status = (e: unknown) => (e instanceof HttpErrorResponse ? e.status : -1);
 const POKUSAJA_429 = 5;
 
 /**
- * Tab **Čas** naloga (spec studentskog dela 4.2 i 12.1): samo čas uživo, čekiranje i praćenje (`/nalog/cas/:token` iz QR-a i
- * `/nalog/cas`, obe u ljusci tabova `NalogTabovi`; javna ruta u `PublicLayout`-u). Zove samo `api/public/nalog/cas*` (`CasApi`).
+ * Tab **Čas** naloga (spec studentskog dela 4.2 i 12.1): samo čas uživo, čekiranje i praćenje (`/student/cas/:token` iz QR-a i
+ * `/student/cas`, obe u ljusci tabova `NalogTabovi`; javna ruta u `PublicLayout`-u). Zove samo `api/public/nalog/cas*` (`CasApi`).
  * "Naredni časovi" su na tabu Početna. Nečekiran student vidi "Nisi na času · Skeniraj QR sa table.", a dok je današnje
  * predavanje njegove grupe u toku (`CasStanje.uToku`) "Predavanje je u toku" sa predmetom i temom. U mestu
  * `[data-skener-mesto]` je skener QR-a unutar aplikacije (`SkenerQr`, spec „Aplikacija i obaveštenja“ 4.5; i ispod poruke
  * greške). Ponuda za instalaciju je na Početnoj i na tabu Ja.
  *
- * - Sa tokenom: adresa se odmah menja u `/nalog/cas` (token ne ostaje u istoriji), pa `POST skeniraj`. Prijavljen student
- *   dobija stanje časa; neprijavljen ključ čekanja, koji ide u `sessionStorage`, a stranica na `/nalog?nazad=nalog/cas`.
+ * - Sa tokenom: adresa se odmah menja u `/student/cas` (token ne ostaje u istoriji), pa `POST skeniraj`. Prijavljen student
+ *   dobija stanje časa; neprijavljen ključ čekanja, koji ide u `sessionStorage`, a stranica na `/student?nazad=nalog/cas`.
  * - Bez tokena: ključ iz `sessionStorage` (posle prijave) ide na `POST potvrdi` i briše se (401 ga čuva i vodi na prijavu);
  *   bez ključa `GET` stanja (401 vodi na prijavu). Uz ključ se u `localStorage` pamti i vreme skeniranja (`SKENIRANO_U`, bez
  *   ključa): kad ključa nema, a skeniranje je iz poslednjih 15 min (prijava u drugoj kartici ili u aplikaciji), van časa
@@ -237,7 +237,7 @@ export class CasPage implements OnInit {
   ngOnInit(): void {
     const token = this.token();
     if (token) {
-      this.location.replaceState('/nalog/cas');
+      this.location.replaceState('/student/cas');
       this.skeniraj(token);
       return;
     }

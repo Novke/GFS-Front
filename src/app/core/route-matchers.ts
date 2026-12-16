@@ -37,3 +37,8 @@ export function neprazanParametar(ime: string): UrlMatcher {
   return segmenti =>
     segmenti.length === 1 && segmenti[0].path !== '' ? { consumed: segmenti, posParams: { [ime]: segmenti[0] } } : null;
 }
+
+/** Prvi segment je tačno `prefiks`; troši celu putanju (ruta preusmerenja prenosi ostatak, npr. stari `/nalog/...`). */
+export function prviSegment(prefiks: string): UrlMatcher {
+  return segmenti => (segmenti.length >= 1 && segmenti[0].path === prefiks ? { consumed: segmenti } : null);
+}

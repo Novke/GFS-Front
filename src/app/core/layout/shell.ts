@@ -20,7 +20,7 @@ export const SIROKO = '(min-width: 1024px)';
 /**
  * Ljuska nastavničkih ruta: tamna bočna navigacija, gornja traka sa mrvicama, sadržaj (max 1440 px).
  * Jedino mesto koje instancira i pokreće `DashboardCountsStore` (osvežavanje traje koliko i ljuska) i učitava
- * `ReferenceStore` (predmeti u navigaciji): javne (`/upis`, `/uzivo`, `/nalog`) i projektorske rute koriste svoj layout bez ljuske.
+ * `ReferenceStore` (predmeti u navigaciji): javne (`/upis`, `/uzivo`, `/student`) i projektorske rute koriste svoj layout bez ljuske.
  */
 @Component({
   selector: 'app-shell',

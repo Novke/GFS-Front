@@ -768,7 +768,7 @@ describe('PublikaScenaComponent (QR za čekiranje)', () => {
     const el = await saQr(stanje(), CEKIRANJE);
     expect(qr(el)).toBe('QR kod: ' + CEKIRANJE);
     expect(tekst(el.querySelector('.uz-prijava-link'))).toBe('localhost/uzivo/123456');
-    expect(tekst(el)).not.toContain('nalog/cas');
+    expect(tekst(el)).not.toContain('student/cas');
   });
 
   it('taster Q: QR preko slajda je link čekiranja, natpis ostaje /uzivo i kod', async () => {

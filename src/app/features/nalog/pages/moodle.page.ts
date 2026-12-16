@@ -72,11 +72,11 @@ const PORUKA_BEZ_IMENA =
 const PORUKA_SESIJA_ISTEKLA = 'Prijava na ovom uređaju je istekla. Prijavi se ponovo kodom sa mejla.';
 
 /**
- * Javna stranica `/nalog/moodle` (u `PublicLayout`-u, bez sesije nastavnika; spec prijave 8.3). Backend posle ulaska iz Moodle-a
+ * Javna stranica `/student/moodle` (u `PublicLayout`-u, bez sesije nastavnika; spec prijave 8.3). Backend posle ulaska iz Moodle-a
  * preusmerava ovde u tri slučaja:
- * - **`?greska=<kod>`**: poruka po kodu ({@link PORUKE_LTI_GRESAKA}) i link "Otvori GFS" (`/nalog`); bez ijednog zahteva.
+ * - **`?greska=<kod>`**: poruka po kodu ({@link PORUKE_LTI_GRESAKA}) i link "Otvori GFS" (`/student`); bez ijednog zahteva.
  * - **`?uloga=nastavnik`**: "Alat je ispravno registrovan." (Moodle ne otvara nastavničku sesiju); bez zahteva.
- * - **bez parametara**: student čiji Moodle nalog još nije povezan. Isti tok indeks -> kod kao `/nalog` (koraci `IndeksKorak`
+ * - **bez parametara**: student čiji Moodle nalog još nije povezan. Isti tok indeks -> kod kao `/student` (koraci `IndeksKorak`
  *   i `KodKorak`), pa korak potvrde (ime GFS naloga i Moodle naloga) i tek klikom na "Poveži" `POST api/public/lti/povezi`
  *   (kolačić `__Host-gfs_lti_par` iz ulaska) -> "Moodle nalog je povezan". Povezivanje nikad nije automatsko, ni posle koda ni za već
  *   prijavljenog studenta (R18/R19: kod dokazuje samo GFS identitet, a Moodle u pregledaču može biti tuđ). Kad Moodle nije poslao
@@ -99,7 +99,7 @@ const PORUKA_SESIJA_ISTEKLA = 'Prijava na ovom uređaju je istekla. Prijavi se p
       @switch (prikaz()) {
         @case ('lti-greska') {
           <p class="poruka opasnost" role="alert">{{ porukaLti() }}</p>
-          <a matButton="filled" class="dugme" routerLink="/nalog">Otvori GFS</a>
+          <a matButton="filled" class="dugme" routerLink="/student">Otvori GFS</a>
         }
         @case ('nastavnik') {
           <p class="poruka uspeh" role="status">Alat je ispravno registrovan.</p>
@@ -187,12 +187,12 @@ const PORUKA_SESIJA_ISTEKLA = 'Prijava na ovom uređaju je istekla. Prijavi se p
             <button type="button" mat-flat-button class="dugme" (click)="nastavi()">Nastavi</button>
           }
           <div class="akcije">
-            <a matButton="outlined" routerLink="/nalog/ja">Otvori nalog</a>
+            <a matButton="outlined" routerLink="/student/ja">Otvori nalog</a>
           </div>
         }
         @case ('neuspeh') {
           <p class="poruka opasnost" role="alert">{{ greskaKoraka() }}</p>
-          <a matButton="filled" class="dugme" routerLink="/nalog">Otvori GFS</a>
+          <a matButton="filled" class="dugme" routerLink="/student">Otvori GFS</a>
         }
       }
     </app-nalog-okvir>
@@ -270,7 +270,7 @@ export class MoodlePage {
   /** Javni `nazad` koji ne vodi nazad na ovu stranicu. */
   protected readonly nastaviNa = computed(() => {
     const cilj = javnoNazad(this.nazad());
-    return cilj !== null && putanjaCilja(cilj) !== 'nalog/moodle' ? cilj : null;
+    return cilj !== null && putanjaCilja(cilj) !== 'student/moodle' ? cilj : null;
   });
 
   private zahtev?: Subscription;

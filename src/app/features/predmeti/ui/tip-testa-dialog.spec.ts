@@ -58,7 +58,7 @@ describe('dijalozi predmeta', () => {
 
     upisi(f, 'Statika');
     const req = http.expectOne('api/predmeti');
-    expect(req.request.body).toEqual({ naziv: 'Statika' });
+    expect(req.request.body).toEqual({ naziv: 'Statika', sifra: 'STAT' });
     req.flush({ reason: 'Predmet već postoji.' }, { status: 400, statusText: 'Bad Request' });
     f.detectChanges();
     expect((f.nativeElement as HTMLElement).textContent).toContain('Predmet već postoji.');

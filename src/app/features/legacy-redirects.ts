@@ -41,8 +41,7 @@ export const legacyRedirects: Routes = [
   { path: 'test/:id/pregled', pathMatch: 'full', redirectTo: na('/testovi/:id') },
   { path: 'test/:id', pathMatch: 'full', redirectTo: na('/testovi/:id') },
 
-  { path: 'student/:id', pathMatch: 'full', redirectTo: na('/studenti/:id') },
-  { path: 'student/:studentId/predmet/:predmetId', pathMatch: 'full', redirectTo: na('/studenti/:studentId/predmeti/:predmetId') },
+  // `student/...` je od 2026-12 studentski deo (nalog studenta); stari nastavnički `student/:id` je uklonjen.
 
   // Sesija zna grupu tek posle učitavanja: komponenta učita i preusmeri (bez ljuske, samo poruka dok čeka). Zove
   // nastavnički API, pa ima čuvar kao i ljuska.

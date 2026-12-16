@@ -46,10 +46,6 @@ test.describe('navigacija', () => {
     await expect(page).toHaveURL(/\/grupe\/1\/onboarding\/7\/qr$/);
     await expect(h1).toHaveText('GD-2025');
 
-    await page.goto('student/1');
-    await expect(page).toHaveURL(/\/studenti\/1\/pregled$/);
-    await expect(h1).toHaveText('Ana Primerović');
-
     // link iz QR koda se ne menja
     await page.goto('upis/e2eTokenZaUpis_0123456789abcdefg');
     await expect(page).toHaveURL(/\/upis\/e2eTokenZaUpis_0123456789abcdefg$/);

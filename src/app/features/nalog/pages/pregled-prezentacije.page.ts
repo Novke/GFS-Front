@@ -43,7 +43,7 @@ export function tacanTekst(p: PitanjeDetails): string | null {
 }
 
 /**
- * Pregled prezentacije za ponavljanje (`/nalog/prezentacija/:id`, spec studentskog dela 6.1 i 12.9 tačke 8 i 11): samo
+ * Pregled prezentacije za ponavljanje (`/student/prezentacija/:id`, spec studentskog dela 6.1 i 12.9 tačke 8 i 11): samo
  * slajdovi koje je grupa studenta videla u završenom izvođenju (server ne šalje ostale, ni beleške), redom, svaki u krajnjem
  * stanju. INFO, PLATNO i PITANJE crta projektorski renderer (`app-slajd-prikaz`, tema prezentacije), tek kad slajd uđe u
  * vidno polje (`@defer (on viewport)`). Uz PITANJE "Tvoj odgovor" (kad je student odgovarao prijavljen) i "Prikaži tačan
@@ -54,6 +54,9 @@ export function tacanTekst(p: PitanjeDetails): string | null {
  * Podaci o učenju (spec 4.2): posle uspešnog učitavanja (server je tada zabeležio otvaranje) strana pravi merač posete
  * `PREZENTACIJA` koji posmatra **karticu** svakog slajda (`[data-slajd]`: omotač renderera, odnosno sekcija ZADATAK slajda), ne
  * ceo red liste sa "Tvoj odgovor" ispod, i beleži otkriven tačan odgovor (samo pri otkrivanju). Merač ne menja ništa na strani.
+ *
+ * Linkovi na predmet su po broju (`/student/<predmetId>[/vezbanje/<tip>|/materijal/<fajl>]`): strana predmeta ih zamenjuje
+ * adresom sa šifrom (`replaceUrl`), a ova lenja strana ne nosi spisak predmeta (budžet `e2e/lenji-pregled.spec.ts`).
  */
 @Component({
   selector: 'app-pregled-prezentacije-page',
@@ -62,7 +65,7 @@ export function tacanTekst(p: PitanjeDetails): string | null {
   template: `
     <app-nalog-okvir [naslov]="pregled()?.naziv ?? 'Prezentacija'">
       @if (pregled(); as p) {
-        <a class="nazad" [routerLink]="['/nalog/predmet', p.predmetId]">← Nazad na predmet</a>
+        <a class="nazad" [routerLink]="['/student', p.predmetId]">← Nazad na predmet</a>
         @if (p.fajlovi?.length) {
           <section class="fajlovi" aria-labelledby="naslov-fajlovi" data-fajlovi>
             <h2 id="naslov-fajlovi">Fajlovi uz prezentaciju</h2>
@@ -85,7 +88,7 @@ export function tacanTekst(p: PitanjeDetails): string | null {
                     @if (z.moji.length) {
                       <p class="podnaslov">Tvoj zadatak sa časa</p>
                       @for (m of z.moji; track m.rundaId) {
-                        <app-moj-zadatak [zadatak]="m" [predmetId]="p.predmetId" [prikaziIzvor]="false" />
+                        <app-moj-zadatak [zadatak]="m" [predmet]="'/student/' + p.predmetId" [prikaziIzvor]="false" />
                       }
                     } @else {
                       <p class="prazno">Na ovom slajdu nisi dobio zadatak.</p>
@@ -93,7 +96,7 @@ export function tacanTekst(p: PitanjeDetails): string | null {
                     @if (z.tipovi.length) {
                       <div class="vezbaj">
                         @for (t of z.tipovi; track t.tipId) {
-                          <a class="dugme-link" [routerLink]="['/nalog/predmet', p.predmetId, 'vezbanje', t.tipId]" data-vezbaj>
+                          <a class="dugme-link" [routerLink]="['/student', p.predmetId, 'vezbanje', t.tipId]" data-vezbaj>
                             Vežbaj: {{ t.naziv }}</a>
                         }
                       </div>
@@ -135,7 +138,7 @@ export function tacanTekst(p: PitanjeDetails): string | null {
           }
         </ol>
       } @else if (nema()) {
-        <a class="nazad" routerLink="/nalog/predmeti">← Svi predmeti</a>
+        <a class="nazad" routerLink="/student/predmeti">← Svi predmeti</a>
         <h2>Prezentacija</h2>
         <p class="poruka info" role="alert" data-nema>Prezentacija nije pronađena.</p>
       } @else if (greska(); as g) {
@@ -189,7 +192,7 @@ export class PregledPrezentacijePage {
   private readonly injector = inject(Injector);
   private readonly listaSlajdova = viewChild<ElementRef<HTMLElement>>('slajdovi');
   protected readonly hrefFajla = (f: { id: number }) => urlFajlaNaloga(f.id);
-  protected readonly otvoriFajl = (f: { id: number }) => `/nalog/predmet/${this.pregled()?.predmetId}/materijal/${f.id}`;
+  protected readonly otvoriFajl = (f: { id: number }) => `/student/${this.pregled()?.predmetId}/materijal/${f.id}`;
   protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), this.destroyRef);
 
   private readonly prezentacijaId = computed(() => idIzRute(this.id()));

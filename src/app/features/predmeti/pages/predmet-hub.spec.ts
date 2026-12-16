@@ -174,6 +174,44 @@ describe('rute i hub predmeta', () => {
     expect(aktivanTab()).toBe('pregled');
   });
 
+  it('zaglavlje bez šifre: traka „Predmet nema šifru…“ i „Dodaj šifru“; posle dijaloga šifra i link za studente', { timeout: 15_000 }, async () => {
+    const dijalog = TestBed.inject(MatDialog);
+    const otvori = vi.spyOn(dijalog, 'open').mockReturnValue({ afterClosed: () => of({ ...P, sifra: 'STAT' }) } as never);
+    await harness.navigateByUrl('/predmeti/5/pregled');
+    await smiri({ ...P, sifra: null } as typeof P);
+    const traka = el().querySelector('[data-sifra-nema]')!;
+    expect(traka.textContent?.replace(/\s+/gu, ' ').trim()).toBe(
+      'Predmet nema šifru. Studenti vide adresu sa brojem (/student/5).Dodaj šifru');
+    expect(el().querySelector('[data-sifra-predmeta]')).toBeNull();
+    el().querySelector<HTMLButtonElement>('[data-dodaj-sifru]')!.click();
+    expect(otvori).toHaveBeenCalledTimes(1);
+    expect(otvori.mock.calls[0][1]?.data).toEqual({ ...P, sifra: null });
+    await stabilno();
+    expect(el().querySelector('[data-sifra-nema]')).toBeNull();
+    expect(el().querySelector('[data-sifra-vrednost]')?.textContent).toBe('STAT');
+    expect(el().querySelector('[data-link-studenta]')?.textContent).toMatch(/\/student\/stat$/u);
+    expect(el().querySelector('[data-link-studenta]')?.getAttribute('href')).toBe('student/stat');
+  });
+
+  it('zaglavlje sa šifrom: „Promeni“ otvara dijalog sa predmetom; dugme kopira pun link za studente', { timeout: 15_000 }, async () => {
+    const dijalog = TestBed.inject(MatDialog);
+    const otvori = vi.spyOn(dijalog, 'open').mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    const upisi = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: upisi }, configurable: true });
+    try {
+      await harness.navigateByUrl('/predmeti/5/pregled');
+      await smiri({ ...P, sifra: 'STAT' } as typeof P);
+      expect(el().querySelector('[data-sifra-vrednost]')?.textContent).toBe('STAT');
+      el().querySelector<HTMLButtonElement>('[data-promeni-sifru]')!.click();
+      expect(otvori.mock.calls[0][1]?.data).toEqual({ ...P, sifra: 'STAT' });
+      el().querySelector<HTMLButtonElement>('[data-kopiraj-link]')!.click();
+      await stabilno();
+      expect(upisi).toHaveBeenCalledWith(new URL('student/stat', document.baseURI).href);
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('nepostojeći predmet: panel "Predmet ne postoji."', { timeout: 15_000 }, async () => {
     await harness.navigateByUrl('/predmeti/99/pregled');
     http.expectOne('api/predmeti/99').flush({ reason: 'Predmet ne postoji! ID = 99' }, { status: 404, statusText: 'Not Found' });

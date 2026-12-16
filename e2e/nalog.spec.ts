@@ -7,14 +7,14 @@ import { lazniBroker } from './lazni-stomp';
 import { MockApi, tekucaSkolskaGodina } from './mock-api';
 
 /*
- * Javni nalog studenta (`/nalog`, spec prijave 5.1 i 10): indeks -> kod na mejl -> prijavljen na ovom telefonu, povratak na
+ * Javni nalog studenta (`/student`, spec prijave 5.1 i 10): indeks -> kod na mejl -> prijavljen na ovom telefonu, povratak na
  * `nazad`. Student nema sesiju nastavnika, pa stranica sme da zove samo `assets/*` i `api/public/nalog/*` (`javna-mreza`:
  * sve van javnog izraza dobija 401 kao na stejdžingu i obara test). Jedini dozvoljeni 401 su odgovori aplikacije na
  * `api/public/nalog/prijava` (pogrešan kod) i `api/public/nalog/ja` (istekao kolačić).
  */
 
 /**
- * `GET cas`: posle prijave student je na tabu Početna (`/nalog/pocetna`), a ljuska tabova na tabovima osim Čas pita da li je
+ * `GET cas`: posle prijave student je na tabu Početna (`/student/pocetna`), a ljuska tabova na tabovima osim Čas pita da li je
  * počela prezentacija ili je predavanje u toku (traka); Početna i tab Ja čitaju `ja` (studentski portal, faze 1-3). `GET casovi`:
  * kartica "Naredni časovi" na Početnoj (najava odsustva; bez rasporeda u moku je prazna i ne vidi se).
  */
@@ -63,7 +63,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
   });
 
   test('ceo tok: indeks -> kod (pogrešan, "Ne stiže mi kod", tačan) -> nazad=uzivo/123456', async ({ page, mock, javnaMreza }) => {
-    await page.goto('nalog?nazad=uzivo%2F123456');
+    await page.goto('student?nazad=uzivo%2F123456');
     await ocekuj(page.getByRole('heading', { level: 1 })).toHaveText('Nalog studenta');
     await ocekuj(page).toHaveTitle('Nalog · GFS');
     await ocekuj(page.getByRole('navigation', { name: 'Glavna navigacija' })).toHaveCount(0); // bez ljuske
@@ -110,7 +110,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
   });
 
   test('"Imam kod od nastavnika": bez mejla, godina iz ?godina= se menja, pa prijava kodom', async ({ page, mock, javnaMreza }) => {
-    await page.goto(`nalog?godina=${GODINA - 1}`);
+    await page.goto(`student?godina=${GODINA - 1}`);
     const godina = page.getByLabel('Godina upisa');
     await ocekuj(godina).toHaveValue(String(GODINA - 1));
     await ocekuj(godina).toHaveAttribute('inputmode', 'numeric');
@@ -123,7 +123,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
     await page.getByLabel('Kod od nastavnika').fill(MockApi.KOD_NALOGA);
     await page.getByRole('button', { name: 'Prijavi se' }).click();
     // posle prijave bez `nazad`: tab Početna, prijava ne ostaje u istoriji
-    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
+    await ocekuj(page).toHaveURL(/\/student\/pocetna$/);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
     await ocekuj(page.getByRole('navigation', { name: 'Nalog' }).getByRole('link', { name: 'Početna' })).toHaveAttribute('aria-current', 'page');
     ocekuj(mock.zahteviZa('public/nalog/kod')).toHaveLength(0); // mejl se ne šalje
@@ -138,7 +138,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
   });
 
   test('nalepljen kod sa razmacima ulazi kao 6 cifara', async ({ page }) => {
-    await page.goto('nalog');
+    await page.goto('student');
     await posaljiKod(page);
     const kod = page.getByLabel('Kod iz mejla');
     await kod.focus();
@@ -153,37 +153,37 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
   });
 
   test('nazad sa spoljnim URL-om se ignoriše (Review Focus 4): posle prijave tab Početna', async ({ page }) => {
-    await page.goto('nalog?nazad=%2F%2Fevil.example.test');
+    await page.goto('student?nazad=%2F%2Fevil.example.test');
     await posaljiKod(page);
     await unesiKod(page, MockApi.KOD_NALOGA);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
-    ocekuj(new URL(page.url()).pathname).toMatch(/\/nalog\/pocetna$/);
+    ocekuj(new URL(page.url()).pathname).toMatch(/\/student\/pocetna$/);
     await ocekuj(page.getByRole('button', { name: 'Nastavi' })).toHaveCount(0);
   });
 
   test('nazad na nastavničku rutu se ignoriše: posle prijave tab Početna, bez nastavničkih zahteva', async ({ page, javnaMreza }) => {
-    await page.goto('nalog?nazad=predavanja%2F3');
+    await page.goto('student?nazad=predavanja%2F3');
     await posaljiKod(page);
     await unesiKod(page, MockApi.KOD_NALOGA);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
-    ocekuj(new URL(page.url()).pathname).toMatch(/\/nalog\/pocetna$/);
+    ocekuj(new URL(page.url()).pathname).toMatch(/\/student\/pocetna$/);
     await ocekuj(page.getByRole('button', { name: 'Nastavi' })).toHaveCount(0);
     ocekuj(javnaMreza.api.filter(z => !z.startsWith('GET /api/public/') && !z.startsWith('POST /api/public/'))).toEqual([]);
   });
 
-  test('nazad=nalog (ista stranica): posle prijave tab Početna, ne ostaje na kodu', async ({ page }) => {
-    await page.goto('nalog?nazad=nalog');
+  test('nazad=student (ista stranica): posle prijave tab Početna, ne ostaje na kodu', async ({ page }) => {
+    await page.goto('student?nazad=student');
     await posaljiKod(page);
     await unesiKod(page, MockApi.KOD_NALOGA);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
-    ocekuj(new URL(page.url()).pathname).toMatch(/\/nalog\/pocetna$/);
+    ocekuj(new URL(page.url()).pathname).toMatch(/\/student\/pocetna$/);
     await ocekuj(page.getByRole('button', { name: 'Nastavi' })).toHaveCount(0);
   });
 
-  test('prijavljen: /nalog vodi na tab Početna; tab Ja: ime, grupa, uređaji; "Odjavi sve uređaje" uz potvrdu, pa "Odjavi se" posle nove prijave', async ({ page, mock }) => {
+  test('prijavljen: /student vodi na tab Početna; tab Ja: ime, grupa, uređaji; "Odjavi sve uređaje" uz potvrdu, pa "Odjavi se" posle nove prijave', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog');
-    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
+    await page.goto('student');
+    await ocekuj(page).toHaveURL(/\/student\/pocetna$/);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Zdravo, Ana!' })).toBeVisible();
     await page.getByRole('navigation', { name: 'Nalog' }).getByRole('link', { name: 'Ja' }).click();
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Moj nalog' })).toBeVisible();
@@ -206,7 +206,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
 
     await posaljiKod(page);
     await unesiKod(page, MockApi.KOD_NALOGA);
-    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
+    await ocekuj(page).toHaveURL(/\/student\/pocetna$/);
     await page.getByRole('navigation', { name: 'Nalog' }).getByRole('link', { name: 'Ja' }).click();
     await ocekuj(page.getByText('Ovaj uređaj')).toBeVisible();
     await page.getByRole('button', { name: 'Odjavi se' }).click();
@@ -215,7 +215,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
   });
 
   test('pogrešan link pod /nalog: javni 404, bez API poziva', async ({ page, javnaMreza }) => {
-    await page.goto('nalog/nepostoji');
+    await page.goto('student/nepostoji');
     await ocekuj(page.getByRole('heading', { name: 'Stranica nije pronađena' })).toBeVisible();
     await ocekuj(page.getByRole('link', { name: 'Na početnu' })).toHaveCount(0);
     ocekuj(javnaMreza.api).toEqual([]);
@@ -226,7 +226,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
       test.info().annotations.push({ type: 'rezim', description: rezim });
       await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
       await page.setViewportSize({ width: 360, height: 740 });
-      await page.goto('nalog');
+      await page.goto('student');
       await posaljiKod(page);
       await unesiKod(page, '111111');
       await ocekuj(page.getByRole('alert')).toBeVisible();
@@ -234,13 +234,13 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
 
       mock.studentPrijavljen = true;
       mock.podaci.nalogStudenta.waLink = 'https://chat.whatsapp.com/E2eGrupaPrimer0123';
-      await page.goto('nalog');
+      await page.goto('student');
       await ocekuj(page.getByRole('link', { name: /WhatsApp grupa/ })).toBeVisible();
       await bezOzbiljnihKrsenja(page);
-      await page.goto('nalog/cas');
+      await page.goto('student/cas');
       await ocekuj(page.getByRole('heading', { level: 2, name: 'Nisi na času' })).toBeVisible();
       await bezOzbiljnihKrsenja(page);
-      await page.goto('nalog/ja');
+      await page.goto('student/ja');
       await ocekuj(page.getByText('Ana Primerović')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
     });
@@ -248,7 +248,7 @@ test.describe('nalog studenta (telefon, bez sesije nastavnika)', () => {
 });
 
 /*
- * Bodovan uživo run (slajd Zadatak, `prijavaObavezna`): telefon bez prijavljenog studenta ide na `nalog?nazad=uzivo/<kod>`
+ * Bodovan uživo run (slajd Zadatak, `prijavaObavezna`): telefon bez prijavljenog studenta ide na `student?nazad=uzivo/<kod>`
  * (`features/uzivo/javno/student.store.ts`), prijava kodom vraća na `uzivo/<kod>` (`javnoNazad`), pa student ulazi pod
  * svojim imenom bez forme imena (`POST prijava` sa praznim imenom; ime uzima server). Lažni broker igra STOMP.
  */
@@ -279,8 +279,8 @@ test.describe('bodovan uživo run: nalog?nazad=uzivo/<kod> i nazad', () => {
     }, url => javnaMreza.ws.push(new URL(url).pathname));
 
     await page.goto('uzivo/123456');
-    // tačno putanja koju gradi student.store (`nalog?nazad=uzivo/<kod>`; ruter `/` u query-ju može da kodira)
-    await ocekuj(page).toHaveURL(/\/nalog\?nazad=uzivo(\/|%2F)123456$/);
+    // tačno putanja koju gradi student.store (`student?nazad=uzivo/<kod>`; ruter `/` u query-ju može da kodira)
+    await ocekuj(page).toHaveURL(/\/student\?nazad=uzivo(\/|%2F)123456$/);
     await ocekuj(page.getByRole('heading', { level: 1 })).toHaveText('Nalog studenta');
     ocekuj(mock.zahteviZa('public/uzivo/123456/prijava', 'POST')).toHaveLength(0);
 
@@ -297,11 +297,11 @@ test.describe('bodovan uživo run: nalog?nazad=uzivo/<kod> i nazad', () => {
 });
 
 /*
- * Moodle (`/nalog/moodle`, spec prijave 8.3): backend posle ulaska iz Moodle-a preusmerava ovde studenta bez veze (uparivanje
+ * Moodle (`/student/moodle`, spec prijave 8.3): backend posle ulaska iz Moodle-a preusmerava ovde studenta bez veze (uparivanje
  * kodom, pa `POST api/public/lti/povezi`; pre toga `GET api/public/lti/povezivanje` za ime Moodle naloga), nastavnika (`?uloga=nastavnik`) ili grešku (`?greska=<kod>`). Ista pravila mreže
- * kao `/nalog`, plus `api/public/lti/povezi` i `api/public/lti/povezivanje`.
+ * kao `/student`, plus `api/public/lti/povezi` i `api/public/lti/povezivanje`.
  */
-test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
+test.describe('student/moodle (telefon, bez sesije nastavnika)', () => {
   test.use({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
     dozvoljeniApi: new RegExp(`${API_NALOGA.source}|^(POST /api/public/lti/povezi|GET /api/public/lti/povezivanje)$`),
@@ -309,7 +309,7 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
   });
 
   test('uparivanje: indeks -> kod -> potvrda -> "Poveži" -> "Moodle nalog je povezan", pa nalog kaže "povezan"', async ({ page, mock, javnaMreza }) => {
-    await page.goto('nalog/moodle');
+    await page.goto('student/moodle');
     await ocekuj(page).toHaveTitle('Moodle · GFS');
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Poveži Moodle nalog sa GFS-om' })).toBeVisible();
     await ocekuj(page.getByRole('navigation', { name: 'Glavna navigacija' })).toHaveCount(0); // bez ljuske
@@ -328,7 +328,7 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
 
     // "Otvori nalog" vodi na tab Ja, gde je stanje Moodle veze
     await page.getByRole('link', { name: 'Otvori nalog' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog\/ja$/);
+    await ocekuj(page).toHaveURL(/\/student\/ja$/);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Moj nalog' })).toBeVisible();
     await ocekuj(page.getByText('povezan', { exact: true })).toBeVisible();
 
@@ -350,7 +350,7 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
 
   test('Moodle nije poslao ime: posle koda potvrda sa upozorenjem, bez povezivanja dok student ne pritisne "Poveži"', async ({ page, mock }) => {
     mock.moodleIme = null;
-    await page.goto('nalog/moodle');
+    await page.goto('student/moodle');
     await posaljiKod(page);
     await unesiKod(page, MockApi.KOD_NALOGA);
     await ocekuj(page.getByText('GFS nalog: Ana Primerović (GD1)')).toBeVisible();
@@ -365,7 +365,7 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
     mock.studentPrijavljen = true;
     const PORUKA = 'Ovaj Moodle nalog je već povezan sa drugim studentom. Javi se nastavniku.';
     mock.na('POST', 'public/lti/povezi', () => ({ status: 409, telo: { reason: PORUKA, time: '2026-10-20T10:00:00' } }));
-    await page.goto('nalog/moodle');
+    await page.goto('student/moodle');
     await ocekuj(page.getByText('GFS nalog: Ana Primerović (GD1)')).toBeVisible();
     await ocekuj(page.getByText('Moodle nalog: Pera Test')).toBeVisible();
     await ocekuj(page.getByText('Ako ovo nisi ti, izaberi „Drugi indeks“.')).toBeVisible();
@@ -374,12 +374,12 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Povezivanje nije uspelo' })).toBeVisible();
     await ocekuj(page.getByRole('alert')).toHaveText(PORUKA);
     await page.getByRole('link', { name: 'Otvori GFS' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog$/);
+    await ocekuj(page).toHaveURL(/\/student$/);
   });
 
   test('zajednički računar, "Drugi indeks": odjava uređaja i prazno polje indeksa (nalog prethodnog studenta ne ostaje)', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog/moodle');
+    await page.goto('student/moodle');
     await ocekuj(page.getByText('GFS nalog: Ana Primerović (GD1)')).toBeVisible();
     await page.getByRole('button', { name: 'Drugi indeks' }).click();
     await ocekuj(page.getByLabel('Broj indeksa')).toBeVisible();
@@ -392,7 +392,7 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
   test('veza iz Moodle-a je istekla (nema __Host-gfs_lti_par): 410 odmah, bez ponude povezivanja', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     mock.moodlePar = false;
-    await page.goto('nalog/moodle');
+    await page.goto('student/moodle');
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Povezivanje nije uspelo' })).toBeVisible();
     await ocekuj(page.getByRole('alert')).toHaveText('Povezivanje je isteklo. Otvori GFS ponovo iz Moodle-a.');
     await ocekuj(page.getByRole('button', { name: 'Poveži', exact: true })).toHaveCount(0);
@@ -401,18 +401,18 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
   });
 
   test('?greska=bez-kolacica: jasna poruka i "Otvori GFS" (prijava kodom), bez API poziva pre klika', async ({ page, javnaMreza }) => {
-    await page.goto('nalog/moodle?greska=bez-kolacica');
+    await page.goto('student/moodle?greska=bez-kolacica');
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Prijava iz Moodle-a nije uspela' })).toBeVisible();
     await ocekuj(page.getByRole('alert')).toContainText('kolačić');
     await ocekuj(page.getByRole('alert')).toContainText('drugom pregledaču');
     ocekuj(javnaMreza.api).toEqual([]);
     await page.getByRole('link', { name: 'Otvori GFS' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog$/);
+    await ocekuj(page).toHaveURL(/\/student$/);
     await ocekuj(page.getByLabel('Broj indeksa')).toBeVisible();
   });
 
   test('?uloga=nastavnik: "Alat je ispravno registrovan.", bez API poziva', async ({ page, javnaMreza }) => {
-    await page.goto('nalog/moodle?uloga=nastavnik');
+    await page.goto('student/moodle?uloga=nastavnik');
     await ocekuj(page.getByRole('status')).toHaveText('Alat je ispravno registrovan.');
     await ocekuj(page.getByRole('heading', { level: 1, name: 'GFS i Moodle' })).toBeVisible();
     await ocekuj(page.getByLabel('Broj indeksa')).toHaveCount(0);
@@ -425,7 +425,7 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
       test.info().annotations.push({ type: 'rezim', description: rezim });
       await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
       await page.setViewportSize({ width: 360, height: 740 });
-      await page.goto('nalog/moodle');
+      await page.goto('student/moodle');
       await ocekuj(page.getByLabel('Broj indeksa')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
       await posaljiKod(page);
@@ -437,14 +437,14 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
       await bezOzbiljnihKrsenja(page);
 
       mock.moodlePar = false;
-      await page.goto('nalog/moodle'); // veza iz Moodle-a je istekla: 410
+      await page.goto('student/moodle'); // veza iz Moodle-a je istekla: 410
       await ocekuj(page.getByRole('heading', { level: 2, name: 'Povezivanje nije uspelo' })).toBeVisible();
       await bezOzbiljnihKrsenja(page);
 
-      await page.goto('nalog/moodle?greska=neispravan-token');
+      await page.goto('student/moodle?greska=neispravan-token');
       await ocekuj(page.getByRole('alert')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
-      await page.goto('nalog/moodle?uloga=nastavnik');
+      await page.goto('student/moodle?uloga=nastavnik');
       await ocekuj(page.getByRole('status')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
     });
@@ -453,8 +453,8 @@ test.describe('nalog/moodle (telefon, bez sesije nastavnika)', () => {
 
 /*
  * Prenos iz F2: brojači ljuske (`DashboardCountsStore`) i zvono osvežavaju samo dok ljuska živi. Nastavnik kome je sesija
- * istekla (odjava u drugoj kartici) i koji u istoj kartici pređe na `/nalog` ne sme da dobije nijedan nastavnički zahtev,
- * pa ni 401 koji bi ga odveo na `/prijava?nazad=nalog`.
+ * istekla (odjava u drugoj kartici) i koji u istoj kartici pređe na `/student` ne sme da dobije nijedan nastavnički zahtev,
+ * pa ni 401 koji bi ga odveo na `/prijava?nazad=student`.
  */
 osnova.describe('posle ljuske u istoj kartici', () => {
   osnova('prelaz iz ljuske na /nalog: nema nastavničkih zahteva ni preusmeravanja ni posle 2 minuta', async ({ page, mock }) => {
@@ -466,7 +466,7 @@ osnova.describe('posle ljuske u istoj kartici', () => {
 
     // navigacija rutera u istoj kartici (bez ponovnog učitavanja: root store-ovi ostaju živi)
     await page.evaluate(() => {
-      history.pushState(null, '', 'nalog');
+      history.pushState(null, '', 'student');
       dispatchEvent(new PopStateEvent('popstate'));
     });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nalog studenta');
@@ -474,7 +474,7 @@ osnova.describe('posle ljuske u istoj kartici', () => {
     await page.clock.runFor(1_000);
     await page.waitForLoadState('networkidle'); // i zakasneli odgovor (i lenji chunk isteka sesije) bi stigao do ovde
 
-    await expect(page).toHaveURL(/\/nalog$/);
+    await expect(page).toHaveURL(/\/student$/);
     const nastavnicki = mock.zahtevi.slice(posle).map(z => `${z.metod} ${z.putanja}`).filter(z => !z.includes(' public/'));
     expect(nastavnicki).toEqual([]);
   });

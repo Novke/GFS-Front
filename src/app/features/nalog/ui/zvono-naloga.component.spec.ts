@@ -16,8 +16,8 @@ class Prazno {}
 const SA_STAVKAMA: Zvono = {
   novo: true,
   stavke: [
-    { id: 9, vrsta: 'OTKAZAN_CAS', naslov: 'Sutra nema časa', tekst: 'Osnove računarstva, 10:15–11:45', putanja: 'nalog/cas', kreirano: '2026-11-04T18:00:00' },
-    { id: 8, vrsta: 'OCENE', naslov: 'Objavljeni su predlozi ocena', tekst: 'Osnove računarstva', putanja: 'nalog/predmet/3', kreirano: '2026-11-03T12:00:00' },
+    { id: 9, vrsta: 'OTKAZAN_CAS', naslov: 'Sutra nema časa', tekst: 'Osnove računarstva, 10:15–11:45', putanja: 'student/cas', kreirano: '2026-11-04T18:00:00' },
+    { id: 8, vrsta: 'OCENE', naslov: 'Objavljeni su predlozi ocena', tekst: 'Osnove računarstva', putanja: 'student/predmet/3', kreirano: '2026-11-03T12:00:00' },
   ],
 };
 
@@ -82,7 +82,7 @@ describe('ZvonoNaloga', () => {
     const idi = vi.spyOn(router, 'navigateByUrl');
     el.querySelector<HTMLButtonElement>('[data-vrsta="OCENE"]')!.click();
     await f.whenStable();
-    expect(idi).toHaveBeenCalledWith('/nalog/predmet/3');
+    expect(idi).toHaveBeenCalledWith('/student/predmet/3');
     expect(el.querySelector('[data-zvono-spisak]')).toBeNull();
   });
 
