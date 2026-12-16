@@ -123,4 +123,44 @@ describe('StudentDialog', () => {
     expect(req.request.body).toMatchObject({ ime: 'Ivan', vokativ: 'Ivane' });
     req.flush({ ...student, id: 8 });
   });
+  describe('vokativ u izmeni', () => {
+    const cfg = { nacin: 'izmena', grupa: { id: 4, naziv: 'GD-2025', godinaUpisa: 2025 } } as const;
+
+    async function otvoriIzmenu(s: StudentInfo) {
+      const f = napravi({ ...cfg, student: s });
+      for (const r of http.match(() => true)) {
+        r.flush(r.request.url.endsWith('grupe') ? grupe : []);
+      }
+      f.detectChanges();
+      await f.whenStable();
+      return f;
+    }
+
+    function posalji(el: HTMLElement) {
+      (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      return http.expectOne('api/studenti/7');
+    }
+
+    it('obrisan vokativ šalje prazan tekst, da ga server obriše', async () => {
+      const f = await otvoriIzmenu(student);
+      const el = f.nativeElement as HTMLElement;
+      const polje = el.querySelector('[data-vokativ]') as HTMLInputElement;
+      expect(polje.value).toBe('Ano');
+      polje.value = '';
+      polje.dispatchEvent(new Event('input'));
+      const req = posalji(el);
+      expect(req.request.method).toBe('PUT');
+      expect((req.request.body as { vokativ?: string | null }).vokativ).toBe('');
+      req.flush(student);
+    });
+
+    it('student bez polja vokativ (stariji server) i netaknuto polje: vokativ se ne šalje', async () => {
+      const bez: StudentInfo = { ...student };
+      delete bez.vokativ;
+      const f = await otvoriIzmenu(bez);
+      const req = posalji(f.nativeElement as HTMLElement);
+      expect(JSON.stringify(req.request.body)).not.toContain('vokativ'); // undefined ne ide na mrežu
+      req.flush(bez);
+    });
+  });
 });

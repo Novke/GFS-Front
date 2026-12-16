@@ -44,6 +44,14 @@ const LABELE: Record<Polje, string> = {
 const prazno = (v: string | null | undefined): string | null => v?.trim() || null;
 
 /**
+ * Vokativ u izmeni: server čita izostavljeno polje kao "bez promene", a prazan tekst kao brisanje. Zato se šalje očišćen
+ * tekst ('' briše) kad je student stigao sa poljem ili ga je nastavnik dirao; inače (stariji server bez polja) izostaje,
+ * da netaknuto prazno polje ne obriše vokativ.
+ */
+const vokativIzmene = (s: StudentInfo, kontrola: FormControl<string>): string | undefined =>
+  s.vokativ !== undefined || kontrola.dirty ? kontrola.value.trim() : undefined;
+
+/**
  * Student u grupi (G2, G8): "Dodaj studenta" (`POST studenti`), "Izmeni" i "Premesti u grupu" (`PUT studenti/{id}` sa
  * punim zapisom; premeštanje menja samo `grupaId` i ne nudi trenutnu grupu). Greška servera (npr. duplikat indeksa u
  * godini upisa) ide u traku iznad forme. Vraća sačuvanog studenta ili `undefined`.
@@ -244,7 +252,7 @@ export class StudentDialog implements OnInit {
     const zahtev =
       this.cfg.nacin === 'dodaj' || !s
         ? this.api.dodajStudenta({ grupaId: this.cfg.grupa.id, ...podaci }, { tiho: true })
-        : this.api.izmeniStudenta(s.id, { grupaId: v.grupaId as number, ...podaci }, { tiho: true });
+        : this.api.izmeniStudenta(s.id, { grupaId: v.grupaId as number, ...podaci, vokativ: vokativIzmene(s, c.vokativ) }, { tiho: true });
     this.salje.set(true);
     this.greska.set(null);
     zahtev.subscribe({
