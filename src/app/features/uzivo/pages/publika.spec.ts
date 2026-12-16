@@ -3,8 +3,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { LazniKanal } from '../crtanje/kanal.testing';
 import { infoSlajd, naPitanju, platnoSlajd, stanje } from '../data-access/izvodjenje-podaci.testing';
 import { IzvodjenjeStore } from '../data-access/izvodjenje.store';
 import { NastavnickoStanje, medijUrl } from '../data-access/uzivo.models';
@@ -51,6 +52,7 @@ describe('PublikaPage', () => {
     veza: signal<'povezivanje' | 'povezan' | 'prekinut'>('povezan'),
     joinLink: signal('http://localhost/uzivo/123456'),
     qrLink: signal('http://localhost/uzivo/123456'),
+    cekiranjeQr: signal(null),
     konzolaLink: signal(''),
     sat: signal(null),
     dozvoljene: signal(new Set()),
@@ -59,14 +61,15 @@ describe('PublikaPage', () => {
     posleVracanja: vi.fn(),
   };
 
-  async function prikazi() {
+  async function prikazi(izvodjenjeId: number | null = null, idIzAdrese = '5') {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
-        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '5' })) } }],
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: idIzAdrese })) } }],
     });
     TestBed.overrideComponent(PublikaPage, { set: { providers: [{ provide: IzvodjenjeStore, useValue: lazniStore }] } });
     const fixture = TestBed.createComponent(PublikaPage);
+    fixture.componentRef.setInput('izvodjenjeId', izvodjenjeId);
     fixture.detectChanges();
     await fixture.whenStable();
     return fixture;
@@ -83,6 +86,37 @@ describe('PublikaPage', () => {
     window.name = '';
     lazniStore.stanje.set(null);
     lazniStore.veza.set('povezan');
+  });
+
+  describe('novo izvođenje sa završnog ekrana konzole (kanal gfs-uzivo-izvodjenje)', () => {
+    beforeEach(() => {
+      LazniKanal.otvoreni = [];
+      vi.stubGlobal('BroadcastChannel', LazniKanal);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const novo = (staro: number, broj: number) =>
+      new LazniKanal('gfs-uzivo-izvodjenje').postMessage({ tip: 'novo-izvodjenje', staro, novo: broj });
+
+    it('samostalna publika prelazi na novo izvođenje; ruta bez ulaza daje `undefined` (withComponentInputBinding), ne `null`', async () => {
+      const f = await prikazi(null, '7');
+      f.componentRef.setInput('izvodjenjeId', undefined);   // kao ruta `izvodjenja/:id/publika`
+      await osvezi(f);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      novo(8, 10);   // tuđe staro izvođenje: ništa
+      expect(navigate).not.toHaveBeenCalled();
+      novo(7, 10);
+      expect(navigate).toHaveBeenCalledWith(['/izvodjenja/10/publika'], { replaceUrl: true });
+      f.destroy();
+    });
+
+    it('ugrađena u Ekran ne navigira (Ekran sam bira izvođenje)', async () => {
+      const f = await prikazi(7);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      novo(7, 10);
+      expect(navigate).not.toHaveBeenCalled();
+      f.destroy();
+    });
   });
 
   it('povratak na stranicu zove store.posleVracanja, a posle uništenja ne', async () => {
@@ -219,6 +253,49 @@ describe('PublikaPage', () => {
         sledeciSlajd: platnoSlajd() }));
       await osvezi(f);
       expect(linkovi().length).toBe(1);
+    });
+  });
+
+  describe('ugrađena u Ekran predavanja', () => {
+    it('id izvođenja iz ulaza (adresa nosi id predavanja); promena ulaza učitava novo izvođenje', async () => {
+      lazniStore.init.mockClear();
+      lazniStore.stanje.set(naPitanju('CEKA'));
+      const f = await prikazi(41, '17');
+      expect(lazniStore.init.mock.calls).toEqual([[41]]);
+      f.componentRef.setInput('izvodjenjeId', 42);
+      await osvezi(f);
+      expect(lazniStore.init.mock.calls).toEqual([[41], [42]]);
+    });
+
+    it('samostalna stranica čita id iz adrese', async () => {
+      lazniStore.init.mockClear();
+      lazniStore.stanje.set(naPitanju('CEKA'));
+      await prikazi();
+      expect(lazniStore.init.mock.calls).toEqual([[5]]);
+    });
+
+    it('`zavrseno` jednom po izvođenju; sa ekrana kraja javlja da kraj ostaje na platnu', async () => {
+      const s = stanje({ ...kraj, izvodjenje: { ...kraj.izvodjenje, id: 41 } });
+      lazniStore.stanje.set(s);
+      const f = await prikazi(41, '17');
+      const javljeno: { id: number; krajNaPlatnu: boolean }[] = [];
+      f.componentInstance.zavrseno.subscribe(e => javljeno.push(e));
+      lazniStore.stanje.set(zavrseno(s));
+      await osvezi(f);
+      lazniStore.stanje.set(zavrseno(zavrseno(s)));
+      await osvezi(f);
+      expect(javljeno).toEqual([{ id: 41, krajNaPlatnu: true }]);
+    });
+
+    it('`zavrseno` sa slajda: na platnu ne ostaje ništa', async () => {
+      const s = naPitanju('ZATVORENO');
+      lazniStore.stanje.set({ ...s, izvodjenje: { ...s.izvodjenje, id: 41 } });
+      const f = await prikazi(41, '17');
+      const javljeno: { id: number; krajNaPlatnu: boolean }[] = [];
+      f.componentInstance.zavrseno.subscribe(e => javljeno.push(e));
+      lazniStore.stanje.set(zavrseno({ ...s, izvodjenje: { ...s.izvodjenje, id: 41 } }));
+      await osvezi(f);
+      expect(javljeno).toEqual([{ id: 41, krajNaPlatnu: false }]);
     });
   });
 });

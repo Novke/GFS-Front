@@ -883,3 +883,84 @@ describe('PublikaScenaComponent (crtež u izvođenju)', () => {
     expect(el.querySelectorAll('[data-crt-pub-alati] i.izabrana').length).toBe(1);
   });
 });
+
+/**
+ * Izvođenje sa predavanja (spec ekrana predavanja): jedan QR, čekiranje, na prijavi i na Q; bez `/uzivo` i bez koda
+ * (ni u traci slajda), sa brojem čekiranih i upozorenjem za predavanje od drugog dana.
+ */
+describe('PublikaScenaComponent (izvođenje sa predavanja: jedan QR, čekiranje)', () => {
+  const LINK = 'http://localhost/nalog/cas/17.AAAAAAAAAAAAAAAAAAAAAA';
+  const saPredavanjem = (s: NastavnickoStanje): NastavnickoStanje =>
+    ({ ...s, izvodjenje: { ...s.izvodjenje, predavanje: { id: 17, rb: 3, datum: '2026-12-16', tema: null } } });
+
+  async function scena(s: NastavnickoStanje, qr: string, cekiranje: { broj: number; datum: string | null; zatvoreno?: boolean } | null) {
+    const fixture = TestBed.createComponent(PublikaScenaComponent);
+    fixture.componentRef.setInput('stanje', s);
+    fixture.componentRef.setInput('joinLink', 'http://localhost/uzivo/123456');
+    fixture.componentRef.setInput('qrLink', qr);
+    fixture.componentRef.setInput('cekiranje', cekiranje);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const qrTekst = (el: Element) => [...el.querySelectorAll('canvas.uz-qr-platno')].map(c => c.getAttribute('aria-label'));
+
+  it('prijava: QR čekiranja, „Čekirano: N”, broj učesnika; bez linka /uzivo i bez koda', async () => {
+    const el = await scena(saPredavanjem(stanje()), LINK, { broj: 7, datum: null });
+    const p = el.querySelector('app-prijava-ekran')!;
+    expect(p.querySelector('[aria-label="Čekiranje"]')).not.toBeNull();
+    expect(qrTekst(p)).toEqual(['QR kod: ' + LINK]);
+    expect(tekst(p)).toContain('Skeniraj QR telefonom da potvrdiš prisustvo');
+    expect(tekst(p.querySelector('[data-cekirano]'))).toBe('Čekirano: 7');
+    expect(tekst(p)).toContain('U prezentaciji: 2');
+    expect(tekst(p)).not.toContain('/uzivo');
+    expect(tekst(p)).not.toContain('123');
+    expect(p.querySelector('[data-drugi-datum]')).toBeNull();
+  });
+
+  it('prijava bez tokena: prazan QR i „Učitavam QR…”, nikad ulaz kodom', async () => {
+    const el = await scena(saPredavanjem(stanje()), '', { broj: 0, datum: null });
+    expect(qrTekst(el)).toEqual(['QR kod: ']);
+    expect(tekst(el)).toContain('Učitavam QR…');
+  });
+
+  it('predavanje završeno dok izvođenje traje: „Čekiranje je zatvoreno” umesto poziva na skeniranje i „Učitavam QR…”, i na prijavi i preko slajda', async () => {
+    const el = await scena(saPredavanjem(stanje()), '', { broj: 5, datum: null, zatvoreno: true });
+    expect(tekst(el.querySelector('[data-zatvoreno]'))).toBe('Predavanje je završeno.');
+    expect(tekst(el.querySelector('[data-cekiranje] p'))).toBe('Čekiranje je zatvoreno');
+    expect(tekst(el)).not.toContain('Učitavam QR');
+    expect(tekst(el)).not.toContain('Skeniraj QR');
+    expect(tekst(el.querySelector('[data-cekirano]'))).toBe('Čekirano: 5');
+    const q = await scena(saPredavanjem(naPitanju('CEKA', { qrPrikazan: true })), '', { broj: 5, datum: null, zatvoreno: true });
+    const sloj = q.querySelector('.uz-scena-qr--cekiranje');
+    expect(tekst(sloj?.querySelector('[data-zatvoreno]') ?? null)).toBe('Predavanje je završeno.');
+    expect(tekst(sloj?.querySelector('[data-cekiranje] p') ?? null)).toBe('Čekiranje je zatvoreno');
+    expect(tekst(sloj)).not.toContain('Skeniraj QR');
+  });
+
+  it('predavanje od drugog dana: upozorenje sa datumom, QR i dalje čekira', async () => {
+    const el = await scena(saPredavanjem(stanje()), LINK, { broj: 0, datum: '14. 12.' });
+    expect(tekst(el.querySelector('[data-drugi-datum]'))).toBe('Ovo predavanje je od 14. 12. Da li si hteo novo predavanje?');
+    expect(qrTekst(el)).toEqual(['QR kod: ' + LINK]);
+  });
+
+  it('Q preko slajda: veći QR čekiranja sa brojem čekiranih, bez /uzivo i koda; traka slajda bez koda', async () => {
+    const el = await scena(saPredavanjem(naPitanju('CEKA', { qrPrikazan: true })), LINK, { broj: 3, datum: null });
+    const q = el.querySelector('.uz-scena-qr--cekiranje')!;
+    expect(q.getAttribute('aria-label')).toBe('QR kod za čekiranje');
+    expect(qrTekst(q)).toEqual(['QR kod: ' + LINK]);
+    expect(tekst(q.querySelector('[data-cekirano]'))).toBe('Čekirano: 3');
+    expect(tekst(q)).not.toContain('/uzivo');
+    expect(el.querySelector('.uz-kod-traka')).toBeNull();
+  });
+
+  it('izvođenje bez predavanja: kao pre (ulaz kodom na prijavi, na Q i u traci slajda)', async () => {
+    const el = await scena(stanje(), 'http://localhost/uzivo/123456', null);
+    expect(el.querySelector('app-prijava-ekran [aria-label="Prijava učesnika"]')).not.toBeNull();
+    expect(tekst(el)).toContain('localhost/uzivo');
+    const naSlajdu = await scena(naPitanju('CEKA', { qrPrikazan: true }), '', null);
+    expect(tekst(naSlajdu.querySelector('.uz-scena-qr'))).toContain('/uzivo');
+    expect(qrTekst(naSlajdu.querySelector('.uz-scena-qr')!)).toEqual(['QR kod: http://localhost/uzivo/123456']);
+    expect(naSlajdu.querySelector('.uz-kod-traka')).not.toBeNull();
+  });
+});

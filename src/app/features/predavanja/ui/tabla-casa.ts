@@ -21,7 +21,7 @@ import { tablaPredavanja } from './tabla';
     @if (elementi().length) {
       <section class="tc" aria-labelledby="naslov-table-casa" data-tabla-casa>
         <h2 id="naslov-table-casa">Tabla sa ovog časa</h2>
-        <a class="tc-slicica" [routerLink]="'/' + putanja()" target="_blank" rel="noopener"
+        <a class="tc-slicica" [routerLink]="'/' + putanja()" target="_blank" rel="opener"
            aria-label="Otvori tablu sa ovog časa (otvara se u novoj kartici)">
           <app-slicica-crteza [elementi]="elementi()" />
         </a>

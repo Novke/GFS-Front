@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
-import { distinctUntilChanged, filter, map } from 'rxjs';
+import { map } from 'rxjs';
 import { pratiNovoIzvodjenje } from '../data-access/novo-izvodjenje';
 import { pratiPovratak } from '../data-access/povratak';
 import { ispravanIndeks } from '../data-access/izvodjenje-pravila';
@@ -44,6 +44,9 @@ export function scenaPosle(s: NastavnickoStanje | null, prethodna: NastavnickoSt
  * Crtež (spec crtanja 5.5, `Gledalac`): dok stiže puls konzole istog pregledača, samo iz kanala (i element u nastajanju,
  * i traka alata kad je nastavnik uključi); bez pulsa sa servera, kad se u snimku promeni strana ili verzija, posle
  * povezivanja i posle povratka iz sna. `D` ovde ne radi ništa (crta se samo u konzoli).
+ *
+ * Ugrađena u Ekran predavanja (`izvodjenjeId` zadat): id ne čita iz adrese (tamo je id predavanja), ne prelazi sama na
+ * novo izvođenje (Ekran bira šta prikazuje) i javlja `zavrseno` čim snimak kaže `ZAVRSENO`.
  */
 @Component({
   selector: 'app-publika',
@@ -60,7 +63,7 @@ export function scenaPosle(s: NastavnickoStanje | null, prethodna: NastavnickoSt
   template: `
     @if (store.stanje() && fontoviSpremni()) {
       @if (scena(); as sc) {
-        <app-publika-scena class="uz-pub-scena" [stanje]="sc" [joinLink]="store.joinLink()" [qrLink]="store.qrLink()" [sat]="store.sat()" [animiraj]="true"
+        <app-publika-scena class="uz-pub-scena" [stanje]="sc" [joinLink]="store.joinLink()" [qrLink]="store.qrLink()" [cekiranje]="store.cekiranjeQr()" [sat]="store.sat()" [animiraj]="true"
                             [epohaVeze]="epohaVeze()" [crtez]="gledalac()?.prikaz() ?? null" [alatiCrtanja]="gledalac()?.alati() ?? null" />
       } @else {
         <div class="uz-pub-poruka rezim-dan uz-dan"><p>Izvođenje je završeno. Hvala!</p></div>
@@ -84,6 +87,13 @@ export function scenaPosle(s: NastavnickoStanje | null, prethodna: NastavnickoSt
   `,
 })
 export class PublikaPage {
+  /** Ekran predavanja zadaje izvođenje; samostalna stranica ga čita iz adrese (`izvodjenja/:id/publika`). */
+  readonly izvodjenjeId = input<number | null>(null);
+  /**
+   * Snimak je prvi put rekao `ZAVRSENO`: id izvođenja i da li na platnu ostaje kraj (postolje ili „Hvala!”, kad je
+   * izvođenje završeno sa ekrana kraja). Ekran se tada vraća na predavanje (posle kraja malo kasnije).
+   */
+  readonly zavrseno = output<{ id: number; krajNaPlatnu: boolean }>();
   protected readonly store = inject(IzvodjenjeStore);
   private readonly dialog = inject(MatDialog);
   protected readonly tast = new TastaturaIzvodjenja();
@@ -128,13 +138,25 @@ export class PublikaPage {
       });
     });
     let izvodjenjeId = 0;
-    inject(ActivatedRoute).paramMap.pipe(
-      map(p => Number(p.get('id'))), filter(id => id > 0), distinctUntilChanged(), takeUntilDestroyed(),
-    ).subscribe(id => {
-      izvodjenjeId = id;
-      this.store.init(id);
-      this.gledalac()?.unisti();
-      this.gledalac.set(new Gledalac({ ucitaj: k => this.crtanjeApi.strana(id, k) }, kanalIzvodjenja(id)));
+    const izAdrese = toSignal(inject(ActivatedRoute).paramMap.pipe(map(p => Number(p.get('id')))), { initialValue: 0 });
+    const id = computed(() => this.izvodjenjeId() ?? izAdrese());
+    effect(() => {
+      const novi = id();
+      if (!(novi > 0) || novi === izvodjenjeId) return;
+      untracked(() => {
+        izvodjenjeId = novi;
+        this.store.init(novi);
+        this.gledalac()?.unisti();
+        this.gledalac.set(new Gledalac({ ucitaj: k => this.crtanjeApi.strana(novi, k) }, kanalIzvodjenja(novi)));
+      });
+    });
+    let javljenKraj = 0;
+    effect(() => {
+      const iz = this.store.stanje()?.izvodjenje;
+      if (iz?.status === 'ZAVRSENO' && iz.id === izvodjenjeId && javljenKraj !== iz.id) {
+        javljenKraj = iz.id;
+        untracked(() => this.zavrseno.emit({ id: iz.id, krajNaPlatnu: this.scena() !== null }));
+      }
     });
     // Strana crteža iz snimka (kraj bez belog ekrana: nema strane).
     effect(() => {
@@ -156,7 +178,8 @@ export class PublikaPage {
     // Konzola je posle kraja pokrenula novo izvođenje: ovaj prozor prelazi na njega (isti dokument, pa ostaje ceo ekran).
     const router = inject(Router);
     destroyRef.onDestroy(pratiNovoIzvodjenje(p => {
-      if (p.staro === izvodjenjeId) void router.navigate(['/' + UzivoPutanje.izvodjenjePublika(p.novo)], { replaceUrl: true });
+      // samostalna stranica: ulaz nije zadat (ruta ga postavlja na `undefined`, `withComponentInputBinding`, a ne na `null`)
+      if (this.izvodjenjeId() == null && p.staro === izvodjenjeId) void router.navigate(['/' + UzivoPutanje.izvodjenjePublika(p.novo)], { replaceUrl: true });
     }));
     // Projektor koji je spavao: stanje odmah, a posle dužeg skrivanja i nova STOMP veza.
     destroyRef.onDestroy(pratiPovratak(document, window, ms => {
