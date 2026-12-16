@@ -26,6 +26,12 @@ export interface StudentNalogInfo {
   poslednjaPrijava: string | null;
 }
 
+/** Odgovor `POST api/studenti/{id}/nalog/dobrodoslica`: maska mejla (`n•••@gmail.com`) i rok linka. */
+export interface DobrodoslicaOdgovor {
+  mejl: string;
+  istice: string;
+}
+
 const tiho = new HttpContext().set(LOCAL_ERRORS, true);
 const kontekst = (o?: OpcijeZahteva) => (o?.tiho ? tiho : undefined);
 
@@ -48,6 +54,14 @@ export class StudentNalogApi {
   /** Kod na studentov mejl; 204. 409 `Student nema mejl.`, 429 `Previše pokušaja. Pokušaj ponovo kasnije.` */
   posaljiKod(id: number, opcije?: OpcijeZahteva): Observable<void> {
     return this.http.post<void>(`${this.url(id)}/posalji-kod`, null, { context: kontekst(opcije) });
+  }
+
+  /**
+   * Mejl dobrodošlice sa jednokratnim linkom (važi 7 dana); 200 sa maskiranim mejlom i rokom (`LocalDateTime`). 409 `Student
+   * nema mejl.`, 429, 503 i 404 nose `reason`. Nov poziv poništava prethodni.
+   */
+  posaljiDobrodoslicu(id: number, opcije?: OpcijeZahteva): Observable<DobrodoslicaOdgovor> {
+    return this.http.post<DobrodoslicaOdgovor>(`${this.url(id)}/dobrodoslica`, null, { context: kontekst(opcije) });
   }
 
   opozoviUredjaje(id: number, opcije?: OpcijeZahteva): Observable<{ opozvano: number }> {

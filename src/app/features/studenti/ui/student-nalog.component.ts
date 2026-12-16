@@ -11,7 +11,7 @@ import { KodZaDiktiranjeDialog } from '../../../core/layout/kod-za-diktiranje-di
 import { NotificationStore } from '../../../core/state/notification.store';
 import { ObavestenjaStore } from '../../../core/state/obavestenja.store';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
-import { DatumPipe } from '../../../shared/util/datum.pipe';
+import { DatumPipe, formatDatum } from '../../../shared/util/datum.pipe';
 import { StudentNalogApi, StudentNalogInfo } from '../data-access/student-nalog.api';
 
 type Status = 'loading' | 'loaded' | 'error';
@@ -20,7 +20,7 @@ let brojac = 0;
 
 /**
  * Sekcija "Nalog" na kartici studenta (spec prijave, 5.3): da li student ima mejl, zapamćeni uređaji (opis, način `Kod` /
- * `Moodle`, poslednji ulaz), Moodle veza i akcije "Pošalji kod", "Opozovi uređaje" i "Raskini Moodle vezu" (poslednje dve uz
+ * `Moodle`, poslednji ulaz), Moodle veza i akcije "Pošalji kod", "Pošalji dobrodošlicu" (link u mejlu), "Opozovi uređaje" i "Raskini Moodle vezu" (poslednje dve uz
  * `ConfirmDialog`) i "Kod za diktiranje" (plan C: kod se prikaže jednom, bez mejla, pa radi i za studenta bez mejla). Učitavanje je tiho (greška je u sekciji), akcije nisu tihe: razlog servera (409 `Student nema mejl.`,
  * 429) prikazuje snackbar. `email` je samo ključ osvežavanja: kad se mejl studenta izmeni na istoj stranici, nalog se
  * učitava ponovo, pa `imaMejl` ostaje tačan. Posle "Pošalji kod" server rešava otvorena obaveštenja "Ne stiže mi kod" tog
@@ -86,6 +86,8 @@ let brojac = 0;
             <div class="akcije">
               <button matButton="filled" type="button" data-posalji-kod [disabled]="!n.imaMejl || radi()"
                       [attr.aria-describedby]="n.imaMejl ? null : mejlId" (click)="posaljiKod()">Pošalji kod</button>
+              <button matButton="outlined" type="button" data-posalji-dobrodoslicu [disabled]="!n.imaMejl || radi()"
+                      [attr.aria-describedby]="n.imaMejl ? null : mejlId" (click)="posaljiDobrodoslicu()">Pošalji dobrodošlicu</button>
               <button matButton="outlined" type="button" data-kod-za-diktiranje [disabled]="radi()"
                       (click)="kodZaDiktiranje()">Kod za diktiranje</button>
               <button matButton="outlined" type="button" data-opozovi [disabled]="n.uredjaji.length === 0 || radi()"
@@ -203,6 +205,15 @@ export class StudentNalogComponent {
         this.poruke.uspeh('Kod je poslat na mejl studenta.');
         this.obavestenja.osveziBroj();
       },
+      false,
+    );
+  }
+
+  /** Mejl dobrodošlice: jednokratan link koji studenta prijavljuje (spec 2026-12-16); poruka kaže gde je otišao i do kad važi. */
+  protected posaljiDobrodoslicu(): void {
+    this.izvrsi(
+      this.api.posaljiDobrodoslicu(this.studentId()),
+      r => this.poruke.uspeh(`Mejl dobrodošlice je poslat na ${r.mejl}. Link važi do ${formatDatum(r.istice, 'kratko')}`),
       false,
     );
   }

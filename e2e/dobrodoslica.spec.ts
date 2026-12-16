@@ -5,7 +5,7 @@ import { MockApi } from './mock-api';
  * Link iz mejla dobrodošlice (`nalog/dobrodoslica#<token>`, spec 2026-12-16): javna stranica, student bez sesije nastavnika.
  * Otvaranje strane NE troši token (skeneri pošte otvaraju linkove); `POST api/public/nalog/poziv` šalje tek klik na dugme.
  */
-const API = /^(GET|POST) \/api\/public\/nalog\/(stanje|poziv|ja|odjava|odjava-svuda|cas|casovi|podesavanja|obavestenja|obavestenja\/otvoreno|push|ankete|ankete\/\d+\/glas)$/;
+const API = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|poziv|ja|odjava|odjava-svuda|cas|casovi|podesavanja|obavestenja|obavestenja\/otvoreno|push|ankete|ankete\/\d+\/glas)$/;
 
 test.describe('mejl dobrodošlice (telefon, bez sesije nastavnika)', () => {
   test.use({
@@ -26,8 +26,7 @@ test.describe('mejl dobrodošlice (telefon, bez sesije nastavnika)', () => {
     await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
     ocekuj(mock.zahteviZa('public/nalog/poziv', 'POST').map(z => z.telo)).toEqual([{ token: MockApi.TOKEN_POZIVA }]);
     ocekuj(mock.studentPrijavljen).toBe(true);
-    // samo javni API naloga, ništa nastavničko
-    ocekuj(javnaMreza.api.every(z => API.test(z))).toBe(true);
+    // samo javni API naloga, ništa nastavničko: proverava teardown `javna-mreza` (`dozvoljeniApi`)
   });
 
   test('iskorišćen link: poruka i prijava kodom', async ({ page, mock }) => {
