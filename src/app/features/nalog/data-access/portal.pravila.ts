@@ -16,6 +16,14 @@ export const medijUrl = (id: string) => `${API_URL}/public/mediji/${encodeURICom
 
 export const status = (e: unknown) => (e instanceof HttpErrorResponse ? e.status : -1);
 
+/** Odgovor servera sesiji RACUNAR van testa (9.12.2026; GFSSystem `RacunarSamoTestFilter`). */
+export const SAMO_TEST_NA_RACUNARU = 'Na računaru je dostupan samo test.';
+
+/** 403 „Na računaru je dostupan samo test.“: ovaj pregledač je računar u učionici, pa nazad na test. */
+export function odbijenoNaRacunaru(e: unknown): boolean {
+  return e instanceof HttpErrorResponse && e.status === 403 && (e.error as { reason?: unknown } | null)?.reason === SAMO_TEST_NA_RACUNARU;
+}
+
 /**
  * Prijava sa povratkom na trenutnu stranu naloga (`/nalog/predmet/3?k=istorija` -> `nalog?nazad=nalog/predmet/3?k=istorija`).
  * Putanja koju `javnoNazad` ne pušta (kodirani znaci, nepoznat prefiks) daje samo `nalog`: posle prijave tab Početna.

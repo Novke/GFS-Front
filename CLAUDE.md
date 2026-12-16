@@ -83,6 +83,10 @@ src/app/
   `shared/` never import `features/`. API clients and DTOs used by more than one feature live in `core/api/` (DTO field
   names mirror the backend exactly), shared stores in `core/state/` (e.g. the list stores reused by the grupa/predmet
   hubs). Importing another feature's `ui/` is allowed.
+- A folder that mixes several contexts is split into subfolders by context (Novica's rule since 2026-12-07; do it when a folder
+  is created or grows, never just to make a single-context folder smaller): e.g. `features/nalog/data-access/ucenje/` holds
+  everything of "Podaci o učenju" (visit tracker, its rules, `UcenjeApi`, app events), next to the account's other `data-access/`
+  files. A move goes in its own commit (`git mv`, only import lines).
 - Request options have one type, `OpcijeZahteva` (`core/api/opcije-zahteva.ts`; never a per-client copy): `{ tiho: true }`
   sets `LOCAL_ERRORS`, so the global error interceptor shows no snackbar and the caller reports the error itself. Clients
   whose callers always use the snackbar (`ReferenceApi`) take no options; global search (`PretragaApi`) always sets
@@ -176,6 +180,12 @@ the `href` is never an arbitrary URL. The teacher side lives on the group's Stud
 `<a download>` to `api/grupe/{id}/kontakti.vcf` (vCard; the phone offers the import into Contacts), "Pošalji WA link" is a
 `mailto:` built by `mailtoWaLinka` (`core/api/grupe.models.ts`: shown students' addresses in BCC, RFC 6068 encoding) that
 opens the teacher's own mail app, and `ui/wa-link-dialog` sets the link (`PATCH grupe/{id}/wa-link`).
+"Izvezi studente" on the same tab (`ui/izvoz-studenata-dialog`, rules in `data-access/izvoz-studenata.ts`) exports the rows the tab shows
+(search and sort applied) in the browser only, no request: format CSV (separator `;` default, `,` or tab; the saved file gets a UTF-8 BOM
+for Excel; a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a name from the public form cannot be a formula and
+`+381...` stays text), JSON or XML, fields from `POLJA_IZVOZA` always in that order, then "Kopiraj u clipboard" (`kopirajTekst`) or
+"Sačuvaj fajl" (`studenti-<grupa>-<datum>.<ext>`). The last choice lives in `localStorage` `gfs.izvoz-studenata.v1` (outside
+`PreferencesStore`, like `gfs.rang-na-tabli.v1`, to stay out of the initial bundle).
 
 ## Prijava (teacher session and student account)
 
@@ -185,7 +195,8 @@ the front only routes and shows.
 - **Teacher session** (`core/auth/`): `SesijaStore` (root; `proveri()` = one shared `GET api/auth/ja`, success cached; 401
   `odjavljen`, network/5xx `nepoznato` and the route loads anyway, so a deploy does not log anybody out; `ponisti()`),
   `AuthApi` (`api/auth/*`), `nastavnikGuard` (`canMatch`) **per route**: on the shell route and on every teacher route
-  outside it (the five `ProjectorLayout` routes: lecture projector, onboarding QR, publika, konzola, daljinski; the two
+  outside it (the `ProjectorLayout` routes: lecture Ekran (the old `predavanja/:id/projektor` only redirects to it), onboarding QR,
+  publika, konzola, daljinski, test projector, lecture board; the two
   legacy `onboarding/:id[/qr]` redirects in `legacy-redirects.ts`). Without a session it returns a `UrlTree` to
   `/prijava?nazad=<nazadIzUrla(url)>`. **No guard** on `upis`, `uzivo`, `nalog`, `prijava` (and later `render/slajd`); a new
   teacher route outside the shell must get `canMatch: [nastavnikGuard]` (`app.routes.spec.ts` lists the guarded URLs).
@@ -279,7 +290,8 @@ the front only routes and shows.
     values and the solution image, "Sledeći zadatak", level buttons ★/★★/★★★ with counts (a level with 0 is disabled; `?nivo=`).
     Opening the page or changing the level sends `{tipId, nivo}`, so the server hands back the student's untouched attempt of that type
     and level from the last 10 min (a reload is not a new draw); only "Sledeći zadatak" / "Novi zadatak" send `novi: true`
-    (`PortalApi.noviZadatak(tipId, nivo, true)`; 60 new draws per hour, then 429 with the server text). 409 "Ovaj zadatak je upravo na
+    (`PortalApi.noviZadatak(tipId, nivo, novi, razlog)`, `razlog` required: `PRVI` | `NIVO` | `NOVI`, see "Podaci o učenju"; 60 new
+    draws per hour, then 429 with the server text). 409 "Ovaj zadatak je upravo na
     času; pokušaj posle." on "Proveri"/"Prikaži rešenje" keeps the task and shows the text (a variant drawn in an active run is never
     drawn for practice). A check after "Prikaži rešenje" still shows the per-field result, but counts neither on the server nor in the
     session's "Tvoj učinak". Field rules are shared with the phone in class through `features/uzivo/ui/polja-zadatka` (pure functions).
@@ -296,11 +308,12 @@ the front only routes and shows.
   - **Ja** (`pages/ja.page`, `ui/nalog-pregled.component`): name, index, group and generation, masked e-mail, Moodle status, devices,
     "Odjavi se" / "Odjavi sve uređaje" (logout returns to `nalog` with the message in history state). `nalog/moodle` "Otvori nalog"
     links here. Below it the self-contained card "Obaveštenja" (`ui/podesavanja-obavestenja.component`, `[data-podesavanja]`; push
-    device state, switches per kind and the mail checkbox, see "Aplikacija i obaveštenja") and the install card.
+    device state, switches per kind and the mail checkbox, see "Aplikacija i obaveštenja"), the install card and, last, the notice
+    "Šta GFS beleži" (`ui/sta-gfs-belezi.component`, see "Podaci o učenju").
   - **Allow-list** (`DOZVOLJENO_PO_FEATURE['features/nalog']` in `eslint-rules/javna-ruta-konfig.js`, each entry read with its own
     imports): `features/uzivo/ui/{polja-zadatka,tekst-formule.component,tekst-formule,format}`, the slide renderer
     `ui/slajd-prikaz.component`, `ui/slajd-za-prikaz` and `features/uzivo/izlaz-iz-izvodjenja` (no imports; also on the
-    `features/uzivo/javno` list), and the PWA modules `core/pwa/{instalacija.pravila,instalacija,uputstvo-instalacije.component,
+    `features/uzivo/javno` list), and the PWA modules `core/pwa/{instalacija.pravila,instalacija,instalirana-aplikacija,uputstvo-instalacije.component,
     service-worker,manifest,push-uredjaj}` (none of them imports `core/api`, `core/state` or a store). Types of a ui component's inputs are re-exported from that ui file
     (`slajd-za-prikaz.ts`, `polja-zadatka.ts`), because `gfs/granice-featurea` also forbids `import type` from another feature's
     `data-access`.
@@ -353,18 +366,24 @@ lecture not finished) and writes the PRISUSTVO activity; the front only shows th
 - **Token and link:** `GET api/predavanja/{id}/cekiranje` (teacher, `core/api/cekiranje.api.ts`, always `LOCAL_ERRORS`) returns
   `{token, vaziDoMs, serverVremeMs, datumNijeDanas, cekirani[]}`; the token is `<predavanjeId>.<22 chars>`, changes every 10 s and
   is `null` for a finished lecture. `linkCekiranja(token)` = `new URL('nalog/cas/' + token, document.baseURI)`. The secret never
-  reaches the front. `CekiranjeApi` is in `core` because the lecture projector, the lecture page and Uživo share it.
-- **Teacher screens:** the lecture projector (`predavanja/:id/projektor`, link "Čekiranje" on the lecture page) polls every 3 s
+  reaches the front. `CekiranjeApi` is in `core` because the lecture Ekran, the lecture page and Uživo share it.
+- **Teacher screens:** the lecture Ekran in its lecture mode (`predavanja/:id/ekran`, button "Ekran" on the lecture page, see
+  "Ekran predavanja"; the component is still `pages/predavanje-projektor.ts`, embedded with `[ugradjen]="true"`) polls every 3 s
   (`CEKIRANJE_MS`, only while the tab is visible, `exhaustMap`, an error keeps the last QR) and shows the QR as large as the screen height allows (right column `min(60vw, 100dvh - 120px)`, canvas 1080 px), and in the left column under the attendance number the
   instruction, "Čekirano: N" (count only, never names on the projector) and the address and, when `datumNijeDanas`, "Ovo predavanje je od … Da li si
   hteo novo predavanje?". The lecture page polls every 5 s (`OSVEZAVANJE_DETALJA_MS`) while live: the "Čekirani" panel
   (`ui/cekirani-panel`: time, "kasnio" after 15 min, "isti telefon kao X") and `PredavanjeStore.osvezi()`, which merges server
   activities only into rows without pending saves (per-student confirmation counters snapshotted at request time), so a check-in
-  appears in the grid without overwriting a teacher's click. Uživo: while the run belongs to a lecture and the join screen or the
-  Q overlay is shown, `IzvodjenjeStore` polls the same endpoint every 3 s (`QR_CEKIRANJE_MS`) and `qrLink` becomes the check-in
-  link (the QR content only; the printed text stays the short join link). A lecture from another day (`datumNijeDanas`) keeps the
-  join QR, so the board never checks students into an old lecture without the projector's warning. Console and remote show "čekirano N"; the answer count
-  is `N / max(brojOcekivanih ?? ucesnici, brojOdgovora)`.
+  appears in the grid without overwriting a teacher's click. Uživo: a run that belongs to a lecture has **one QR, the check-in**
+  (spec `2026-12-15-ekran-predavanja-design.md`): while the join screen or the Q overlay is shown, `IzvodjenjeStore` polls the same
+  endpoint every 3 s (`QR_CEKIRANJE_MS`), `qrLink` is the check-in link (`''` until the first token, the QR then says "Učitavam QR…";
+  a failed request keeps the last token) and `cekiranjeQr` (`{broj, datum}`) switches `prijava-ekran` and the Q overlay to the
+  check-in look ("Skeniraj QR telefonom da potvrdiš prisustvo", "Čekirano: N", "U prezentaciji: N"), **without the join code or
+  link**; a lecture from another day shows the QR with the warning "Ovo predavanje je od … Da li si hteo novo predavanje?" (same as
+  the Ekran). The strip "…/uzivo · kod …" on slides (`kodTraka`) is hidden for lecture runs. A run without a lecture keeps the join
+  QR and code. Since the backend rule of the same branch (GFSSystem `UcesnikService`) a run of a lecture admits only a signed-in
+  student who is "on the class" (check-in in the last 5 h or any activity on the lecture), so a join code alone would not help a
+  student anyway. Console and remote show "čekirano N"; the answer count is `N / max(brojOcekivanih ?? ucesnici, brojOdgovora)`.
 - **Student `/nalog/cas` and `/nalog/cas/:token`** (`features/nalog/pages/cas.page.ts`, public, `CasApi` = only
   `api/public/nalog/cas`, `/skeniraj`, `/potvrdi`, all `LOCAL_ERRORS`): with a token the address is replaced by `/nalog/cas` at once
   (`Location.replaceState`, the token stays in no history), then `POST skeniraj`. A signed-in student gets the lecture state; a
@@ -407,6 +426,60 @@ lecture not finished) and writes the PRISUSTVO activity; the front only shows th
   prezentaciju", the "Predavanje je u toku" strip and Čas view, axe in day mode, projector QR changes and shows no names, a finished
   lecture has no QR and no request). The mock's `cekiranje.uToku` is set by the test. The mock (`MockApi.cekiranje`) returns a new token on every `GET predavanja/:id/cekiranje`
   so the test sees the change without waiting 10 s.
+
+## Ekran predavanja (one projector window for the whole class)
+
+Branch `feature/ekran-predavanja` in GFSSystem and GFS-Front (2026-12-15). Spec `docs/superpowers/specs/2026-12-15-ekran-predavanja-design.md`
+in `Novke/GFS-deploy`, plan next to it. Before it a class needed two or three projector windows (the lecture projector with the check-in QR,
+the run's `publika`, the board's audience) and the teacher alt-tabbed between them; now the lecture page has one button **"Ekran"**
+(`data-ekran`) that opens one window which shows the right thing by itself and never reloads (fullscreen stays).
+- **Route and modes:** `predavanja/:id/ekran` (`features/predavanja/pages/ekran-predavanja.ts`, `EkranPredavanja`, `ProjectorLayout` with
+  `celaStrana` and `projekcija`, `nastavnikGuard`, title "Ekran"); `predavanja/:id/projektor` only redirects here (old links and open tabs).
+  Host attribute `data-rezim` = the mode, priority **run > board > lecture** (`rezimEkrana` in `data-access/ekran.pravila.ts`):
+  `izvodjenje` = the embedded `app-publika [izvodjenjeId]` (slides, questions, Home/Q with the check-in QR, polls over the slide);
+  `tabla` = `app-tabla-publika [predavanjeId]` plus `app-anketa-projektor` over it; `predavanje` = `app-predavanje-projektor [ugradjen]`
+  (title, attendance, check-in QR, poll instead of the QR; embedded = no back link, Esc ignored, toolbar hidden in fullscreen, "Pun ekran").
+- **Which run:** `GET izvodjenja?predavanjeId=<id>` (`PrezentacijePredavanjaApi.izvodjenja`) every 3 s (`EKRAN_PROVERA_MS`), one request at
+  a time (a request hanging longer than `EKRAN_UPIT_ROK_MS`, 10 s, is dropped at the next tick), only while the window is visible and at once
+  on `visibilitychange`; without any hint `aktivnoIzvodjenje` takes the newest `AKTIVNO`. Plus the channel (below): a console of the same
+  browser reports its run at once. `posleUpita(lista, nagovestaj, ...)`: the teacher's **choice** (`izbor`: a console that loaded or whose
+  window got focus) stays on the Ekran while the query lists it as `AKTIVNO`, even when another, newer run is active (two runs on one lecture:
+  click into the console you want); a hint the query does not list yet wins for `NAGOVESTAJ_MS` (8 s), after that the server wins. A mere
+  answer to `pitaj` (`odgovor: true`) is not a choice: it switches only to a newer run and never overrides a choice. When the embedded publika sees `ZAVRSENO` it emits `zavrseno({id,
+  krajNaPlatnu})`: the Ekran keeps the podium or "Hvala!" on the wall for `KRAJ_NA_EKRANU_MS` (20 s) when the run ended from the end
+  screen (`krajNaPlatnu`), otherwise it returns at once, then polls again (a next run may already be running); a new run replaces the end
+  screen immediately. Finished runs are remembered (`zavrsena`), so a late query answer or hint never brings one back.
+- **Channel** (`core/ekran/kanal-ekrana.ts`, `BroadcastChannel('gfs-ekran-<predavanjeId>')`, `PorukaEkrana` = `{tip: 'izvodjenje', id,
+  odgovor?}` | `{tip: 'tabla', prikazana}` | `{tip: 'pitaj'}` | `{tip: 'ima-ekrana'}` | `{tip: 'ekran'}`): the Ekran sends `pitaj` when it
+  opens; sources answer it with their current message (a run with `odgovor: true`). Sources use `core/ekran/javljanje-ekranu.ts`
+  `javljajEkranu(signal, naOdlasku?)` (injection context): it opens the channel for the signal's lecture, sends on every change, on window
+  `focus` and when the tab becomes visible, on a click or key in the window (`pointerdown`/`keydown`, capture, at most once per `RADNJA_MS`
+  1 s, also without a focus event: the Chrome probe switched tabs without `focus`/`visibilitychange`, and so may a browser without system
+  focus), answers `pitaj`, sends `naOdlasku` on `pagehide`, lecture change and destroy, and resends on a bfcache `pageshow`. `ekranOtvoren(predavanjeId)` asks `ima-ekrana` and waits `EKRAN_ODGOVOR_MS` (250 ms) for the Ekran's `ekran`. The console reports an `AKTIVNO` run that has a lecture (`zaEkran` in `konzola.page.ts`); the board reports
+  `{tip: 'tabla', prikazana: naEkranu()}` and `prikazana: false` on leaving. `BroadcastChannel` reaches every same-origin tab, so the
+  switch works however the console or board was opened.
+- **Opening and focusing:** the Ekran sets `window.name = 'gfs-publika'` (`PROZOR_PUBLIKE`); "Ekran" on the lecture page, "Otvori Ekran"
+  in the console (the console's button says "Otvori Ekran" for a lecture run, `nazivPublike`, and "Otvori publiku" otherwise; both use
+  `IzvodjenjeStore.publikaLink`, which is the Ekran URL for a lecture run) and on the board (`P`) all call `otvoriIliFokusiraj(url,
+  'gfs-publika', 'popup')`, which only focuses a window already at that URL. Finding a window by name works only inside one browsing
+  context group, and `target="_blank"` implies `noopener` (a new group): so the lecture page's "Tabla" link, the "Tabla sa ovog časa"
+  thumbnail and "Nastavi" carry `rel="opener"` (same origin, no tabnabbing risk), and the console opened by "Pokreni prezentaciju" comes
+  from `window.open` of the lecture page. A tab opened any other way (typed address, bookmark) opens a second Ekran window instead of
+  focusing the first; both work, because the switch itself goes over the channel and the query. "Otvori na monitoru" (console of a lecture
+  run, board) first asks `ekranOtvoren`: an open Ekran is only focused (`otvoriIliFokusiraj`), because `window.open(url, name, ...)` on an
+  existing window reloads it and drops fullscreen; only without an answer it picks a monitor as before.
+- **Projector inside the Ekran:** `punEkran` starts from `document.fullscreenElement`, so coming back from a run or the board to an Ekran
+  that is already fullscreen shows no "Pun ekran" toolbar. A run whose lecture was finished meanwhile gets `token: null`: `cekiranjeQr.zatvoreno`
+  then shows "Predavanje je završeno." in the QR's place (`tekstBezQr`) instead of "Učitavam QR…" forever, and "Čekiranje je zatvoreno"
+  instead of the call to scan (`pozivCekiranja`), on the join screen and the `Q` overlay alike.
+- **Keys:** `F` toggles fullscreen only in the lecture mode; in a run and on the board the embedded pages handle their own keys.
+- **Tests:** unit specs next to each file (`ekran.pravila`, `ekran-predavanja` with stubbed children, `LazniKanal` and fake timers,
+  `kanal-ekrana` with `ekranOtvoren`, `javljanje-ekranu` (own spec: `odgovor` on `pitaj`, resend on focus, click and key with the 1 s limit), the console's "Otvori na
+  monitoru" over an open Ekran, publika input/output, scene check-in QR and the closed check-in); e2e
+  `e2e/ekran-predavanja.spec.ts` (button opens and refocuses without reload, old address redirects, run on the lecture with one QR and no
+  code strip and the return after the end, console of the same group switches the Ekran over the channel alone and its "Otvori Ekran"
+  only focuses, a click or key in the console brings its run back without any focus event, "Nastavi" and "Tabla" focus too, board shown and hidden, run beats board, axe day). `lazniBroker` / `nastavnickiBroker`
+  also take a `BrowserContext`, so popups opened by the page get the fake STOMP broker too.
 
 ## Raspored i najava odsustva (timetable, absence announcements)
 
@@ -485,8 +558,9 @@ plan next to it; backend in `GFSSystem/CLAUDE.md` ("Aplikacija i obaveštenja").
 online-only, the SW exists only for install and push.
 - **Static files (`src/assets/pwa/`):** icons, `manifest-student.webmanifest` (start `../../nalog`) and `manifest-nastavnik.webmanifest` (start
   `../../`), both `id: "/"`, scope `../../` (relative, so any base href works), and `sw.js` (plain JS, **no `fetch` handler**:
-  `skipWaiting` + `clients.claim`, `push` shows `{naslov, tekst, putanja, oznaka}` with the icon and badge, `notificationclick` focuses or
-  opens `putanja` resolved against the scope and only inside it, else `nalog`; every push also posts `{tip: 'gfs-obavestenje'}` to the open
+  `skipWaiting` + `clients.claim`, `push` shows `{naslov, tekst, putanja, oznaka, vrsta?}` with the icon and badge (`vrsta` goes into the
+  notification data), `notificationclick` focuses or opens `putanja` resolved against the scope and only inside it, else `nalog`, and for a
+  student notification also reports `OBAVESTENJE_DODIR` (see "Podaci o učenju"); every push also posts `{tip: 'gfs-obavestenje'}` to the open
   windows). The container `docker/nginx.conf` serves `sw.js` from its own `location = /assets/pwa/sw.js` with `Service-Worker-Allowed: /`,
   `no-store` and the same CSP line (so `e2e/csp.spec.ts` counts three CSP lines), the manifests through `location /` with the http-level
   `types { application/manifest+json webmanifest; }` (no extra regex location: `e2e/javne-putanje.spec.ts` allows only the long-cache regex);
@@ -494,11 +568,13 @@ online-only, the SW exists only for install and push.
 - **`core/pwa/`** (no `core/api`, no store; all on the `features/nalog` allow-list): `instalacija.pravila` (pure detection from
   `userAgent`/`maxTouchPoints`/standalone: `instalirano | ponuda | ios-safari | ios-drugi | android | racunar`, table spec),
   `instalacija` (`PonudaInstalacije`: the `beforeinstallprompt` event is caught already in `index.html`, `window.__gfsPonudaInstalacije`,
-  because it fires before Angular starts), `uputstvo-instalacije.component` (button or the iPhone three-step visual guide, manual "Nije tvoj
+  because it fires before Angular starts), `instalirana-aplikacija` (`uInstaliranojAplikaciji()`, the only standalone check, no imports,
+  also used by the learning-data code, see "Podaci o učenju"), `uputstvo-instalacije.component` (button or the iPhone three-step visual guide, manual "Nije tvoj
   telefon?"), `manifest` (`postaviManifest(document, 'student'|'nastavnik')`, sets `link#gfs-manifest`), `service-worker` (register once with
   scope = base href, `naPushPoruku`), `push-uredjaj` (`PushUredjaj` over a `PushApi`: state `ucitavanje | nepodrzano | samo-iz-aplikacije |
   blokirano | iskljuceno | ukljuceno | greska`; on load it re-syncs browser and server subscription silently and drops one made with an old
-  VAPID key; `ukljuci()` asks for permission **before any await** (Safari gesture rule); iPhone outside the home-screen app is
+  VAPID key, and that silent `PUT`/`DELETE` carries `?sinhronizacija=1` (`PushApi.pretplati(cmd, true)` / `odjavi(true)`) so the server
+  does not count it as the student's own `PUSH_UKLJUCEN`/`PUSH_ISKLJUCEN`; `ukljuci()`/`iskljuci()` send no flag; `ukljuci()` asks for permission **before any await** (Safari gesture rule); iPhone outside the home-screen app is
   `samo-iz-aplikacije`).
 - **Initial bundle:** nothing PWA is in the initial closure (budget 800 000 B, `e2e/lenji-editor.spec.ts`). The student manifest is set by the
   lazy tabs shell (`NalogTabovi`), the teacher manifest and the SW registration by the deferred teacher bell (`ObavestenjaMeni`), so `upis`,
@@ -519,6 +595,8 @@ online-only, the SW exists only for install and push.
   `getUserMedia` with `BarcodeDetector` or the lazy `jsqr` chunk (`data-access/citac-qr.ts`, in `allowedCommonJsDependencies`); denied or
   no camera: "Slikaj tablu" (`<input type=file accept=image/* capture=environment>`, decoded the same way), then spoken instructions per OS.
   `tokenIzQr` accepts only `nalog/cas/<token>` on the same origin and base (`Ovo nije QR za čekiranje.`).
+  Mode `rezim="racunar"` (test card of a „samo na računaru“ test, button „Skeniraj QR sa računara“): `racunarTokenIzQr` accepts only
+  `nalog/racunar/<token>` (`Ovo nije QR sa računara.`) and navigates to the existing approve page; texts per mode in `TEKSTOVI_SKENERA`.
 - **Teacher:** user menu "Instaliraj na telefon" -> `/podesavanja/obavestenja` (`features/podesavanja/pages/obavestenja-telefona.page.ts`:
   install guide, this device via `NastavnikPushApi` = `api/push`, kinds via `GET|PUT api/push/podesavanja`). A push opens
   `?obavestenja=otvori`: `ObavestenjaMeni` removes the parameter (`replaceUrl`) and opens the list. Timetable form: checkbox "Podsetnik
@@ -529,6 +607,104 @@ online-only, the SW exists only for install and push.
   `nalog-portal.spec.ts` (bell dot/list/opened/navigation with axe, switches and full-object `PUT`, student manifest and SW scope `/`), mock
   routes in `e2e/mock-portal.ts` (`zvono`, `pushPretplacen`, `podesavanja`). Specs that list account requests allow `GET obavestenja` (and
   `push` on the tab Ja); headless Chromium reports notifications as `blokirano`.
+
+## Podaci o učenju (learning data, student account)
+
+Branch `feature/podaci-o-ucenju` in all three repos. Spec `docs/superpowers/specs/2026-12-04-podaci-o-ucenju-design.md` in `Novke/GFS-deploy`
+(4.1 events, app and push included, 4.2 visit summary, 4.3 practice, 4.5 the notice, 4.6 retention, 4.7 what is never recorded); backend in
+`GFSSystem/CLAUDE.md`. Only for a **signed-in
+student in the account**: the server records most events itself on the existing paths (subjects, presentations, files, HTML, practice
+checks...); the front sends only what the server cannot see. Everything lives in `features/nalog/data-access/ucenje/`; nothing of it is in the
+initial bundle, nothing reaches `upis`, `uzivo` or a teacher page, and **measuring never changes or blocks a page**.
+- **Transport (`ucenje.api.ts`, `UcenjeApi`):** only `POST api/public/nalog/poseta` (visit summary) and `POST api/public/nalog/dogadjaj`
+  (`{vrsta, detalj?}`, the server accepts only `APLIKACIJA_INSTALIRANA`, `APLIKACIJA`, `OBAVESTENJE_DODIR`). `fetch` with `keepalive: true`
+  and `credentials: 'same-origin'`, URL against `document.baseURI`, **never `HttpClient`** (its interceptor would show a snackbar; the request must
+  survive `pagehide`). No method throws, rejects or logs. `posaljiPosetu` returns `false` (= the tracker stops until the page is left, no
+  message) on 400, 401, 403 (teacher cookie, or a RACUNAR session in a classroom), 404 (backend without the path) or no `fetch`; 2xx, 5xx and a
+  network error return `true` (the next summary is the retry, because every summary is cumulative). `javiDogadjaj` is `true` only on 2xx.
+- **Visit tracker (`pracenje-posete.ts`, `PracenjePosete`; pure rules in `pracenje-posete.pravila.ts`):** a plain class without DI, created by
+  the page **after** its data loaded (the server has then recorded the opening and accepts the visit); `DestroyRef` ends it. A tracker
+  that stops earlier (`zavrsi()`, or the server said stop) unregisters its `onDestroy` callback, so a page that makes a new tracker per
+  item (practice: one per task type) never piles up dead callbacks; inside the destroy callback it only drops the reference (Angular is
+  iterating that list then).
+  - It sends an **initial summary at once** (active 0, total 0), so the server knows the real opening time; opening counts as a sign of activity.
+  - **Active second** = tab visible **and** a sign (`pointerdown`, `keydown`, `scroll`, `wheel`, `touchstart`, captured and passive on `document`)
+    within the last **120 s** (`AKTIVNOST_MS`, boundary included); a tick every 1 s. Coming back to the tab is not a sign. `ukupno` = clock time
+    from the start to the last moment the page was visible.
+  - **Summaries are cumulative** (totals so far, never deltas; the server keeps `GREATEST` and the union of lists): every **60 s** only while
+    the active time grows, and on `visibilitychange` -> hidden, `pagehide` and `zavrsi()` only when something changed since the last one.
+  - **Hidden longer than 30 min** (`NOVA_POSETA_MS`, strictly) -> a **new visit** (new random id, `noviIdPosete`: 22 chars `[A-Za-z0-9_-]`
+    from `crypto.getRandomValues`), everything from zero.
+  - **Sleep gap:** a visible page without a tick for more than 30 s (`PREKID_TIKOVA_MS`; a closed laptop often sends no `visibilitychange`
+    and timers stop) counts as hidden since the last tick, so a night does not enter `ukupno` and the morning starts a new visit. On the way
+    out (`pagehide`, `zavrsi()`) the old visit is closed and no new one is opened (it would be an empty 0/0); a page kept alive by bfcache
+    opens it on the next tick.
+  - **Slides (only `PREZENTACIJA`):** `posmatrajSlajdove(koren)` watches every `[data-slajd]` under it (attribute = slide id) with an
+    `IntersectionObserver` (thresholds every 1 %, `PRAGOVI_POSMATRACA`): a slide is seen after **2 s** (`SLAJD_VIDJEN_MS`) continuously
+    on screen while the tab is visible, where "on screen" (`slajdNaEkranu`) is **at least 50 % of the slide or at least 50 % of the
+    viewport covered by it** (a slide taller than twice the screen never shows half of itself; viewport height from `rootBounds`, else
+    `window.innerHeight`). Lists (`vidjeniSlajdovi`, `otkriveniTacni`) hold at most 200 ids (server limit); `najdaljiSlajd` is the furthest
+    position (from 1). Calling it again (list re-rendered) replaces the watched elements and keeps what the visit already saw.
+  - **HTML material (`okvir`):** clicks and keys inside the sandboxed frame are invisible to the account, so the sign is the moment focus
+    **enters** the frame (window `blur` while `document.activeElement` is that frame, re-checked once after the event), not how long it stays
+    there. **Known undercount:** long work inside a material counts only 120 s after each entry of focus; `ukupno` still shows the time.
+  - Outside a browser or with a destroyed `DestroyRef` it does nothing; listeners are plain DOM listeners (no change detection).
+- **Pages that measure:** `pregled-prezentacije.page` (`PREZENTACIJA`, `objekatId` = presentation, `slajdovaUkupno`; `[data-slajd]` sits on
+  the **slide card** (the renderer's wrapper, or the ZADATAK slide's `section`), never on the whole list row with "Tvoj odgovor" below it, and
+  "Prikaži tačan odgovor" calls `otkrivenTacan(id)` only when revealing), `materijal.page` (`HTML`, `objekatId` = file, `okvir`),
+  `vezbanje.page` (`VEZBANJE`, `objekatId` = task type; a new tracker per type) and `rezultat-testa.page` (`REZULTAT_TESTA`, `objekatId` = test).
+- **Practice `razlog` (4.3):** `PortalApi.noviZadatak(tipId, nivo, novi, razlog)`, `razlog` **required** (`RazlogIzvlacenja`): `PRVI` = the
+  page asks by itself on opening, `NIVO` = the student changed the level, `NOVI` = "Novi zadatak" / "Sledeći zadatak" (only then `novi: true`).
+  The server writes it only with a new draw; an untouched attempt followed by `NOVI` is a skipped task.
+- **Test result (4.1):** `TestoviStudentaApi.rezultat(testId, pregled)`: only the result page the student opened on purpose
+  (`rezultat-testa.page`) passes `true` (`?pregled=1`, the server records `REZULTAT_TESTA`); the view after submitting in the classroom and its
+  refresh never do.
+- **App events (`dogadjaji-naloga.ts`), called from the account shell `NalogTabovi` only for a signed-in student:** the gate is the bell's
+  output `prijavljen` (`ZvonoNaloga`, emitted once when `GET obavestenja` first succeeds, the same gate as the SW registration), so a 401 or a
+  login page reports nothing; a RACUNAR session (`sesija.racunar()` or the browser marker `racunarUPregledacu()`) reports nothing either.
+  `javiAplikaciju(api, sada, skladiste = localStorage)` sends `APLIKACIJA` only in standalone mode (`uInstaliranojAplikaciji()`, below),
+  at most once per **local calendar day** per device (`localStorage` `gfs-aplikacija-dan` = `YYYY-MM-DD`, written only after a 2xx, so a failure retries); broken or missing storage is swallowed and then it sends at most once per
+  page load; concurrent calls make one request. The shell checks again on `visibilitychange` -> visible (an app left open overnight).
+  `slusajInstalaciju(api, destroyRef)` listens for `appinstalled` (Android and computer; iPhone never fires it, there `APLIKACIJA` is the
+  only sign) and sends `APLIKACIJA_INSTALIRANA`; the listener goes away with the shell. The standalone check exists once:
+  `core/pwa/instalirana-aplikacija.ts` `uInstaliranojAplikaciji()` (`matchMedia('(display-mode: standalone)')` or iPhone
+  `navigator.standalone === true`, `false` outside a browser or on an exception; no imports and no parameters, on the `features/nalog`
+  allow-list), used by `javiAplikaciju`, the tracker's `rezim` (`APLIKACIJA` | `PREGLEDAC`), `PonudaInstalacije` and `PushUredjaj`. Keep it
+  that short: it is a chunk of its own (~160 B) in the closure of every page with the tracker (see "Budgets").
+- **Push (`sw.js`, 4.1):** the payload's `vrsta` is kept in the notification data (`niska(p.vrsta, 40)`); on `notificationclick` whose
+  `putanja` starts with `nalog` the SW posts `OBAVESTENJE_DODIR` to `new URL('api/public/nalog/dogadjaj', self.registration.scope)` (`POST`,
+  `credentials: 'same-origin'`, JSON, **no `keepalive`**: `waitUntil` already keeps the worker alive until the request settles, and
+  `keepalive` inside a worker is not supported the same way everywhere, so a refusal would silently lose the event), `detalj` = `vrsta` in lower case and **no `detalj`** without `vrsta`
+  (the student's test push from the tab Ja carries `vrsta: "PROBA"`, so its tap is recorded as `proba`; teacher pushes carry no `vrsta`). The fetch runs in
+  parallel with focusing/opening the window inside `event.waitUntil(Promise.all([...]))` and its failure is swallowed, so it never delays or
+  breaks the click. Teacher notifications (other paths) send nothing. `PUSH_UKLJUCEN`/`PUSH_ISKLJUCEN` are recorded by the server on the
+  existing `PUT`/`DELETE api/public/nalog/push`; the silent re-sync of `PushUredjaj` adds `?sinhronizacija=1` (`ObavestenjaApi.pretplati(cmd,
+  sinhronizacija)` / `odjavi(sinhronizacija)`), so only the student's own switch counts. The teacher's `NastavnikPushApi` ignores the flag.
+- **Notice on the tab Ja (4.5, `ui/sta-gfs-belezi.component`, `StaGfsBelezi`, `[data-belezenje]`):** a card "Šta GFS beleži" (`h3`,
+  `aria-labelledby`) with exactly this sentence (`[data-belezenje-tekst]`, a unit test pins it): „GFS beleži dolaske, odgovore na času,
+  vežbanje i korišćenje materijala. Nastavnik to koristi da popravi nastavu i za zbirne preglede bez imena.” Below it a closed `<details>`
+  „Šta tačno?” with the plain-language list of what the account records, what is recorded outside the account (only arrival and answers
+  from class, except a file downloaded from the board link while signed in, `FAJL_KOD`), what these data do not hold, pinned word for word
+  („U ovim podacima GFS ne čuva tvoju IP adresu, pregledač ni tekst koji ukucaš van odgovora na zadatke; za uređaj samo da li je telefon ili
+  računar.”; scoped to these data, never "nikad": GFS keeps the IP in attempt counters and the browser in the device list on the same tab) and how long data with the
+  name is kept. Change the text only together with the spec's 4.5 and the server's behaviour.
+- **Budgets:** the tracker is one shared lazy chunk (with its rules; `UcenjeApi` is its own ~0.8 kB chunk since the shell imports it
+  statically). `e2e/lenji-pregled.spec.ts` gives exactly two growth constants, measured on 2026-12-10: `RAST_MERACA_PREGLEDA` (7 800 B,
+  3 200 B gzip) for the presentation review and `RAST_MERACA_MATERIJALA` (7 500 B, 2 650 B gzip) for the HTML material; they are not a general
+  reserve. The fix wave after the final review (tall slides with thresholds every 1 %, unregistering from `DestroyRef`) added
+  `RAST_DORADE_MERACA_GZIP` = 150 B gzip to both (measured +135 / +133 B gzip, raw still inside): the review is now 106 426 B / 38 040 B gzip
+  of 106 549 / 38 112 and the material 19 623 / 8 606 of 20 079 / 8 683, about 75 B gzip left, so the next growth of either page needs a new
+  decision. The initial bundle and the Uživo phone pay nothing (`lenji-editor`, `lenji-formule`).
+- **Tests:** unit specs next to each file (rules table, tracker with fake timers and a fake `IntersectionObserver`, `UcenjeApi` statuses,
+  `dogadjaji-naloga` once per day/storage/concurrency/`appinstalled`, the shell gate in `tabovi.page.spec.ts`, the bell's `prijavljen`,
+  `ObavestenjaApi` and `PushUredjaj` flags, the exact Ja sentence; the tracker also covers a slide taller than the screen, stopping on 400,
+  401, 403 and 404 alike, and the `DestroyRef` unregister). e2e: `fajlovi-nalog.spec.ts` (the review sends the initial summary, then
+  a cumulative one with `otkriveniTacni` when the student leaves to another tab or on `pagehide`; the HTML material sends its initial
+  `HTML` summary and, after "← Nazad na predmet", one with `ukupnoSekundi >= 3`), `nalog-portal.spec.ts` (standalone
+  `matchMedia` -> one `APLIKACIJA` and the storage key, then `appinstalled` after a reload), `service-worker.spec.ts` (browserless, the real
+  `sw.js` in a `node:vm` context with a fake `self`: data with and without `vrsta`, exact fetch URL and options, scope under `/gfs/`, teacher
+  paths silent, a hanging or failing fetch never delays or rejects the click). Mock: `MockApi.portal.posete` and `.dogadjaji` (both 204); a
+  public-network spec that expects them allows `POST /api/public/nalog/poseta` or `/dogadjaj` in its own `dozvoljeniApi`, the guards stay as strict.
 
 ## Uživo (`features/uzivo`)
 
@@ -612,7 +788,8 @@ over STOMP; teacher commands are REST.
   `loadingdone`). MathLive's markup width is **not linear** in k, so k is computed only when the formula's **input** changes
   (block content width or font size by >= 0.5 px, or new fonts): from the measure at k = 1 (stays 1 when it does not overflow
   there, so a frame that shrinks to its content cannot spiral), then at most `MAX_KOREKCIJA` (2) steps down while it really
-  overflows, then nothing; the same input (e.g. the `ResizeObserver` callback after its own write) writes nothing. The earlier
+  overflows, all in the **same pass** (writing k does not change the block's size, so no `ResizeObserver` callback would bring
+  the next step; when steps waited for the next event, a formula stayed clipped by 17 px after a late KaTeX font), then nothing; the same input (e.g. the `ResizeObserver` callback after its own write) writes nothing. The earlier
   "grow while it fits, shrink when it overflows" rule oscillated ~60 times a second; `uzivo-formule-tekst.spec.ts` counts style
   writes during 1 s of rest after resizing (900-1920 px, tiles and results) and expects 0. `meriFormule` is provided through the
   token `MERA_FORMULE` **only** by `slajd-prikaz`, `pitanje-plocice`,
@@ -678,7 +855,8 @@ over STOMP; teacher commands are REST.
   `javno.api`); `uzivo-putanje.ts`: the only path builders; `uzivo.routes.ts`: route children.
 - Layouts (paths unchanged since the first release, they may be printed as QR codes): `prezentacije`, `prezentacije/:id`,
   `prezentacije/:id/izvodjenja` and `izvodjenja/:id/pregled` in the shell; `izvodjenja/:id/publika|konzola|daljinski` and the
-  lecture board `predavanja/:id/tabla` and `predavanja/:id/tabla/publika` (see "Crtanje u izvođenju") in `ProjectorLayout`;
+  lecture board `predavanja/:id/tabla` and `predavanja/:id/tabla/publika` (see "Crtanje u izvođenju") and the lecture Ekran
+  `predavanja/:id/ekran` (see "Ekran predavanja") in `ProjectorLayout`;
   `uzivo`, `uzivo/:kod` in `PublicLayout`. The last two layouts get `data: { celaStrana: true }` (no
   content frame), because these pages draw the whole screen themselves. `daljinski` also gets `pratiRezim: true`
   (`ProjectorLayout` then drops `.rezim-dan`, so the phone follows day/night); projector and console stay day.
@@ -1430,10 +1608,13 @@ Spec `docs/superpowers/specs/2026-11-23-crtanje-uzivo-design.md` and plan `docs/
   "Slajd N" / "Slajd N, bela pozadina" / "Obrisan slajd"; click opens a large view dialog. No card without drawings.
 - **Lecture board** (`features/predavanja`): "Tabla" next to "Pokreni prezentaciju" on a live lecture opens `predavanja/:id/tabla` in a
   new tab (`pages/tabla-predavanja.ts`, one lazy `loadChildren` entry `tabla.routes.ts` because of the initial budget): header
-  "Tabla · <predmet>, predavanje <datum>" (`ui/tabla.ts`), "Otvori publiku" (`P`, window `gfs-tabla`, so it never replaces a run's
-  audience window), "Otvori na monitoru", "Ceo ekran" (`F`); white page and drawing at once, keys `1`-`7`, `Ctrl+Z`/`Ctrl+Y`, `Esc`
+  "Tabla · <predmet>, predavanje <datum>" (`ui/tabla.ts`), "Otvori Ekran" (`P`, `data-otvori-ekran`: opens or only focuses the
+  lecture Ekran in window `gfs-publika`), "Skloni sa Ekrana" / "Prikaži na Ekranu" (`data-na-ekranu`, `aria-pressed`; the board
+  reports `{tip: 'tabla', prikazana}` on the Ekran channel through `core/ekran/javljanje-ekranu`, `prikazana: false` on `pagehide`
+  and destroy), "Otvori na monitoru", "Ceo ekran" (`F`); white page and drawing at once, keys `1`-`7`, `Ctrl+Z`/`Ctrl+Y`, `Esc`
   cancels a stroke. No STOMP: `GET/PUT predavanja/{id}/tabla`. The audience `predavanja/:id/tabla/publika` (`pages/tabla-publika.ts`,
-  reads `:id` from the parent route) uses the channel while the board's pulse arrives, otherwise asks `GET ?posle=<verzija>` every
+  reads `:id` from the parent route, or the input `predavanjeId` inside the Ekran; the route stays for an old open window) uses the
+  channel while the board's pulse arrives, otherwise asks `GET ?posle=<verzija>` every
   3 s while visible (204 = unchanged) and at once after sleep. The lecture page shows "Tabla sa ovog časa" (`ui/tabla-casa.ts`) when the
   saved board is not empty (re-read when the tab is shown again); its link reopens the board, also on a finished lecture.
 - **Keys** (`tastatura.ts`, help `pages/pomoc-precice.dialog.ts`): `D` = drawing (console only; the audience ignores it),
@@ -1706,7 +1887,8 @@ mockup `mockups/2026-11-23-brza-anketa/` next to it. Anonymous to the teacher: n
   `--mat-dialog-container-shape` on its own overlay pane (no global class). Keys inside the panel: `1`-`9` launch a shortcut, `R`
   shows/hides the result, `Enter` closes the poll, `Esc` the panel.
 - **Entry points:** console (button, menu item and key `A`, command `ANKETA`), remote (`data-anketa-otvori`), lecture page
-  (`data-anketa`). Console and remote build the context in `features/uzivo/pages/anketa-kontekst.ts` (lecture of the run + number of
+  (`data-anketa`), and the group header (`grupe/pages/grupa-detalj`, same attribute; context = group only, so "Cela grupa" and the group's
+  history, no lecture needed). Console and remote build the context in `features/uzivo/pages/anketa-kontekst.ts` (lecture of the run + number of
   checked-in students), the lecture page from its own lecture.
   The icons `how_to_vote` and `folder` are **not** in `IKONE`: these three pages call `registrujIkoneAnkete()` first in their
   constructor. The initial bundle sits at the 800 000 B budget (`e2e/lenji-editor.spec.ts`, ~5 B left after this feature); even a new
@@ -1719,18 +1901,20 @@ mockup `mockups/2026-11-23-brza-anketa/` next to it. Anonymous to the teacher: n
   depend on the filter. **`KontekstAnkete.samoIstorija`** (lecture page of a **finished** lecture, button `data-ankete-istorija` "Ankete"):
   the panel opens straight on Istorija, there is no start screen, no shortcuts and no launching (`mogucnosti` returns nothing and a message,
   "Pokreni ponovo" is hidden, on a phone Back goes only from results to the list).
-- **Projectors:** `ui/anketa-projektor.component.ts` (uživo `publika` and `predavanja/:id/projektor`) polls `aktivne?predavanjeId=` every
+- **Projectors:** `ui/anketa-projektor.component.ts` (uživo `publika` and the lecture Ekran in its lecture and board modes) polls `aktivne?predavanjeId=` every
   2 s while visible, never shows an error; bars only when `rezultatPrikazan`, otherwise question, options and "N glasova". On `publika`
   it is a window over the slide; the lecture projector uses `[ugradjen]="true"` (host `display: contents`, the card is a grid item) and
   puts it in the right column instead of the check-in QR (`prikazana()` via `viewChild`), which comes back when the poll leaves.
 - **Student (`features/nalog`, public route):** `AnketeStudentaApi` = `GET public/nalog/ankete` and `POST public/nalog/ankete/{id}/glas`
   `{opcije}`. Root `AnketeStudentaStore` gets the list from `CasStanje.ankete` (tab shell and tab Čas call `primi`), refreshes on push
   (`naPushPoruku`) and decides which poll pops up (`zaIskakanje`; "Kasnije" hides it until a newer one). `ui/anketa-list.component.ts`
-  is the non-modal bottom sheet (above the tabs; `izvor="uzivo"` on `/uzivo/<kod>?sa=cas`, behind `@defer`, polls itself every
+  is the poll pop-up (a modal native `<dialog>` in the middle of the screen over a scrim, "Kasnije" at the bottom; after
+  "Kasnije" the unanswered poll keeps a highlighted card and a red strip above the tabs, "Anketa čeka tvoj glas", from the tab
+  shell; `izvor="uzivo"` on `/uzivo/<kod>?sa=cas`, behind `@defer`, polls itself every
   10 s ± 2 s and on `visibilitychange`, stops on 401, backs off on 429); `ui/ankete-kartice.component.ts` is the card list on Čas
   (all, shown results first) and Početna (group polls only). Ja → Obaveštenja has an "Ankete" row only when the server sends
   `pushAnkete`. Allow-list additions (`eslint-rules/javna-ruta-konfig.js`): `shared/util/ankete` and `shared/ui/anketa-trake.component`
-  for `features/nalog`, the sheet for `features/uzivo/javno`; keep both files free of other imports.
+  for `features/nalog`, the pop-up for `features/uzivo/javno`; keep both files free of other imports.
 - **e2e:** `e2e/mock-ankete.ts` (`mock.ankete`, fixture `e2e/fixtures/ankete.json`) mirrors the server rules (eligibility by
   check-in or group, effective close by hand/deadline/finished lecture, results only when shown, a new on-class poll closes the
   previous one). Helpers for specs: `otvori`, `glasajDrugi`, `zatvori`, `prikaziRezultat`, `glasStudenta`, `brojMogucih`. Specs
@@ -1747,7 +1931,11 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   `sabloni/:id` (editor, `unsavedChangesGuard`) sit before the `:id` matcher. `testovi/novo?nacin=online` opens the online form
   (toggle "Na papiru / Online"; the paper form is unchanged and stays the default). `testovi/:id` renders `ui/online-test` (behind
   `@defer`) when `TestDetails.nacin === 'ONLINE'`, else the old paper page. `testovi/:id/projektor` is a top-level route in
-  `app.routes.ts` (ProjectorLayout, `projekcija: true`): clock, `<base>/r`, entry code, "Predalo X od Y", no names.
+  `app.routes.ts` (ProjectorLayout, `projekcija: true`): time, `<base>/r`, entry code, "Predalo X od Y", no names. **Time is individual
+  (since 2026-12-08):** each student's time runs from his entry (from "Pokreni" for whoever entered before it), so there is no shared
+  countdown; the projector shows the duration ("45 min"), "Teče svakom od ulaska · preostalo vreme je na tvom ekranu" and "Poslednji završava
+  u 10:52" (`KonzolaTesta.najkasnijiRokMs`), all from `vremeProjektora` in `online.pravila.ts`. The console's "Vreme" column
+  (`StudentKonzole.rokMs`) and the student's clock (`PolaganjeStudenta.rokMs`) are per primerak; `SmenaTesta.rokMs` is only the base deadline.
 - **Teacher pieces:** `OnlineTestoviApi` (all of section 4, plus `banka/stablo?namena=TEST` and `banka/grupe/{id}/varijante` read here
   because `gfs/granice-featurea` forbids importing banka `data-access`), `online.pravila.ts` (clock, labels, tabs, points; duplicated from
   the student side on purpose for the same reason), `online-ispravke.ts` (`kljucIzTeksta`: "Ispravi ključ" text -> `OdgovorPolja`).
@@ -1815,7 +2003,8 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `ulazOtvoren`; the page resets its local state on `:id` change. Self logout (2 min) never while confirmation or `sledeci` is pending; it starts
     when the result is shown (or the plain "Predato" message without a result).
   - `ui/test-kartica.component`: a `samoRacunar` test that is not PREDATO, on a session that is not RACUNAR (`SesijaStudenta.racunar()`), shows
-    "Radi se na računaru: otvori <host>/r i skeniraj kod." (`data-test-racunar`) instead of the entry button. `ui/test-zadatak.component`:
+    "Radi se na računaru: otvori <host>/r i skeniraj kod." (`data-test-racunar`) instead of the entry button. Below it the in-app scanner in mode
+    `racunar` (`data-test-skener`, „Skeniraj QR sa računara“). `ui/test-zadatak.component`:
     `PRAVILO_VISE_TACNIH` under every VISE_TACNIH field (`aria-describedby`). `pages/racunar-odobri.page`: "Potvrdi samo ako sediš za tim
     računarom. Nastavnik na kraju proverava indeks." Subject tab "Testovi": unpublished allowed results with "privremeno".
   - Teacher: `ui/online-konzola` column "Indeks" (`Potvrdi` / `✓ HH:MM`, click = `ConfirmDialog` "Povuci"; after the smena closed `UnosDialog`
@@ -1826,6 +2015,53 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     Priprema and Uživo of `ui/online-test` (`PATCH .../podesavanja` at once). `ui/online-rezultati`: "Identitet nije potvrđen" and grey points.
   - Budgets: the initial closure is byte-for-byte unchanged (828 260 B of initial files, same as the merge commit; Angular reports 799.90 kB
     after the merge with `staging`); no e2e byte budget was touched.
+- **Dorada 8.12.:** test page: „Sledeći“ is the main (blue) button, „Predaj test“ is `dugme glavno opasno` (red, `--danger`), only in the
+  bottom bar. After a leave of >= 1 s (`NAJKRACI_IZLAZAK_MS`) a strip „Izašao si sa testa. Nastavnik vidi svaki izlazak i koliko je trajao.“
+  (`data-izasao`, in the `role="status"` area, „U redu“, 8 s) without taking focus. Result: the total is a separate card with the percent
+  (`procenat`, `zbirSaProcentom`: „20 od 20 · 100 %“, no percent when max is 0), also in the subject's test list; below it `ui/rezultati-dana`
+  shows the other online tests of the same day and subject with an available result (`predmetId` of the result, or `GET predmeti` by name from an older backend, `GET predmeti/{id}/testovi`,
+  `GET testovi`) and „Ukupno“ only when all are available. Console: row orange from `PRAG_IZLASKA_S` = 10 s total, „⚠ izašao“ bold, counter
+  „Izlazili: N“ filters like „Čekaju potvrdu“ (one filter at a time); the „Znaci“ cell stays a table cell (flex on the inner div). Native
+  `<option>` colours come from tokens globally (`_base.scss`, form-field tokens in `_theme.scss`); the night token block is one rule for
+  `:root[data-mode="noc"]` and `.rezim-noc` to stay inside the 800 000 B initial budget.
+- **Učionica uživo (`/testovi/ucionica`, branch `feat/ucionica-uzivo`, front only):** several online tests of one term on one screen (lazy
+  `pages/ucionica-uzivo`, links „Učionica uživo“ on the test list and in the online test header, `data-ucionica-uzivo`).
+  - **Data:** `GET test/pretraga?pregledan=false&size=100&sort=datum,desc` every 30 s (no new endpoint), filtered on the client
+    (`kandidatiIzSpiska`): ONLINE tests in ULAZ or U_TOKU on any date, PRIPREMA and ZAVRSEN only today. Then `GET test/{id}/online/konzola`
+    per tracked test every `KONZOLA_MS` (3 s) while visible, one request in flight per test. A test older than the 100 newest unevaluated
+    ones is not offered.
+  - **Tracking:** a checkbox per test strip, stored in `gfs.ucionica-uzivo.testovi.v1` (`{testId: bool}`, pruned to the offered tests);
+    without a choice ULAZ/U_TOKU are tracked and PRIPREMA/ZAVRSEN are not.
+  - **One card per `studentId`** (`spojiPoStudentu`), one row per tracked test (`kratkiNazivi`: the part after the last „–“, the whole name or
+    the group when two tracked tests collide); the row of the test he is working on is highlighted; orange when the total time outside
+    on any test is >= `PRAG_IZLASKA_S`.
+  - **Seats are per student**, in `gfs.ucionica-uzivo.v1` (same `Raspored` shape as the single-test key `gfs.ucionica.raspored.v1.<id>`,
+    which stays separate); „Isprazni raspored“ asks first.
+  - **„Potvrdi indeks“** (`ui/ucionica-uzivo/potvrda-svuda.ts`) calls `identitet` on every tracked test where he entered and is not
+    confirmed, **one after another** (`concatMap`: the backend locks the student's primerci on other tests of the day). One note is asked
+    once when any of those smene is closed. A partial failure names the test in the snackbar. The other card actions are per test, grouped
+    by test in the menu.
+  - **Shared with the single-test Učionica** (`ui/ucionica/`): `STIL_UCIONICE` (`ucionica.stil.ts`), `PunEkran` (`pun-ekran.ts`, „Proširi“
+    and Esc), `UredjivanjeRasporeda` (dimensions, Rotiraj, place, drag), `celijeMreze`, `…RasporedPoKljucu`. The test dialogs (Produži,
+    Vrati, Poništi, Prepisivao, Potvrdi/Povuci indeks, Pokreni, Završi smenu) live in `ui/radnje-testa.ts` (`RadnjeTesta`, root), used by
+    `online-konzola`, `online-test` and Učionica uživo.
+  - **e2e:** `e2e/online-ucionica-uzivo.spec.ts` (`mock.online.usaoStudent`).
+- **Učionica, dorada 9.12. (both views: the console's Učionica and Učionica uživo, branch `fix/ucionica-dorada`, no backend):**
+  - **Equal seats:** every seat, empty or taken, has the same fixed size (`.mreza` rows `var(--visina-mesta, 9.5rem)`, equal columns, card
+    content clipped). In the normal view a grid that does not fit scrolls; in „Proširi“ everything still fits and the seats stay equal.
+    Učionica uživo makes the seat taller per tracked test (`visinaMesta`).
+  - **Smooth „Rotiraj“:** `ui/ucionica/flip-rotacija.ts` (`FlipRotacija`, FLIP with Web Animations, 420 ms, seats and board keyed by
+    `data-mesto` / `data-tabla`; instant with `prefers-reduced-motion`), passed to `UredjivanjeRasporeda` as the third argument. e2e that
+    measure positions after „Rotiraj“ wait until `document.getAnimations()` is empty.
+  - **Strip „Nisu raspoređeni“ only for students who entered** (`jeUsao`: CEKA, RADI, PREDAO; `usliBezMesta`); the free-seat menu lists
+    the same.
+  - **„Gde sedi?“:** `PracenjeUlazaka` (`ulasci.ts`) compares the entered-without-seat set on every refresh; the first refresh is the
+    baseline (nobody pops up), new ones queue and are offered one at a time („još N“), „Kasnije“ drops one without a new pop-up, and there is
+    no offer without a free seat. Console, view Tabela: `PonudaMesta` (`ponuda-mesta.ts`), a non-modal box in the corner with a small grid in
+    the same orientation (`data-ponuda-kutija`, `data-ponuda-mesto`, „Kasnije“, „Otvori Učionicu“); it never takes focus and announces through
+    a `role="status"` that is always present. View Učionica and Učionica uživo (also in „Proširi“): `UcionicaPonuda` strip, the new student
+    first in the strip with „novo“ (`data-novo`, pulse), free seats become one-click targets (`data-cilj`). Učionica uživo compares only when
+    every tracked test has a console (`spremno`) and takes a new set of tracked tests as a new baseline (`osnova`, `upoznaj`).
 - **e2e:** `e2e/mock-online-testovi.ts` (`mock.online`, no online tests by default; helpers `napravi(stanje, izmena, podesavanja)` (default
   `KLASICNA_PODESAVANJA` = behaviour before the dorada; `NOVA_PODESAVANJA` = new defaults), `zavrsiTest`, `otvoriUlaz`, `potvrdiIdentitet`,
   `racunarOdNastavnika`, `pokreniTest`,
@@ -1834,6 +2070,39 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   axe day/night) and `e2e/online-test-nastavnik.spec.ts` (template, generate, flow, console, results, publish, projector, axe day/night).
   The student API regexes of the public-network specs include `testovi` (the card asks on Početna and Čas); unit specs of Početna and
   Čas flush `GET api/public/nalog/testovi` in `afterEach`.
+- **Computer = test only (9.12.2026, branch `fix/racunar-samo-test`):** the server answers every `api/public/nalog/**` and `api/public/lti/**`
+  call of a RACUNAR session outside its allow-list with 403 `Na računaru je dostupan samo test.` (GFSSystem `PristupMatrica.racunar()`). Front:
+  - `nalog/test` (`pages/test-na-racunaru.page`, lazy, in `NALOG_RUTE`) is where `/r` lands after QR approval, "Imam kod" and the teacher's
+    "Prijavi računar umesto studenta" (`NA_TEST_RACUNARA`). It reads `GET testovi` and goes to one test: `testNaRacunaru` (`testovi-studenta.pravila`):
+    an entered test (CEKANJE/U_TOKU) first, else the smallest id with an open entry, else the newest submitted (result and self logout). With none:
+    `NEMA_OTVORENOG_TESTA` and a poll every `IZBOR_TESTA_MS` (5 s). Only the name and "Odjavi se" (back to `/r`); a phone session goes to Početna.
+  - Guard `samoTestNaRacunaru` (`data-access/racunar.guard.ts`, `canActivateChild` on the tab shell, `canActivate` on `moodle`, `racunar/:token`
+    and the HTML material): RACUNAR -> `/nalog/test`, **without a request**: `SesijaStudenta.ja` when known, else the browser mark
+    `localStorage` `gfs-racunar` that `/r` sets after a computer login (cleared by every computer logout, and by `nalog/test` when `GET ja` says
+    the session is not RACUNAR or is gone). Phones never carry the mark, so their network is unchanged (the strict network e2e specs count calls).
+    Second line: the tab shell hides tabs, bell, strips and polls on RACUNAR and navigates to `/nalog/test` as soon as `ja` says RACUNAR.
+  - `pages/test.page`: on RACUNAR in ULAZ it enters by itself once per test when the test is in `GET testovi` without an entry code
+    (`udjiSamNaRacunaru`), so the console sees the student. Never two tests at once: only the test of the page, and the next one only via `sledeci`.
+    After "Predaj" with `sledeci.ulazOtvoren` the card shows the link "Sledeći test: <naziv>" (`data-sledeci-test`) and the page moves there at once
+    (and enters it). Self logout: `samaOdjavaKrece` (never while `sledeci` exists, also before its entry opens, while confirmation is pending or the
+    result is loading).
+  - `ui/rezultati-dana` takes `RezultatTestaStudenta.predmetId` (new, optional) instead of `GET predmeti`, which RACUNAR may not call.
+  - e2e: `mock-api.ts` answers the same 403 for a RACUNAR session (`RACUNAR_SME`); `online-test-student.spec.ts` covers approval -> straight into
+    the smaller test, the second test after "Predaj", `nalog/predmeti` back to the test and "Nemaš otvoren test" -> entry when it opens.
+- **Second test on the computer (9.12.2026, branch `fix/drugi-test-na-racunaru`):** every computer login (QR or code) is a new device, so a
+  test already entered elsewhere answers `GET stanje` 409 `Test je otvoren na drugom uređaju.` Rules:
+  - `PolaganjeStore` sets `zakljucano` on that 409 also on the first load (`polaganje` stays null) and in the background refresh; `racunar`
+    survives a test switch. `test.page` shows the banner `data-drugi-uredjaj` with „Nastavi na ovom računaru" (`data-nastavi-ovde`, `udji`
+    with `preuzmi: true`; the console counts the device change) **before** `@if (!p)`, in ULAZ, CEKANJE and U_TOKU.
+  - After „Predaj" (PREDATO/ZAVRSEN with `sledeci` or on a computer) the page also polls `GET testovi` every 5 s and moves to
+    `drugiTestZaUlaz` (another test: entered first, then open entry, smallest id; phone sessions skip `samoRacunar`). So a server `sledeci`
+    that points at a test without an entry (older backend ordered by id) never hides an entered or open test.
+  - „Odjavi se" while `sledeci` exists asks first (`ConfirmDialog` „Imaš još test: <naziv>", `JOS_TEST_TEKST`, „Ipak se odjavi").
+  - Bottom bar (`.dno`, grid): „Sve je sačuvano." left, „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
+    a line (`.zavrsi`); on the last task „Sledeći" is disabled, not removed. Up to 720 px the status takes the first row.
+  - `ui/test-kartica`: all `samoRacunar` tests that are not PREDATO, on a phone session, are one card `data-test-racunar-kartica`
+    („Testovi na računaru", names joined, `li[data-test-stavka]` per test) with one scanner; other tests keep their own cards.
+  - The component styles of `test.page` sit right under the 4 kB warning: group shared declarations instead of adding new ones.
 
 ## Releases and stale tabs (`core/izdanje`)
 
@@ -1860,7 +2129,7 @@ empty presentation stayed behind. The fix is one mechanism, not a guard per call
   work, and at most once towards the same release within 5 min (`sessionStorage` `gfs.izdanje.osvezavanje`), so a cache or proxy
   that keeps serving the old page cannot loop. `IzdanjeTraka` (in `AppComponent`) shows "Dostupna je nova verzija GFS-a."
   with "Osveži" (plain reload; the browser asks when there is unsaved work) and "Kasnije" (hidden until an even newer release); not
-  on routes with `data: { projekcija: true }` (lecture projector, onboarding QR, uživo audience), which are seen on the wall.
+  on routes with `data: { projekcija: true }` (lecture Ekran, onboarding QR, uživo audience), which are seen on the wall.
 - **Everything of it lives in the initial bundle** (+6 974 B; the budget became 800 000 B): a stale tab cannot load any lazy chunk,
   so nothing here may be lazy, and nothing here may import a feature. Do not "optimise" it into a `@defer` or a dynamic import.
 - **A flow that creates something before it needs a lazy chunk** must load the chunk first: "Nova prezentacija" -> "Iz PowerPointa"

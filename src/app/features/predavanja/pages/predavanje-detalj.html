@@ -21,17 +21,18 @@
             <mat-icon svgIcon="slideshow" aria-hidden="true" />Pokreni prezentaciju
           </button>
         }
-        <a matButton="outlined" [routerLink]="['/predavanja', p.id, 'tabla']" target="_blank" rel="noopener" data-tabla
+        <!-- rel="opener": tabla ostaje u grupi prozora ove stranice, pa njeno „Otvori Ekran” fokusira već otvoren Ekran -->
+        <a matButton="outlined" [routerLink]="['/predavanja', p.id, 'tabla']" target="_blank" rel="opener" data-tabla
            title="Bela tabla za crtanje, bez prezentacije">
           <mat-icon svgIcon="edit" aria-hidden="true" />Tabla<span class="sr-only"> (otvara se u novoj kartici)</span>
         </a>
         <button matButton="outlined" type="button" data-anketa (click)="anketa()">
           <mat-icon svgIcon="how_to_vote" aria-hidden="true" />Anketa
         </button>
-        <a matButton="outlined" [routerLink]="['/predavanja', p.id, 'projektor']" target="_blank" rel="noopener" data-projektor
-           title="Projektor sa QR-om za čekiranje i brojem prisutnih">
-          <mat-icon svgIcon="qr_code_2" aria-hidden="true" />Čekiranje<span class="sr-only"> (projektor, otvara se u novoj kartici)</span>
-        </a>
+        <button matButton="outlined" type="button" data-ekran (click)="otvoriEkran()"
+                title="Jedan prozor za projektor: QR za čekiranje, pa prezentacija, pitanja, ankete i tabla čim počnu">
+          <mat-icon svgIcon="tv" aria-hidden="true" />Ekran<span class="sr-only"> (prozor za projektor, otvara se u novom prozoru)</span>
+        </button>
         <button matButton="filled" type="button" data-zavrsi (click)="zavrsi()">
           <mat-icon svgIcon="check" aria-hidden="true" />Završi predavanje
         </button>

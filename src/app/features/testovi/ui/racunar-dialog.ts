@@ -38,7 +38,8 @@ export interface RacunarDialogCfg {
         <mat-form-field appearance="outline" class="polje">
           <mat-label>Student</mat-label>
           <select matNativeControl [value]="studentId() ?? ''" (change)="izaberi($any($event.target).value)" data-racunar-student>
-            <option value="" disabled>Izaberi studenta</option>
+            <!-- selected: pregledač inače prikaže prvog studenta (preskače isključenu opciju), a vrednost ostaje prazna -->
+            <option value="" disabled [selected]="studentId() === null">Izaberi studenta</option>
             @for (s of cfg.studenti; track s.primerakId) {
               <option [value]="s.studentId">{{ s.prezime }} {{ s.ime }} · {{ s.indeks }}</option>
             }

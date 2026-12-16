@@ -3,8 +3,11 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
+import { MatInput } from '@angular/material/input';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
+import { MatOption, MatSelect } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
@@ -28,54 +31,60 @@ function danas(d = new Date()): string {
  */
 @Component({
   selector: 'app-novi-online-test',
-  imports: [FormErrorBanner, MatButton, MatCheckbox, MatIcon, MatProgressSpinner, PodesavanjaTestaComponent, RouterLink],
+  imports: [FormErrorBanner, MatButton, MatCheckbox, MatFormField, MatHint, MatIcon, MatInput, MatLabel, MatOption, MatProgressSpinner, MatSelect, PodesavanjaTestaComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="forma" data-online-forma>
       <app-form-error-banner [poruka]="greska()" />
       <div class="polja">
-        <label class="polje">Predmet
-          <select [value]="predmetId() ?? ''" (change)="postaviPredmet($any($event.target).value)" data-o-predmet>
-            <option value="" [selected]="'' === (predmetId() ?? '')" disabled>Izaberi predmet</option>
-            @for (p of reference.predmeti(); track p.id) { <option [value]="p.id" [selected]="(p.id) === (predmetId() ?? '')">{{ p.naziv }}</option> }
-          </select>
-        </label>
-        <label class="polje">Grupa
-          <select [value]="grupaId() ?? ''" (change)="grupaId.set($any($event.target).value ? +$any($event.target).value : null)" data-o-grupa>
-            <option value="" [selected]="'' === (grupaId() ?? '')" disabled>Izaberi grupu</option>
-            @for (g of reference.grupe(); track g.id) { <option [value]="g.id" [selected]="(g.id) === (grupaId() ?? '')">{{ g.naziv }}</option> }
-          </select>
-        </label>
-        <label class="polje">Tip testa
-          <select [value]="tipId() ?? ''" (change)="postaviTip($any($event.target).value)" [disabled]="predmetId() === null" data-o-tip>
-            <option value="" [selected]="'' === (tipId() ?? '')" disabled>Izaberi tip</option>
-            @for (t of tipovi(); track t.id) { <option [value]="t.id" [selected]="(t.id) === (tipId() ?? '')">{{ t.naziv }}</option> }
-          </select>
-        </label>
-        <label class="polje">Šablon
-          <select [value]="sablonId() ?? ''" (change)="postaviSablon($any($event.target).value)" [disabled]="!sabloni().length" data-o-sablon>
-            <option value="" [selected]="'' === (sablonId() ?? '')" disabled>{{ sabloni().length ? 'Izaberi šablon' : 'Predmet nema šablona' }}</option>
-            @for (s of sabloni(); track s.id) { <option [value]="s.id" [selected]="(s.id) === (sablonId() ?? '')">{{ s.naziv }} ({{ poeni(s.maxPoena) }} p.)</option> }
-          </select>
-        </label>
-        <label class="polje">Datum
-          <input type="date" [value]="datum()" (input)="datum.set($any($event.target).value)" data-o-datum />
-        </label>
-        <label class="polje">Trajanje (min)
-          <input type="number" min="5" max="300" [value]="trajanje()" (input)="trajanje.set(+$any($event.target).value)" data-o-trajanje />
-        </label>
-        <label class="polje">Raspodela
-          <select [value]="rezim()" (change)="rezim.set($any($event.target).value)" data-o-rezim>
-            <option value="GRUPE" [selected]="'GRUPE' === (rezim())">{{ nazivRezima.GRUPE }}</option>
-            <option value="POJEDINACNO" [selected]="'POJEDINACNO' === (rezim())">{{ nazivRezima.POJEDINACNO }}</option>
-          </select>
-        </label>
+        <mat-form-field appearance="outline">
+          <mat-label>Predmet</mat-label>
+          <mat-select [value]="predmetId()" (selectionChange)="postaviPredmet($event.value)" data-o-predmet [attr.data-vrednost]="predmetId()">
+            @for (p of reference.predmeti(); track p.id) { <mat-option [value]="p.id" [attr.data-vrednost]="p.id">{{ p.naziv }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Grupa</mat-label>
+          <mat-select [value]="grupaId()" (selectionChange)="grupaId.set($event.value)" data-o-grupa [attr.data-vrednost]="grupaId()">
+            @for (g of reference.grupe(); track g.id) { <mat-option [value]="g.id" [attr.data-vrednost]="g.id">{{ g.naziv }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Tip testa</mat-label>
+          <mat-select [value]="tipId()" (selectionChange)="postaviTip($event.value)" [disabled]="predmetId() === null" data-o-tip [attr.data-vrednost]="tipId()">
+            @for (t of tipovi(); track t.id) { <mat-option [value]="t.id" [attr.data-vrednost]="t.id">{{ t.naziv }}</mat-option> }
+          </mat-select>
+          @if (predmetId() === null) { <mat-hint>Prvo izaberi predmet.</mat-hint> }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Šablon</mat-label>
+          <mat-select [value]="sablonId()" (selectionChange)="postaviSablon($event.value)" [disabled]="!sabloni().length" data-o-sablon [attr.data-vrednost]="sablonId()">
+            @for (s of sabloni(); track s.id) { <mat-option [value]="s.id" [attr.data-vrednost]="s.id">{{ s.naziv }} ({{ poeni(s.maxPoena) }} p.)</mat-option> }
+          </mat-select>
+          @if (!sabloni().length) { <mat-hint>Predmet nema šablona</mat-hint> }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Datum</mat-label>
+          <input matInput type="date" [value]="datum()" (input)="datum.set($any($event.target).value)" data-o-datum />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Trajanje (min)</mat-label>
+          <input matInput type="number" inputmode="numeric" min="5" max="300" [value]="trajanje()" (input)="trajanje.set(+$any($event.target).value)" data-o-trajanje />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Raspodela</mat-label>
+          <mat-select [value]="rezim()" (selectionChange)="rezim.set($event.value)" data-o-rezim [attr.data-vrednost]="rezim()">
+            <mat-option value="GRUPE">{{ nazivRezima.GRUPE }}</mat-option>
+            <mat-option value="POJEDINACNO">{{ nazivRezima.POJEDINACNO }}</mat-option>
+          </mat-select>
+        </mat-form-field>
         @if (rezim() === 'GRUPE') {
-          <label class="polje">Broj grupa
-            <select [value]="brojGrupa()" (change)="brojGrupa.set(+$any($event.target).value)" data-o-broj-grupa>
-              @for (n of [1, 2, 3, 4]; track n) { <option [value]="n" [selected]="(n) === (brojGrupa())">{{ n }}</option> }
-            </select>
-          </label>
+          <mat-form-field appearance="outline">
+            <mat-label>Broj grupa</mat-label>
+            <mat-select [value]="brojGrupa()" (selectionChange)="brojGrupa.set($event.value)" data-o-broj-grupa [attr.data-vrednost]="brojGrupa()">
+              @for (n of [1, 2, 3, 4]; track n) { <mat-option [value]="n">{{ n }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
         }
       </div>
       @if (predmetId() !== null && !sabloni().length && sabloniUcitani()) {
@@ -116,18 +125,16 @@ function danas(d = new Date()): string {
   `,
   styles: `
     .podesavanja { margin: 12px 0; }
-    .forma { display: flex; flex-direction: column; gap: 12px; max-width: 760px; padding: 20px 16px; border: 1px solid var(--line);
-      border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-    .polja { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-    .polje { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-    .polje input, .polje select { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px;
-      background: var(--surface); color: var(--ink); font: inherit; font-weight: 400; }
+    .forma { display: flex; flex-direction: column; gap: 4px; }
+    .polja { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 12px; }
+    mat-form-field { width: 100%; }
+    .studenti { margin: 8px 0; }
     .napomena { margin: 0; color: var(--ink-2); }
     .napomena a { color: var(--primary); }
     .glava { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 12px; margin: 6px 0 0; padding: 0; list-style: none; }
     .tiho { color: var(--ink-2); }
-    .dugmad { display: flex; justify-content: flex-end; gap: 8px; }
+    .dugmad { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 12px; }
     .dugmad mat-progress-spinner { display: inline-block; margin-right: 8px; }
   `,
 })
@@ -232,21 +239,21 @@ export class NoviOnlineTest {
     if (s) this.postaviSablon(String(s.id));
   }
 
-  protected postaviPredmet(v: string): void {
+  protected postaviPredmet(v: string | number): void {
     this.predmetId.set(v ? Number(v) : null);
     this.tipId.set(null);
     this.sablonId.set(null);
     this.dirnuto = true;
   }
 
-  protected postaviTip(v: string): void {
+  protected postaviTip(v: string | number): void {
     this.tipId.set(v ? Number(v) : null);
     const s = this.sabloni()[0];
     if (s && s.tipTestaId === this.tipId()) this.postaviSablon(String(s.id));
     this.dirnuto = true;
   }
 
-  protected postaviSablon(v: string): void {
+  protected postaviSablon(v: string | number): void {
     const s = this.sviSabloni().find(x => x.id === Number(v));
     this.sablonId.set(s?.id ?? null);
     if (s) {

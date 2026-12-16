@@ -64,7 +64,8 @@ import { PrimerakDialog } from './primerak-dialog';
     .tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
     .tabela th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: left; }
     .tabela td { padding: 6px 10px; border-bottom: 1px solid var(--line); }
-    .broj { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+    .broj { font-family: var(--font-mono); white-space: nowrap; }
+    .tabela th.broj, .tabela td.broj { text-align: center; }
     .ceka { color: var(--warn); font-weight: 600; }
     .nepotvrdjen .broj { color: var(--ink-2); opacity: .6; }
     .tiho { color: var(--ink-2); font-weight: 400; }

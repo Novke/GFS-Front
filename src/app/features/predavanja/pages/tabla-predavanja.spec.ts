@@ -83,7 +83,7 @@ describe('TablaPredavanja', () => {
     drugi.flush({ verzija: 2 });
   });
 
-  it('1-7 bira alat, F ceo ekran, P otvara publiku u prozoru `gfs-tabla`', async () => {
+  it('1-7 bira alat, F ceo ekran, P otvara Ekran predavanja u prozoru publike `gfs-publika`', async () => {
     const f = await otvori();
     taster('3');
     f.detectChanges();
@@ -97,8 +97,39 @@ describe('TablaPredavanja', () => {
     const prozor = { location: { href: 'about:blank' }, focus: vi.fn() };
     const open = vi.spyOn(window, 'open').mockReturnValue(prozor as unknown as Window);
     taster('p');
-    expect(open).toHaveBeenCalledWith('', 'gfs-tabla', 'popup');
-    expect(prozor.location.href).toMatch(/\/predavanja\/5\/tabla\/publika$/);
+    expect(open).toHaveBeenCalledWith('', 'gfs-publika', 'popup');
+    expect(prozor.location.href).toMatch(/\/predavanja\/5\/ekran$/);
+  });
+
+  it('javlja Ekranu da je prikazana, odgovara na „pitaj”, „Skloni sa Ekrana” i zatvaranje javljaju false', async () => {
+    const ekran = prisluskuj('gfs-ekran-5');
+    const f = await otvori();
+    expect(ekran).toEqual([{ tip: 'tabla', prikazana: true }]);
+
+    // Ekran otvoren posle table pita šta je otvoreno (prisluškivač vidi i pitanje i odgovor)
+    new LazniKanal('gfs-ekran-5').postMessage({ tip: 'pitaj' });
+    expect(ekran).toEqual([{ tip: 'tabla', prikazana: true }, { tip: 'pitaj' }, { tip: 'tabla', prikazana: true }]);
+
+    const dugme = el(f).querySelector<HTMLButtonElement>('[data-na-ekranu]')!;
+    expect(dugme.textContent).toContain('Skloni sa Ekrana');
+    expect(dugme.getAttribute('aria-pressed')).toBe('true');
+    dugme.click();
+    f.detectChanges();
+    await f.whenStable();
+    expect(ekran.at(-1)).toEqual({ tip: 'tabla', prikazana: false });
+    expect(dugme.textContent).toContain('Prikaži na Ekranu');
+    dugme.click();
+    f.detectChanges();
+    await f.whenStable();
+    expect(ekran.at(-1)).toEqual({ tip: 'tabla', prikazana: true });
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(ekran.at(-1)).toEqual({ tip: 'tabla', prikazana: false });
+    const posleSkrivanja = ekran.length;
+    f.destroy();
+    expect(ekran.length).toBe(posleSkrivanja + 1);
+    expect(ekran.at(-1)).toEqual({ tip: 'tabla', prikazana: false });
+    expect(LazniKanal.otvoreni.filter(k => k.name === 'gfs-ekran-5')).toHaveLength(2);   // ostaju samo kanali iz testa
   });
 
   it('bez predavanja zaglavlje ostaje „Tabla”, a crta se i dalje', async () => {

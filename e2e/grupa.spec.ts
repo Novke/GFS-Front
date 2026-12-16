@@ -49,6 +49,48 @@ test.describe('grupa', () => {
     ]);
   });
 
+  test('"Izvezi studente": kopira CSV sa izabranim poljima i čuva JSON fajl; izbor se pamti', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('grupe/1/studenti');
+    await expect(page.locator('tbody tr')).toHaveCount(6);
+
+    await page.getByRole('button', { name: 'Izvezi studente' }).click();
+    const dijalog = page.getByRole('dialog', { name: 'Izvezi studente · GD-2025' });
+    await expect(dijalog.getByText('Izvozi se 6 studenata, redom kao u tabeli.')).toBeVisible();
+    await expect(dijalog.getByRole('radio', { name: /CSV/ })).toBeChecked();
+    await dijalog.getByRole('button', { name: 'Ime i indeks' }).click();
+    await dijalog.getByRole('checkbox', { name: 'Email' }).check();
+    await dijalog.getByRole('radio', { name: /^Tab/ }).check();
+    await expect(dijalog.locator('[data-pregled]')).toContainText('Ime\tPrezime\tIndeks\tEmail');
+
+    await dijalog.getByRole('button', { name: 'Kopiraj u clipboard' }).click();
+    await expect(dijalog).toBeHidden();
+    await expect(page.getByText('Kopirano: 6 studenata (CSV)')).toBeVisible();
+    const redovi = (await page.evaluate(() => navigator.clipboard.readText())).split('\r\n');
+    expect(redovi).toHaveLength(7);
+    expect(redovi[0]).toBe('Ime\tPrezime\tIndeks\tEmail');
+    expect(redovi.some(r => r.includes('ana.primerovic@primer.test'))).toBe(true);
+
+    // pretraga sužava izvoz; poslednji izbor (polja, razdvajač) ostaje
+    await page.getByRole('searchbox').fill('Primerović');
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Izvezi studente' }).click();
+    await expect(dijalog.getByText('Izvozi se 1 student od 6')).toBeVisible();
+    await expect(dijalog.getByRole('checkbox', { name: 'Email' })).toBeChecked();
+    await dijalog.getByRole('radio', { name: /JSON/ }).check();
+    const preuzimanje = page.waitForEvent('download');
+    await dijalog.getByRole('button', { name: 'Sačuvaj fajl' }).click();
+    const fajl = await preuzimanje;
+    expect(fajl.suggestedFilename()).toMatch(/^studenti-GD-2025-\d{4}-\d{2}-\d{2}\.json$/);
+    const putanja = await fajl.path();
+    const { readFile } = await import('node:fs/promises');
+    const json = JSON.parse(await readFile(putanja, 'utf8')) as Record<string, unknown>[];
+    expect(json).toHaveLength(1);
+    expect(Object.keys(json[0])).toEqual(['ime', 'prezime', 'indeks', 'email']);
+    expect(json[0]['email']).toBe('ana.primerovic@primer.test');
+    await expect(page.getByText('Sačuvan fajl: 1 student (JSON)')).toBeVisible();
+  });
+
   test('WhatsApp: povezivanje linka, mejl sa linkom u BCC-u i kontakti za telefon', async ({ page }) => {
     await page.goto('grupe/1/studenti');
     await expect(page.locator('tbody tr')).toHaveCount(6);

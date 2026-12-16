@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Route } from '@playwright/test';
+import { toBuffer } from 'qrcode';
 
 import { expect, test } from './javna-mreza';
 import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
@@ -13,7 +14,7 @@ import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
 
 const API = new RegExp(
   '^(GET|POST) /api/public/nalog/(stanje|kod|prijava|ja|odjava|cas|casovi|obavestenja|push|ankete|predmeti|predmeti/\\d+/testovi'
-  + '|testovi|testovi/\\d+|testovi/\\d+/(ulaz|predaj|dogadjaj|rezultat)|racunar/zahtev|racunar/[\\w-]+|racunar/[\\w-]+/odobri)$'
+  + '|testovi|testovi/\\d+|testovi/\\d+/(ulaz|predaj|dogadjaj|rezultat)|racunar/zahtev|racunar/[\\w-]+|racunar/[\\w-]+/odobri|poseta)$'
   + '|^PUT /api/public/nalog/testovi/\\d+/zadaci/\\d+$|^GET /api/public/mediji/[\\w-]+$',
 );
 
@@ -29,6 +30,19 @@ async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
     .map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(' | ')}`);
   expect(ozbiljna).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+
+/** Kontrast teksta i pozadine (WCAG), iz izračunatih `rgb(...)` boja. */
+function kontrast(a: string, b: string): number {
+  const l = (boja: string) => {
+    const [r, g, p] = boja.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * p;
+  };
+  const [x, y] = [l(a), l(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
 }
 
 /** Tela svih odgovora `api/public/nalog/testovi*` (provera tajnih ključeva). */
@@ -113,6 +127,82 @@ test.describe('online test: student', () => {
     await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/);
   });
 
+  for (const rezim of ['dan', 'noc'] as const) {
+    test(`dugmad testa (${rezim}): „Prethodni“, „Sledeći“ (plavo) i „Predaj test“ (crveno, skroz desno) u donjoj traci; na poslednjem „Sledeći“ onemogućen`, async ({ page, mock }) => {
+      await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
+      mock.studentPrijavljen = true;
+      const id = mock.online.napravi('U_TOKU');
+      await page.goto(`nalog/test/${id}`);
+      await page.locator('[data-udji]').click();
+      await expect(page.locator('app-test-zadatak')).toBeVisible();
+      const boje = (sel: string) => page.locator(sel).evaluate(el => {
+        const st = getComputedStyle(el);
+        // tokeni na samom dugmetu (javni deo ima svoj režim, ne nužno onaj sa korena)
+        const tok = st;
+        const rgb = (v: string) => { const d = document.createElement('i'); d.style.color = v; el.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+        return { pozadina: st.backgroundColor, tekst: st.color, primary: rgb(tok.getPropertyValue('--primary')),
+          danger: rgb(tok.getPropertyValue('--danger')) };
+      });
+      const sledeci = await boje('button[data-sledeci]');
+      expect(sledeci.pozadina).toBe(sledeci.primary);
+      expect(kontrast(sledeci.tekst, sledeci.pozadina)).toBeGreaterThanOrEqual(4.5);
+      const predaj = await boje('[data-predaj]');
+      expect(predaj.pozadina).toBe(predaj.danger);
+      expect(kontrast(predaj.tekst, predaj.pozadina)).toBeGreaterThanOrEqual(4.5);
+      await expect(page.locator('footer.dno [data-predaj]')).toHaveText('Predaj test');
+      // jedna lepljiva traka: levo stanje čuvanja, u sredini Prethodni i Sledeći, skroz desno Predaj (iza crte)
+      const traka = page.locator('footer.dno');
+      await expect(traka.locator('[data-prethodni]')).toBeDisabled();
+      await expect(traka.locator('button[data-sledeci]')).toBeEnabled();
+      await expect(page.locator('main.zadatak [data-prethodni], main.zadatak [data-sledeci]')).toHaveCount(0);
+      const x = async (sel: string) => (await traka.locator(sel).boundingBox())!;
+      const [prethodni, sledeci2, predaj2, stanje] = [await x('[data-prethodni]'), await x('button[data-sledeci]'), await x('[data-predaj]'), await x(':scope > .tiho')];
+      expect(stanje.x).toBeLessThan(prethodni.x);
+      expect(prethodni.x).toBeLessThan(sledeci2.x);
+      expect(sledeci2.x + sledeci2.width + 24).toBeLessThan(predaj2.x);
+      expect(await traka.locator('.zavrsi').evaluate(el => getComputedStyle(el).borderLeftStyle)).toBe('solid');
+      // poslednji zadatak: „Sledeći“ ostaje na mestu, onemogućen; „Predaj“ je i dalje samo jedan, u donjoj traci
+      await page.locator('button[data-sledeci]').click();
+      await expect(page.locator('button[data-sledeci]')).toHaveCount(1);
+      await expect(page.locator('button[data-sledeci]')).toBeDisabled();
+      expect((await x('button[data-sledeci]')).x).toBeCloseTo(sledeci2.x, 0);
+      await expect(traka.locator('[data-prethodni]')).toBeEnabled();
+      await expect(page.locator('[data-predaj]')).toHaveCount(1);
+      await expect(page.getByRole('button', { name: /Predaj/ })).toHaveCount(1);
+      await page.locator('[data-prethodni]').click();
+      await expect(page.locator('[data-stavka="1"]')).toHaveAttribute('aria-current', 'step');
+    });
+  }
+
+  test('izlazak sa testa: kratak bez trake; duži (≥ 1 s) traka „Izašao si sa testa…“ bez krađe fokusa, „U redu“ je zatvara', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    const id = mock.online.napravi('U_TOKU');
+    await page.goto(`nalog/test/${id}`);
+    await page.locator('[data-udji]').click();
+    const polje = page.locator('input[data-polje="a"]');
+    await polje.click();
+    await polje.pressSequentially('1');
+    const izlazak = async (ms: number) => {
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await page.waitForTimeout(ms);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    };
+    // treptaj: događaji se šalju, traka se ne pokazuje
+    await izlazak(100);
+    await expect.poll(() => mock.online.dogadjaji.map(d => d.vrsta)).toEqual(['NAPUSTIO', 'VRATIO']);
+    await expect(page.locator('[data-izasao]')).toHaveCount(0);
+    // pravi izlazak: traka u oblasti role="status", fokus ostaje u polju i kucanje se nastavlja
+    await izlazak(1_200);
+    const traka = page.locator('[role="status"] [data-izasao]');
+    await expect(traka).toHaveText(/Izašao si sa testa\. Nastavnik vidi svaki izlazak i koliko je trajao\./);
+    expect(mock.online.dogadjaji.at(-1)!.trajanjeMs).toBeGreaterThanOrEqual(1_000);
+    expect(await polje.evaluate(el => el === document.activeElement)).toBe(true);
+    await page.keyboard.type('3');
+    await expect(polje).toHaveValue('13');
+    await traka.locator('[data-izasao-u-redu]').click();
+    await expect(page.locator('[data-izasao]')).toHaveCount(0);
+  });
+
   test('zastoj servera: slike unapred, obaveštenje, uneto ostaje; posle povratka sve se sačuva i sat dobija pomeren rok', async ({ page, mock }) => {
     test.slow();
     mock.studentPrijavljen = true;
@@ -174,6 +264,24 @@ test.describe('online test: student', () => {
     expect(ulazi).toEqual([false, true]);
   });
 
+  test('dva testa na računaru: na telefonu jedna kartica „Testovi na računaru“ sa oba naziva i jednim „Skeniraj QR sa računara“', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    const zadaci = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
+    const teorija = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, NOVA_PODESAVANJA);
+    mock.online.usaoNaDrugomUredjaju(teorija);
+    await page.goto('nalog/pocetna');
+    const kartica = page.locator('[data-test-racunar-kartica]');
+    await expect(kartica).toHaveCount(1);
+    await expect(kartica.locator('.tk-oznaka')).toHaveText('Testovi na računaru');
+    await expect(kartica.locator('h2')).toHaveText('Kolokvijum 1, Kolokvijum 2');
+    await expect(kartica.locator(`[data-test-stavka="${zadaci}"]`)).toContainText('Test je otvoren');
+    await expect(kartica.locator(`[data-test-stavka="${teorija}"]`)).toContainText('Test je u toku');
+    await expect(page.locator('[data-skeniraj]')).toHaveCount(1);
+    await expect(page.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+    await expect(page.locator('[data-test-kartica]')).toHaveCount(1);
+    await bezOzbiljnihKrsenja(page);
+  });
+
   test('rezultat posle objave sa tačnim odgovorima: tab Testovi na predmetu -> rezultat', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     const id = mock.online.napravi('ZAVRSEN', { objavljeno: '2026-11-27T10:00:00', objavaTacni: true });
@@ -202,6 +310,26 @@ test.describe('online test: student', () => {
     await expect(page.locator('[data-greska]')).toContainText('Test se radi na računaru u učionici.');
   });
 
+  test('kartica „samo na računaru“: „Skeniraj QR sa računara“ odbija QR čekiranja, a QR sa /r vodi na potvrdu u aplikaciji', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
+    const id = mock.online.napravi('ULAZ', {}, NOVA_PODESAVANJA);
+    await page.goto('nalog/pocetna');
+    const skener = page.locator(`[data-test-kartica][data-test-id="${id}"] [data-test-skener]`);
+    await expect(skener.locator('[data-skeniraj]')).toHaveText('Skeniraj QR sa računara');
+    const osnova = await page.evaluate(() => document.baseURI);
+    const qr = async (putanja: string) => ({
+      name: 'qr.png', mimeType: 'image/png', buffer: await toBuffer(new URL(putanja, osnova).href, { width: 400, margin: 4 }),
+    });
+    // isti put kao snimak kamere („Slikaj ekran“): slika se čita u browseru (BarcodeDetector ili jsqr)
+    await skener.locator('[data-fajl]').setInputFiles(await qr('nalog/cas/17.abc'));
+    await expect(skener.locator('[data-poruka-skenera]')).toHaveText('Ovo nije QR sa računara.');
+    await expect(page).toHaveURL(/\/nalog\/pocetna$/);
+    await skener.locator('[data-fajl]').setInputFiles(await qr(`nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}`));
+    await expect(page).toHaveURL(new RegExp(`/nalog/racunar/${MockOnlineTestovi.TOKEN_RACUNARA}$`));
+    await expect(page.locator('main')).toContainText(`Prijavi računar ${MockOnlineTestovi.BROJ_RACUNARA} kao`);
+  });
+
   test('dorada 4.12.: na računaru „Predato“ čeka potvrdu indeksa, pa privremeni zbir; ✓ / ✗ tek kad se smena zatvori', async ({ page, mock }) => {
     test.slow();
     const tela = telaTestova(page);
@@ -209,7 +337,7 @@ test.describe('online test: student', () => {
     mock.podaci.nalogStudenta.nacin = 'RACUNAR';
     const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
     await page.goto(`nalog/test/${id}`);
-    await page.locator('[data-udji]').click();
+    // računar ulazi sam (9.12.2026), bez dugmeta „Uđi“
     await expect(page.locator('app-test-zadatak')).toBeVisible();
     // ime i indeks krupno u zaglavlju tokom testa
     await expect(page.locator('[data-ko]')).toContainText('GD1');
@@ -265,7 +393,6 @@ test.describe('online test: student', () => {
     const prvi = mock.online.napravi('U_TOKU', {}, bezPotvrde);
     const drugi = mock.online.napravi('PRIPREMA', { tipTestaId: 2 }, bezPotvrde);
     await page.goto(`nalog/test/${prvi}`);
-    await page.locator('[data-udji]').click();
     await expect(page.locator('app-test-zadatak')).toBeVisible();
     // prvi test završava na poslednjem zadatku (N1: izbor ne sme da pređe u drugi test)
     await page.locator('[data-stavka="2"]').click();
@@ -278,14 +405,39 @@ test.describe('online test: student', () => {
 
     mock.online.otvoriUlaz(drugi);
     await expect(page).toHaveURL(new RegExp(`/nalog/test/${drugi}$`), { timeout: 12_000 });
-    await expect(page.locator('[data-ulaz]')).toBeVisible();
+    // računar sam ulazi i u drugi test (čekaonica dok ga nastavnik ne pokrene)
+    await expect(page.locator('[data-cekaonica]')).toBeVisible();
 
     // N1: drugi test počinje od prvog zadatka, panel sa pitanjem nije prazan
-    await page.locator('[data-udji]').click();
     mock.online.pokreniTest(drugi);
     await expect(page.locator('app-test-zadatak')).toBeVisible({ timeout: 12_000 });
     await expect(page.locator('[data-stavka="1"]')).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('[data-stavka="2"]')).not.toHaveAttribute('aria-current', 'step');
+  });
+
+  test('posle predaje drugog testa istog dana: rezultat sa procentom, ispod prvi test i „Ukupno“, sama odjava radi', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const bezPotvrde = { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false };
+    const prvi = mock.online.napravi('U_TOKU', {}, bezPotvrde);
+    mock.online.predaoStudent(prvi, { 1: '13', 2: 2 });
+    const drugi = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, bezPotvrde);
+    await page.goto(`nalog/test/${drugi}`);
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    await page.locator('input[data-polje="a"]').fill('13');
+    await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/, { timeout: 5_000 });
+    await page.locator('[data-predaj]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Predaj' }).click();
+    // trenutni: krupno sa procentom; ispod prvi test u svojoj kartici i ukupno
+    await expect(page.locator('[data-ukupno]')).toHaveText(/Osvojio si 3 od 5 · 60 %/);
+    const dan = page.locator('[data-rezultati-dana]');
+    await expect(dan.locator(`[data-rezultat-dana="${prvi}"]`)).toContainText('Kolokvijum 1');
+    await expect(dan.locator(`[data-rezultat-dana="${prvi}"]`)).toContainText('5 od 5 · 100 %');
+    await expect(dan.locator(`[data-rezultat-dana="${drugi}"]`)).toHaveCount(0);
+    await expect(dan.locator('[data-ukupno-dana]')).toHaveText(/Ukupno\s*8 od 10 · 80 %/);
+    await expect(page.locator('[data-sama-odjava]')).toContainText('Ovaj računar se sam odjavljuje za');
+    expect(mock.zahteviZa(`public/nalog/testovi/${prvi}/rezultat`, 'GET')).toHaveLength(0);
+    await bezOzbiljnihKrsenja(page);
   });
 
   test('N6: na niskom prozoru (1366x768) slika zadatka je ograničena, polje u fokusu nije ispod trake „Predaj test“', async ({ page, mock }) => {
@@ -346,13 +498,16 @@ test.describe('prijava računara (/r)', () => {
     dozvoljeni401: /^\/api\/public\/nalog\/(ja|cas|obavestenja|testovi|racunar\/[\w-]+)$/,
   });
 
-  test('QR i broj; posle odobrenja sa telefona računar je prijavljen (RACUNAR): traka „Nisi ti?“, bez instalacije', async ({ page, mock, javnaMreza }) => {
+  test('QR i broj; posle odobrenja sa telefona računar je prijavljen (RACUNAR): pravo na test, bez Početne, tabova i instalacije', async ({ page, mock, javnaMreza }) => {
     await page.goto('r');
     await expect(page.locator('[data-broj]')).toHaveText(MockOnlineTestovi.BROJ_RACUNARA);
     await expect(page.locator('canvas[data-qr]')).toBeVisible();
     mock.online.odobriZahtev();
-    await expect(page).toHaveURL(/\/nalog\/pocetna$/, { timeout: 8_000 });
-    await expect(page.locator('[data-racunar-traka]')).toContainText('Nisi ti?');
+    await expect(page).toHaveURL(/\/nalog\/test$/, { timeout: 8_000 });
+    await expect(page.locator('[data-nema-testa]')).toHaveText('Nemaš otvoren test. Sačekaj da nastavnik otvori ulaz.');
+    await expect(page.locator('[data-prijavljen]')).toContainText('Prijavljen:');
+    await expect(page.locator('[data-racunar-odjavi]')).toBeVisible();
+    await expect(page.locator('[data-tab]')).toHaveCount(0);
     await expect(page.locator('app-instalacija-kartica')).toHaveCount(0);
     expect(javnaMreza.api).toContain('POST /api/public/nalog/racunar/zahtev');
   });
@@ -365,10 +520,11 @@ test.describe('prijava računara (/r)', () => {
     await page.getByRole('button', { name: 'Pošalji kod' }).click();
     await page.getByLabel('Kod iz mejla').fill('246810');
     await page.getByRole('button', { name: 'Prijavi se' }).click();
-    await expect(page).toHaveURL(/\/nalog\/pocetna$/);
+    await expect(page).toHaveURL(/\/nalog\/test$/);
     const prijava = mock.zahteviZa('public/nalog/prijava', 'POST').at(-1)!;
     expect((prijava.telo as { racunar?: boolean }).racunar).toBe(true);
-    await expect(page.locator('[data-racunar-traka]')).toBeVisible();
+    await expect(page.locator('[data-nema-testa]')).toBeVisible();
+    await expect(page.locator('[data-tab]')).toHaveCount(0);
   });
 
   test('telefon: neprijavljen ide na prijavu sa povratkom; prijavljen potvrđuje računar', async ({ page, mock }) => {
@@ -384,6 +540,161 @@ test.describe('prijava računara (/r)', () => {
     await page.locator('[data-potvrdi]').click();
     await expect(page.locator('[data-odobreno]')).toBeVisible();
     expect(mock.online.zahtev?.stanje).toBe('ODOBREN');
+  });
+
+  test('dva otvorena testa: posle odobrenja pravo u test sa manjim id-jem (drugi ne), posle predaje sam u drugi', async ({ page, mock }) => {
+    test.slow();
+    const bezPotvrde = { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false };
+    const prvi = mock.online.napravi('U_TOKU', {}, bezPotvrde);
+    const drugi = mock.online.napravi('U_TOKU', { tipTestaId: 2 }, bezPotvrde);
+    await page.goto('r');
+    await expect(page.locator('[data-broj]')).toBeVisible();
+    mock.online.odobriZahtev();
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${prvi}$`), { timeout: 8_000 });
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    // samo jedan sat teče: u drugi test računar nije ušao; Početna se nikad nije otvorila
+    expect(mock.online.primerakStudenta(drugi)!.stanje).toBe('NIJE_USAO');
+    expect(mock.zahteviZa(`public/nalog/testovi/${drugi}/ulaz`, 'POST')).toHaveLength(0);
+    expect(mock.zahteviZa('public/nalog/casovi', 'GET')).toHaveLength(0);
+    await expect(page.locator('[data-tab]')).toHaveCount(0);
+
+    await page.locator('input[data-polje="a"]').fill('13');
+    await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/, { timeout: 5_000 });
+    await page.locator('[data-predaj]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Predaj' }).click();
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${drugi}$`), { timeout: 12_000 });
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    expect(mock.zahteviZa(`public/nalog/testovi/${drugi}/ulaz`, 'POST')).toHaveLength(1);
+    await expect(page.locator('[data-sama-odjava]')).toHaveCount(0);
+  });
+
+  test('na računaru nalog/predmeti i Početna vraćaju na test; server ionako odbija ostatak naloga (403)', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const id = mock.online.napravi('U_TOKU', {}, { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false });
+    // posle prijave na /r računar je na izboru testa (on pamti oznaku računara u pregledaču)
+    await page.goto('nalog/test');
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${id}$`));
+    for (const url of ['nalog/predmeti', 'nalog/pocetna', 'nalog/ja', 'nalog/predmet/1?k=materijali', 'nalog/cas']) {
+      await page.goto(url);
+      await expect(page).toHaveURL(new RegExp(`/nalog/test/${id}$`));
+      await expect(page.locator('app-test-zadatak')).toBeVisible();
+      await expect(page.locator('[data-tab]')).toHaveCount(0);
+    }
+    // nijedna strana naloga se nije ni otvorila
+    expect(mock.zahteviZa('public/nalog/predmeti', 'GET')).toHaveLength(0);
+    expect(mock.zahteviZa('public/nalog/casovi', 'GET')).toHaveLength(0);
+    expect(mock.zahteviZa('public/nalog/cas', 'GET')).toHaveLength(0);
+    const odgovor = await page.evaluate(async () => (await fetch(new URL('api/public/nalog/predmeti', document.baseURI))).status);
+    expect(odgovor).toBe(403);
+
+    // i bez oznake (obrisano skladište): 403 servera na upitu ljuske vraća na test
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('nalog/predmeti');
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${id}$`));
+    await expect(page.locator('[data-tab]')).toHaveCount(0);
+  });
+
+  test('9.12.: zadaci predati, teorija otvorena sa drugog računara, zaboravljena teorija bez ulaza (stari server): pravo u teoriju, „Nastavi na ovom računaru“', async ({ page, mock }) => {
+    test.slow();
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const bezPotvrde = { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false };
+    const zadaci = mock.online.napravi('U_TOKU', {}, bezPotvrde);
+    mock.online.napravi('PRIPREMA', { tipTestaId: 2 }, bezPotvrde);
+    const teorija = mock.online.napravi('ULAZ', { tipTestaId: 2 }, bezPotvrde);
+    // teoriju je otvorio sa drugog računara; server pre popravke za „Sledi“ bira najmanji id (zaboravljenu teoriju bez ulaza)
+    mock.online.usaoNaDrugomUredjaju(teorija);
+    mock.online.sledeciPoId = true;
+    await page.goto('nalog/test');
+    // izbor testa: započeta teorija ima prednost (jedan sat); 409 drugi uređaj, ali strana nije prazna
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${teorija}$`));
+    await expect(page.locator('[data-drugi-uredjaj]')).toContainText('Test je otvoren na drugom uređaju.');
+    await expect(page.locator('[data-nastavi-ovde]')).toHaveText('Nastavi na ovom računaru');
+    await bezOzbiljnihKrsenja(page);
+
+    // ručno na zadatke (npr. link), predaja; „Sledi“ servera je pogrešan, ali spisak vodi na teoriju u toku
+    await page.goto(`nalog/test/${zadaci}`);
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    await page.locator('[data-predaj]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Predaj' }).click();
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${teorija}$`), { timeout: 12_000 });
+    await expect(page.locator('[data-nastavi-ovde]')).toHaveText('Nastavi na ovom računaru');
+    await page.locator('[data-nastavi-ovde]').click();
+    await expect(page.locator('[data-cekaonica]')).toBeVisible();
+    await expect(page.locator('[data-drugi-uredjaj]')).toHaveCount(0);
+    expect(mock.online.primerakStudenta(teorija)!.promenaUredjaja).toBe(1);
+    expect(mock.zahteviZa(`public/nalog/testovi/${teorija}/ulaz`, 'POST').map(z => (z.telo as { preuzmi: boolean }).preuzmi)).toEqual([true]);
+    mock.online.pokreniTest(teorija);
+    await expect(page.locator('app-test-zadatak')).toBeVisible({ timeout: 12_000 });
+  });
+
+  test('odjava i prijava usred testa (nov uređaj): izbor testa vodi u test, „Nastavi na ovom računaru“, uneto ostaje', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const id = mock.online.napravi('U_TOKU', {}, { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false });
+    await page.goto('nalog/test');
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${id}$`));
+    await page.locator('input[data-polje="a"]').fill('13');
+    await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/, { timeout: 5_000 });
+    // isti student se prijavi ponovo (drugi računar ili posle odjave): nov uređaj
+    mock.online.novUredjaj();
+    await page.goto('nalog/test');
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${id}$`));
+    await expect(page.locator('[data-nastavi-ovde]')).toHaveText('Nastavi na ovom računaru');
+    await expect(page.locator('[data-greska]')).toHaveCount(0);
+    await page.locator('[data-nastavi-ovde]').click();
+    await expect(page.locator('input[data-polje="a"]')).toHaveValue('13');
+    expect(mock.online.primerakStudenta(id)!.promenaUredjaja).toBe(1);
+    await page.locator('input[data-polje="a"]').fill('14');
+    await expect(page.locator('[data-cuvanje]')).toContainText(/Sačuvano/, { timeout: 5_000 });
+    expect(mock.online.unetoStudenta(id, 1)).toEqual({ a: '14' });
+  });
+
+  test('između testova, ulaz drugog još zatvoren: odjava traži potvrdu; posle nove prijave „Sledi“, pa sam ulaz', async ({ page, mock }) => {
+    test.slow();
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const bezPotvrde = { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false };
+    const prvi = mock.online.napravi('U_TOKU', {}, bezPotvrde);
+    const drugi = mock.online.napravi('PRIPREMA', { tipTestaId: 2 }, bezPotvrde);
+    await page.goto('nalog/test');
+    await expect(page.locator('app-test-zadatak')).toBeVisible();
+    await page.locator('[data-predaj]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Predaj' }).click();
+    await expect(page.locator('[data-sledeci]')).toContainText('Sledi: Kolokvijum 2. Sačekaj da nastavnik otvori ulaz.');
+    await expect(page.locator('[data-sama-odjava]')).toHaveCount(0);
+    // odjava: potvrda „Imaš još test“, Odustani ostavlja stranu
+    await page.locator('[data-odjavi]').click();
+    const dijalog = page.getByRole('alertdialog');
+    await expect(dijalog).toContainText('Imaš još test: Kolokvijum 2');
+    await expect(dijalog).toContainText('Ne odjavljuj se.');
+    await dijalog.getByRole('button', { name: 'Odustani' }).click();
+    await expect(dijalog).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${prvi}$`));
+    await page.locator('[data-odjavi]').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Ipak se odjavi' }).click();
+    await expect(page).toHaveURL(/\/r$/);
+    // nova prijava (QR sa /r): izbor testa vodi na predat prvi test, koji čeka drugi
+    await expect(page.locator('[data-broj]')).toBeVisible();
+    mock.online.odobriZahtev();
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${prvi}$`), { timeout: 8_000 });
+    await expect(page.locator('[data-sledeci]')).toContainText('Sledi: Kolokvijum 2.');
+    mock.online.otvoriUlaz(drugi);
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${drugi}$`), { timeout: 12_000 });
+    await expect(page.locator('[data-cekaonica]')).toBeVisible();
+  });
+
+  test('bez otvorenog testa: „Nemaš otvoren test…“, pa sam ulazi kad nastavnik otvori ulaz', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const id = mock.online.napravi('PRIPREMA', {}, { ...NOVA_PODESAVANJA, potvrdaIdentiteta: false });
+    await page.goto('nalog/test');
+    await expect(page.locator('[data-nema-testa]')).toHaveText('Nemaš otvoren test. Sačekaj da nastavnik otvori ulaz.');
+    await bezOzbiljnihKrsenja(page);
+    mock.online.otvoriUlaz(id);
+    await expect(page).toHaveURL(new RegExp(`/nalog/test/${id}$`), { timeout: 12_000 });
+    await expect(page.locator('[data-cekaonica]')).toBeVisible();
   });
 
   for (const rezim of ['dan', 'noc'] as const) {

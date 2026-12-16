@@ -23,6 +23,7 @@ import { OnlineOdgovori } from './online-odgovori';
 import { OnlinePriprema } from './online-priprema';
 import { OnlineRezultati } from './online-rezultati';
 import { PodesavanjaTestaComponent } from './podesavanja-testa';
+import { RadnjeTesta } from './radnje-testa';
 
 /** Do ove širine konzola je „telefonska“ (meni reda u `online-konzola`). */
 const USKO = '(max-width: 600px)';
@@ -60,6 +61,9 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
         <div akcije class="akcije">
           <a matButton="outlined" [routerLink]="['/testovi', t.testId, 'projektor']" target="_blank" data-projektor>
             <mat-icon svgIcon="tv" aria-hidden="true" />Projektor
+          </a>
+          <a matButton="outlined" routerLink="/testovi/ucionica" data-ucionica-uzivo>
+            <mat-icon svgIcon="computer" aria-hidden="true" />Učionica uživo
           </a>
           @switch (t.stanje) {
             @case ('PRIPREMA') {
@@ -120,7 +124,7 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
       @switch (tab()) {
         @case ('priprema') { <app-online-priprema [test]="t" (promena)="test.set($event)" /> }
         @case ('uzivo') {
-          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" (promenaStanja)="ucitaj()" />
+          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" [naziv]="t.tipTesta + ' · ' + t.predmet + ' · ' + t.grupa" (promenaStanja)="ucitaj()" />
           @if (usko()) {
             <!-- telefon nastavnika (N5): spisak sa „Potvrdi“ prvi, podešavanja ispod i skupljena -->
             <details class="podesavanja-usko" data-podesavanja-sklopljena>
@@ -163,6 +167,7 @@ export class OnlineTestPrikaz {
 
   private readonly api = inject(OnlineTestoviApi);
   private readonly dialog = inject(MatDialog);
+  private readonly radnje = inject(RadnjeTesta);
   private readonly router = inject(Router);
 
   protected readonly tabovi = TABOVI;
@@ -182,7 +187,7 @@ export class OnlineTestPrikaz {
     if (!t) return '';
     const raspodela = t.rezim === 'GRUPE' ? `${t.brojGrupa} ${t.brojGrupa === 1 ? 'grupa' : 'grupe'}` : NAZIV_REZIMA.POJEDINACNO.toLowerCase();
     const pocetak = t.smena.pokrenuta ? ` · počeo u ${vremeIzIso(t.smena.pokrenuta)}` : '';
-    return `${t.trajanjeMin} min · ${formatPoena(t.maxPoena)} poena · ${raspodela} · ${t.studenti} studenata${pocetak}`;
+    return `${t.trajanjeMin} min od ulaska · ${formatPoena(t.maxPoena)} poena · ${raspodela} · ${t.studenti} studenata${pocetak}`;
   });
   protected readonly datum = formatDatum;
   private zahtev?: Subscription;
@@ -223,21 +228,11 @@ export class OnlineTestPrikaz {
   }
 
   protected pokreni(): void {
-    const t = this.test();
-    ConfirmDialog.otvori(this.dialog, {
-      naslov: 'Pokrenuti test?',
-      tekst: `Sat kreće za sve (${t?.trajanjeMin ?? ''} min). Studenti koji su ušli odmah vide zadatke; kasniji ulaze do kraja smene.`,
-      potvrdi: 'Pokreni',
-    }).pipe(filter(Boolean)).subscribe(() => this.akcija(this.api.pokreni(this.testId())));
+    this.radnje.potvrdaPokretanja(this.test()?.trajanjeMin).subscribe(() => this.akcija(this.api.pokreni(this.testId())));
   }
 
   protected zavrsi(): void {
-    ConfirmDialog.otvori(this.dialog, {
-      naslov: 'Završiti smenu?',
-      tekst: 'Svi koji još rade biće predati sa onim što je sačuvano. Posle toga niko ne može da menja odgovore.',
-      potvrdi: 'Završi smenu',
-      destruktivno: true,
-    }).pipe(filter(Boolean)).subscribe(() => this.akcija(this.api.zavrsi(this.testId())));
+    this.radnje.potvrdaZavrsetka().subscribe(() => this.akcija(this.api.zavrsi(this.testId())));
   }
 
   protected zavrsiEvidentiranje(): void {

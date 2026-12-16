@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixture';
 import type { MockApi } from './mock-api';
@@ -12,6 +12,14 @@ import { MockOnlineTestovi, NOVA_PODESAVANJA } from './mock-online-testovi';
  */
 
 /** Banka namene TEST (fikstura banke ima samo PREDAVANJE): jedna tema sa dva tipa. */
+/** Material select: otvori panel i klikni opciju po `data-vrednost`. */
+async function izaberi(page: Page, izbor: Locator, vrednost: string): Promise<void> {
+  await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+  await izbor.click();
+  await page.locator(`mat-option[data-vrednost="${vrednost}"]`).click();
+  await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+}
+
 function bankaTesta(mock: MockApi): void {
   mock.na('GET', 'banka/stablo', (z, _p, dalje) => {
     if (z.query.get('namena') !== 'TEST') return dalje();
@@ -28,7 +36,21 @@ function bankaTesta(mock: MockApi): void {
   });
 }
 
+/**
+ * Ljuska skroluje `mat-sidenav-content`, ne prozor, pa `window.scrollTo` tu ne radi ništa. Posle skupljanja sadržaja
+ * skrol ostaje na kraju, a koliko je dugme ispod lepljive trake zavisi od visine sadržaja u tom trenutku; axe
+ * (`target-size`) tada broji traku kao zaklon. Zato se strana pre provere vraća na vrh i čeka da se skrol smiri.
+ */
+async function naVrh(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.querySelector('mat-sidenav-content')?.scrollTo(0, 0);
+  });
+  await expect.poll(() => page.evaluate(() => (document.querySelector('mat-sidenav-content')?.scrollTop ?? 0) + window.scrollY)).toBe(0);
+}
+
 async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
+  await naVrh(page);
   await expect
     .poll(() => page.evaluate(() => document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).length), { timeout: 5_000 })
     .toBe(0);
@@ -72,25 +94,24 @@ test.describe('online test: nastavnik', () => {
     mock.online.sabloni.push({ ...mock.online.sabloni[0], id: 2, tipTestaId: 2, naziv: 'Kolokvijum 2 – online', izmenjeno: '2026-11-25T10:00:00' });
     mock.podaci.tipoviTesta.push({ id: 4, naziv: 'Popravni', predmetId: 1, aktivan: true });
     await page.goto('testovi/novo?predmet=1&grupa=1');
-    await page.locator('[data-nacin-online]').click();
     const sablon = page.locator('[data-o-sablon]');
     const tip = page.locator('[data-o-tip]');
     // otvara se na najnovijem šablonu, sa njegovim tipom
-    await expect(sablon).toHaveValue('2');
-    await expect(tip).toHaveValue('2');
+    await expect(sablon).toHaveAttribute('data-vrednost', '2');
+    await expect(tip).toHaveAttribute('data-vrednost', '2');
     // drugi šablon nosi svoj tip
-    await sablon.selectOption('1');
-    await expect(tip).toHaveValue('1');
+    await izaberi(page, sablon, '1');
+    await expect(tip).toHaveAttribute('data-vrednost', '1');
     // tip bez svojih šablona: šablon ostaje
-    await tip.selectOption('4');
-    await expect(tip).toHaveValue('4');
-    await expect(sablon).toHaveValue('1');
+    await izaberi(page, tip, '4');
+    await expect(tip).toHaveAttribute('data-vrednost', '4');
+    await expect(sablon).toHaveAttribute('data-vrednost', '1');
     // tip sa svojim šablonom: prelazi na njegov najnoviji, tip ostaje izabran (bez petlje)
-    await tip.selectOption('2');
-    await expect(sablon).toHaveValue('2');
-    await expect(tip).toHaveValue('2');
-    await sablon.selectOption('1');
-    await expect(tip).toHaveValue('1');
+    await izaberi(page, tip, '2');
+    await expect(sablon).toHaveAttribute('data-vrednost', '2');
+    await expect(tip).toHaveAttribute('data-vrednost', '2');
+    await izaberi(page, sablon, '1');
+    await expect(tip).toHaveAttribute('data-vrednost', '1');
     await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
     await page.locator('[data-generisi]').click();
     await expect(page).toHaveURL(/\/testovi\/\d+$/);
@@ -101,9 +122,13 @@ test.describe('online test: nastavnik', () => {
   test('Nov test -> Online -> Generiši; priprema, ulaz sa kodom, Pokreni, konzola, Završi smenu, rezultati, objava', async ({ page, mock }) => {
     test.slow();
     await page.goto('testovi/novo?predmet=1&grupa=1');
+    // online je podrazumevan: „Na papiru“ upisuje ?nacin=papir, povratak na Online ga briše
+    await expect(page.locator('[data-online-forma]')).toBeVisible();
+    await page.locator('[data-nacin-papir]').click();
+    await expect(page).toHaveURL(/nacin=papir/);
     await page.locator('[data-nacin-online]').click();
-    await expect(page).toHaveURL(/nacin=online/);
-    await expect(page.locator('[data-o-sablon]')).toHaveValue('1');
+    await expect(page).not.toHaveURL(/nacin=/);
+    await expect(page.locator('[data-o-sablon]')).toHaveAttribute('data-vrednost', '1');
     await expect(page.locator('[data-o-studenti] [data-o-student]').first()).toBeVisible();
     await page.locator('[data-generisi]').click();
     await expect(page).toHaveURL(/\/testovi\/\d+$/);
@@ -137,6 +162,17 @@ test.describe('online test: nastavnik', () => {
     await expect(page.locator('[data-tab="studenti"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-rezultat-studenta]').first()).toBeVisible();
 
+    // poravnanje: naslov i ćelija kolone zadatka i „Ukupno“ imaju isti text-align (centrirano)
+    const poravnanja = await page.locator('table.tabela').first().evaluate(t => {
+      const zaglavlja = Array.from(t.querySelectorAll('thead th'));
+      const red = t.querySelector('tbody tr');
+      const celije = red ? Array.from(red.children) : [];
+      return zaglavlja.map((th, i) => ({ naziv: th.textContent?.trim() ?? '', th: getComputedStyle(th).textAlign, td: celije[i] ? getComputedStyle(celije[i]).textAlign : null }));
+    });
+    const brojne = poravnanja.filter(p => /^\d+$/.test(p.naziv) || p.naziv === 'Ukupno');
+    expect(brojne.length).toBeGreaterThan(1);
+    for (const p of brojne) { expect(p.th, p.naziv).toBe('center'); expect(p.td, p.naziv).toBe('center'); }
+
     // po zadacima: obe varijante sa grupama odgovora
     await page.locator('[data-tab="zadaci"]').click();
     await expect(page.locator('[data-varijanta-odgovora]')).toHaveCount(2);
@@ -149,10 +185,13 @@ test.describe('online test: nastavnik', () => {
     await expect.poll(() => mock.zahteviZa(`test/${id}/objava`, 'POST').at(-1)?.telo).toEqual({ tacni: true });
   });
 
-  test('projektor: sat, adresa /r i ulazni kod, „Predalo X od Y“, bez imena', async ({ page, mock }) => {
+  test('projektor: vreme za rad (od ulaska), adresa /r i ulazni kod, „Predalo X od Y“, bez imena', async ({ page, mock }) => {
     const id = mock.online.napravi('U_TOKU', { ulazniKod: MockOnlineTestovi.KOD_ULAZA });
     mock.online.predaoStudent(id, { 1: '13' });
     await page.goto(`testovi/${id}/projektor`);
+    // individualno vreme: nema zajedničkog sata koji odbrojava, nego trajanje i „preostalo je na tvom ekranu“
+    await expect(page.locator('[data-sat]')).toHaveText('45 min');
+    await expect(page.locator('[data-napomena-vremena]')).toContainText('od ulaska');
     await expect(page.locator('[data-adresa]')).toContainText('/r');
     await expect(page.locator('[data-ulazni-kod]')).toContainText(MockOnlineTestovi.KOD_ULAZA);
     await expect(page.locator('[data-predalo]')).toContainText('Predalo 1 od 4');
@@ -175,7 +214,7 @@ test.describe('online test: nastavnik', () => {
     await expect(red.locator('[data-meni-reda]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // N5: spisak je prvi, „Potvrdi“ se vidi na prvom ekranu; podešavanja su ispod spiska i skupljena
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await naVrh(page);
     const potvrdi = await red.locator('[data-potvrdi-identitet]').boundingBox();
     expect(potvrdi!.y + potvrdi!.height).toBeLessThanOrEqual(740);
     const sklopljena = page.locator('[data-podesavanja-sklopljena]');
@@ -208,6 +247,9 @@ test.describe('online test: nastavnik', () => {
     mock.online.zahtev = { stanje: 'CEKA', broj: MockOnlineTestovi.BROJ_RACUNARA };
     await page.locator('[data-prijavi-racunar]').click();
     const dijalog = page.getByRole('dialog');
+    // spisak počinje sa „Izaberi studenta“, ne sa prvim studentom (9.12.2026: prikazan prvi, a „Prijavi“ je tražio izbor)
+    await expect(dijalog.locator('[data-racunar-student]')).toHaveValue('');
+    await expect(dijalog.locator('[data-racunar-student] option:checked')).toHaveText('Izaberi studenta');
     await dijalog.locator('[data-racunar-student]').selectOption({ index: 1 });
     await dijalog.locator('[data-racunar-broj]').fill('1111');
     await dijalog.locator('[data-potvrdi]').click();
@@ -220,6 +262,36 @@ test.describe('online test: nastavnik', () => {
     await bezOzbiljnihKrsenja(page);
   });
 
+  test('izlasci u konzoli: red narandžast od 10 s ukupno, oznaka istaknuta, „Izlazili: N“ filtrira', async ({ page, mock }) => {
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    mock.online.izasaoStudent(id, 4);
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    const red = page.locator(`[data-primerak="${mock.online.primerakStudenta(id)!.primerakId}"]`);
+    await expect(red.locator('[data-napustanja]')).toHaveText('izašao 1× (4 s)');
+    await expect(red).not.toHaveAttribute('data-dugo-izlazio');
+    await expect(page.locator('[data-izlazili]')).toHaveText(/Izlazili: 1/);
+    mock.online.izasaoStudent(id, 7);
+    await expect(red).toHaveAttribute('data-dugo-izlazio', 'true', { timeout: 8_000 });
+    await expect(red.locator('[data-napustanja]')).toHaveText('⚠ izašao 2× (11 s)');
+    // ćelija „Znaci“ je obična ćelija tabele: iste visine i vrha kao red (flex je na unutrašnjem div-u)
+    const celija = await red.locator('td[data-znaci]').evaluate(td => {
+      const r = td.getBoundingClientRect();
+      const t = td.parentElement!.getBoundingClientRect();
+      return { display: getComputedStyle(td).display, visina: Math.round(r.height), red: Math.round(t.height), vrh: Math.round(r.top - t.top) };
+    });
+    expect(celija).toEqual({ display: 'table-cell', visina: celija.red, red: celija.red, vrh: 0 });
+    const ukupno = await page.locator('[data-primerak]').count();
+    await page.locator('[data-izlazili]').click();
+    await expect(page.locator('[data-izlazili]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-primerak]')).toHaveCount(1);
+    // „Čekaju potvrdu“ i „Izlazili“ su jedan filter: drugi uključen gasi prvi
+    await page.locator('[data-cekaju-potvrdu]').click();
+    await expect(page.locator('[data-izlazili]')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('[data-cekaju-potvrdu]').click();
+    await expect(page.locator('[data-primerak]')).toHaveCount(ukupno);
+  });
+
   test('dorada 4.12.: „Šta student vidi“ i „Ko sme da radi test“ menjaju se odmah na testu', async ({ page, mock }) => {
     const id = mock.online.napravi('ZAVRSEN', {}, NOVA_PODESAVANJA);
     await page.goto(`testovi/${id}`);
@@ -230,6 +302,40 @@ test.describe('online test: nastavnik', () => {
     await expect.poll(() => mock.zahteviZa(`test/${id}/online/podesavanja`, 'PATCH').at(-1)?.telo).toEqual({ samoRacunar: false });
     await expect(page.locator('[data-samo-racunar] input')).not.toBeChecked();
   });
+
+  /** Kontrast teksta i pozadine (WCAG), iz izračunatih `rgb(...)` boja. */
+  function kontrast(a: string, b: string): number {
+    const l = (boja: string) => {
+      const [r, g, p] = boja.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * p;
+    };
+    const [x, y] = [l(a), l(b)].sort((m, n) => n - m);
+    return (x + 0.05) / (y + 0.05);
+  }
+
+  for (const rezim of ['dan', 'noc'] as const) {
+    test(`native spisak (${rezim}): opcije studenta u „Prijavi računar umesto studenta“ čitljive (pozadina i tekst iz tokena)`, async ({ page, mock }) => {
+      await page.emulateMedia({ colorScheme: rezim === 'noc' ? 'dark' : 'light' });
+      const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+      await page.goto(`testovi/${id}`);
+      await page.locator('[data-tab="uzivo"]').click();
+      await page.locator('[data-prijavi-racunar]').click();
+      const opcije = page.getByRole('dialog').locator('[data-racunar-student] option');
+      await expect(opcije.nth(1)).toBeAttached();
+      const boje = await opcije.evaluateAll(os => os.map(o => {
+        const st = getComputedStyle(o);
+        return { tekst: st.color, pozadina: st.backgroundColor, iskljucena: (o as HTMLOptionElement).disabled };
+      }));
+      for (const b of boje) {
+        // pozadina spiska ne sme biti providna (tada je boji browser, noću skoro crno) i tekst mora da se čita na njoj
+        expect(b.pozadina).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        expect(kontrast(b.tekst, b.pozadina), JSON.stringify(b)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
 
   for (const rezim of ['dan', 'noc'] as const) {
     test(`axe (${rezim}): šabloni, editor, nov online test, test (priprema, uživo, studenti, po zadacima)`, async ({ page, mock }) => {
@@ -247,6 +353,7 @@ test.describe('online test: nastavnik', () => {
       await bezOzbiljnihKrsenja(page);
       const id = mock.online.napravi('U_TOKU');
       mock.online.predaoStudent(id, { 1: '13', 2: 1 });
+      mock.online.izasaoStudent(id, 15); // narandžast red i istaknuta oznaka u axe proveri (dan i noć)
       await page.goto(`testovi/${id}`);
       for (const [tab, znak] of [['priprema', '[data-grupa-testa]'], ['uzivo', '[data-primerak]'], ['studenti', '[data-rezultat-studenta]'],
         ['zadaci', '[data-varijanta-odgovora]']] as const) {

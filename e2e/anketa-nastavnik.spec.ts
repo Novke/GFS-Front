@@ -130,7 +130,7 @@ test.describe('brza anketa na projektoru predavanja', () => {
     mock.ankete.brojMogucih = 20;
     const projektor = await page.context().newPage();
     await mock.instaliraj(projektor);
-    await projektor.goto('predavanja/1/projektor');
+    await projektor.goto('predavanja/1/ekran');
     await expect(projektor.locator('app-qr-kod')).toBeVisible();
 
     await page.goto('predavanja/1');
@@ -191,5 +191,31 @@ test.describe('brza anketa: istorija na završenom predavanju', () => {
     await redovi.first().click();
     await expect(panel(page).locator('#anketa-desno-naslov')).toHaveText('Tuđa grupa?');
     await expect(panel(page).locator('[data-anketa-ponovo]')).toHaveCount(0);
+  });
+});
+
+test.describe('brza anketa sa stranice grupe (bez časa)', () => {
+  test('dugme "Anketa" pokreće anketu za celu grupu i vidi ranije ankete grupe', async ({ page, mock }) => {
+    mock.ankete.brojMogucih = 20;
+    mock.ankete.otvori({ pitanje: 'Tuđa grupa?', publika: 'GRUPA', predavanjeId: null, grupaId: 2 });
+
+    await page.goto('grupe/1/studenti'); // dugme je u zaglavlju, na svakom tabu
+    await page.locator('[data-anketa]').click();
+    await expect(panel(page).locator('.ap-pod')).toHaveText('GD-2025');
+
+    await panel(page).locator('[data-anketa-nova]').click();
+    await expect(panel(page).locator('[data-publika-na-casu] button')).toBeDisabled();
+    await panel(page).locator('[data-anketa-pitanje]').fill('Koji termin vežbi vam odgovara?');
+    await panel(page).getByLabel('Odgovor 1', { exact: true }).fill('Utorak');
+    await panel(page).getByLabel('Odgovor 2', { exact: true }).fill('Četvrtak');
+    await panel(page).locator('[data-anketa-pokreni]').click();
+
+    await expect(panel(page).locator('#anketa-desno-naslov')).toHaveText('Koji termin vežbi vam odgovara?');
+    const telo = mock.zahteviZa('ankete', 'POST').at(-1)!.telo as Record<string, unknown>;
+    expect(telo).toMatchObject({ publika: 'GRUPA', grupaId: 1, predavanjeId: null });
+    expect(telo['rok']).toBeTruthy();
+
+    await panel(page).locator('[data-anketa-istorija]').click();
+    await expect(panel(page).locator('[data-istorija-red] .ie-pitanje')).toHaveText(['Koji termin vežbi vam odgovara?']);
   });
 });

@@ -6,7 +6,8 @@ import { unsavedChangesGuard } from '../../shared/forms/unsaved-changes.guard';
 
 /**
  * Rute testova (deca rute `testovi` u `app.routes.ts`): lista, nov, detalj (unos poena; evidentiran test je pregled) i
- * statistika, plus šabloni online testova (`sabloni`, `sabloni/novo`, `sabloni/:id`). `novo` i `sabloni` su ispred `:id` matchera; `:id` mora biti broj (`putanjaSaId`), inače 404.
+ * statistika, plus šabloni online testova (`sabloni`, `sabloni/novo`, `sabloni/:id`) i Učionica uživo (`ucionica`, više online testova
+ * na jednom ekranu). `novo`, `sabloni` i `ucionica` su ispred `:id` matchera; `:id` mora biti broj (`putanjaSaId`), inače 404.
  */
 export const TESTOVI_RUTE: Route[] = [
   {
@@ -41,6 +42,13 @@ export const TESTOVI_RUTE: Route[] = [
     data: { mrvice: () => [m('Testovi', '/testovi'), m('Šabloni', '/testovi/sabloni'), m('Šablon')] },
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () => import('./pages/sablon-editor').then(x => x.SablonEditor),
+  },
+  {
+    path: 'ucionica',
+    pathMatch: 'full',
+    title: 'Učionica uživo',
+    data: { mrvice: () => [m('Testovi', '/testovi'), m('Učionica uživo')] },
+    loadComponent: () => import('./pages/ucionica-uzivo').then(x => x.UcionicaUzivoStrana),
   },
   {
     matcher: putanjaSaId(':id/statistika'),

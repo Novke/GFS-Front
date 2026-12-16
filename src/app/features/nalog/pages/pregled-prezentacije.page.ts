@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal,
+  untracked, viewChild,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Router, RouterLink } from '@angular/router';
@@ -14,6 +17,8 @@ import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import { PregledPrezentacije, SlajdPregleda } from '../data-access/portal.models';
 import { idIzRute, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
+import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { MojZadatakKartica } from '../ui/moj-zadatak.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
@@ -45,6 +50,10 @@ export function tacanTekst(p: PitanjeDetails): string | null {
  * odgovor" (samo prikaz, i samo kad je pitanje iz snimka runde sa časa grupe: `tacanPoznat`; bez runde server ne šalje tačan
  * odgovor). ZADATAK slajd nije projektorska kartica nego
  * naziv tipa, sopstveni zadaci sa časa i "Vežbaj ovaj tip". Lenja strana: renderer slajda nije u početnom paketu ni u ljusci.
+ *
+ * Podaci o učenju (spec 4.2): posle uspešnog učitavanja (server je tada zabeležio otvaranje) strana pravi merač posete
+ * `PREZENTACIJA` koji posmatra **karticu** svakog slajda (`[data-slajd]`: omotač renderera, odnosno sekcija ZADATAK slajda), ne
+ * ceo red liste sa "Tvoj odgovor" ispod, i beleži otkriven tačan odgovor (samo pri otkrivanju). Merač ne menja ništa na strani.
  */
 @Component({
   selector: 'app-pregled-prezentacije-page',
@@ -65,11 +74,11 @@ export function tacanTekst(p: PitanjeDetails): string | null {
         @if (p.slajdovi.length === 0) {
           <p class="prazno">Nema slajdova za pregled.</p>
         }
-        <ol class="slajdovi">
+        <ol class="slajdovi" #slajdovi>
           @for (s of p.slajdovi; track s.id; let i = $index) {
-            <li class="slajd" [attr.data-slajd]="s.id" [attr.aria-label]="'Slajd ' + (i + 1) + ' od ' + p.slajdovi.length">
+            <li class="slajd" [attr.aria-label]="'Slajd ' + (i + 1) + ' od ' + p.slajdovi.length">
               @if (s.tip === 'ZADATAK') {
-                <section class="zadatak-slajd" [attr.aria-labelledby]="'zs-' + s.id">
+                <section class="zadatak-slajd" [attr.data-slajd]="s.id" [attr.aria-labelledby]="'zs-' + s.id">
                   <h3 [id]="'zs-' + s.id">{{ s.naslov || 'Zadatak' }}</h3>
                   @if (s.zadatak; as z) {
                     @if (z.naziv) { <p class="opis">Tip: {{ z.naziv }}</p> }
@@ -92,12 +101,14 @@ export function tacanTekst(p: PitanjeDetails): string | null {
                   }
                 </section>
               } @else {
-                @defer (on viewport) {
-                  <app-slajd-prikaz class="okvir" [slajd]="zaPrikaz(s)" [tema]="p.tema ?? 'NACRT'" [korak]="sviKoraci"
-                                    [tacanPrikazan]="prikazanTacan().has(s.id)" />
-                } @placeholder {
-                  <div class="okvir mesto" aria-hidden="true"></div>
-                }
+                <div class="kartica" [attr.data-slajd]="s.id">
+                  @defer (on viewport) {
+                    <app-slajd-prikaz class="okvir" [slajd]="zaPrikaz(s)" [tema]="p.tema ?? 'NACRT'" [korak]="sviKoraci"
+                                      [tacanPrikazan]="prikazanTacan().has(s.id)" />
+                  } @placeholder {
+                    <div class="okvir mesto" aria-hidden="true"></div>
+                  }
+                </div>
                 @if (s.pitanje; as q) {
                   <div class="pitanje-dno">
                     @if (s.mojOdgovor; as o) {
@@ -173,9 +184,13 @@ export class PregledPrezentacijePage {
 
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
+  private readonly ucenjeApi = inject(UcenjeApi);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly listaSlajdova = viewChild<ElementRef<HTMLElement>>('slajdovi');
   protected readonly hrefFajla = (f: { id: number }) => urlFajlaNaloga(f.id);
   protected readonly otvoriFajl = (f: { id: number }) => `/nalog/predmet/${this.pregled()?.predmetId}/materijal/${f.id}`;
-  protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), inject(DestroyRef));
+  protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), this.destroyRef);
 
   private readonly prezentacijaId = computed(() => idIzRute(this.id()));
   protected readonly decimalni = decimalni;
@@ -186,9 +201,11 @@ export class PregledPrezentacijePage {
   protected readonly sviKoraci = SVI_KORACI;
   protected readonly tacanTekst = tacanTekst;
   private zahtev?: Subscription;
+  /** Merač posete učitane prezentacije; najviše jedan živ (nova prezentacija u istoj strani prvo završi stari). */
+  private merac: PracenjePosete | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.zahtev?.unsubscribe());
+    this.destroyRef.onDestroy(() => this.zahtev?.unsubscribe());
     effect(() => {
       this.prezentacijaId();
       untracked(() => this.ucitaj());
@@ -197,6 +214,8 @@ export class PregledPrezentacijePage {
 
   protected ucitaj(): void {
     this.zahtev?.unsubscribe();
+    this.merac?.zavrsi();
+    this.merac = null;
     this.pregled.set(null);
     this.greska.set(null);
     this.prikazanTacan.set(new Set());
@@ -206,7 +225,10 @@ export class PregledPrezentacijePage {
       return;
     }
     this.zahtev = this.api.pregled(id).subscribe({
-      next: p => this.pregled.set(p),
+      next: p => {
+        this.pregled.set(p);
+        this.zapocniMerenje(p);
+      },
       error: (e: unknown) => {
         const s = status(e);
         if (s === 401) {
@@ -233,6 +255,7 @@ export class PregledPrezentacijePage {
   }
 
   protected prekidac(id: number): void {
+    const otkriva = !this.prikazanTacan().has(id);
     this.prikazanTacan.update(s => {
       const n = new Set(s);
       if (!n.delete(id)) {
@@ -240,5 +263,21 @@ export class PregledPrezentacijePage {
       }
       return n;
     });
+    if (otkriva) {
+      this.merac?.otkrivenTacan(id);
+    }
+  }
+
+  /** Merač posle uspeha (spec 4.2); kartice slajdova posmatra tek kad su iscrtane (lista se ne menja dok je prezentacija ista). */
+  private zapocniMerenje(p: PregledPrezentacije): void {
+    const merac = new PracenjePosete(
+      { vrsta: 'PREZENTACIJA', objekatId: p.id, slajdovaUkupno: p.slajdovi.length }, this.ucenjeApi, this.destroyRef);
+    this.merac = merac;
+    afterNextRender(() => {
+      const koren = this.listaSlajdova()?.nativeElement;
+      if (this.merac === merac && koren) {
+        merac.posmatrajSlajdove(koren);
+      }
+    }, { injector: this.injector });
   }
 }

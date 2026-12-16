@@ -7,6 +7,7 @@ import { Router, RouterLink } from '@angular/router';
 import { catchError, exhaustMap, filter, map, of, switchMap, tap, timer } from 'rxjs';
 
 import { CekiranjeApi, CekiranStudent } from '../../../core/api/cekiranje.api';
+import { ekranPredavanja } from '../../../core/ekran/kanal-ekrana';
 
 import { BreadcrumbService } from '../../../core/layout/breadcrumbs';
 import { JE_ID } from '../../../core/route-matchers';
@@ -28,6 +29,7 @@ import { PredavanjeZaglavlje } from '../ui/predavanje-zaglavlje';
 import { PrezentacijeNaPredavanju } from '../ui/prezentacije-na-predavanju';
 import { StudentskaPlocica } from '../ui/studentska-plocica';
 import { TablaCasa } from '../ui/tabla-casa';
+import { PORUKA_BLOKIRAN, PROZOR_PUBLIKE, otvoriIliFokusiraj } from '../../uzivo/ui/monitor';
 
 /** Dok je predavanje živo i tab vidljiv: pločice (čekiranja sa telefona) i panel "Čekirani" se osvežavaju na 5 s. */
 export const OSVEZAVANJE_DETALJA_MS = 5_000;
@@ -209,6 +211,21 @@ export class PredavanjeDetalj {
         && a.samoIstorija === b.samoIstorija,
     },
   );
+
+  /**
+   * Ekran predavanja u prozoru publike (isti prozor koji otvaraju konzola i tabla): otvoren se samo fokusira, bez ponovnog
+   * učitavanja. Na projektor ga nastavnik prevuče jednom i pritisne F.
+   */
+  protected otvoriEkran(): void {
+    const id = this.pId();
+    if (id === null) {
+      return;
+    }
+    const url = new URL(ekranPredavanja(id), this.dokument.baseURI).href;
+    if (!otvoriIliFokusiraj(url, PROZOR_PUBLIKE, 'popup')) {
+      this.obavestenja.greska(PORUKA_BLOKIRAN);
+    }
+  }
 
   /** Brza anketa sa stranice predavanja (spec brze ankete 6.1); na završenom predavanju samo istorija (dugme "Ankete"). */
   protected anketa(): void {

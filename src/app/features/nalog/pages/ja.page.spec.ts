@@ -123,6 +123,38 @@ describe('JaPage', () => {
     expect(tekst).toContain('Ovaj uređaj');
   });
 
+  it('„Šta GFS beleži“ (podaci o učenju, spec 4.5): tačan tekst obaveštenja, spisak na rasklapanje', async () => {
+    await otvoriStranu();
+    const odeljak = el().querySelector<HTMLElement>('[data-belezenje]')!;
+    expect(odeljak).not.toBeNull();
+    expect(odeljak.querySelector('h3')?.textContent?.trim()).toBe('Šta GFS beleži');
+    expect(odeljak.getAttribute('aria-labelledby')).toBe(odeljak.querySelector('h3')?.id);
+    expect(odeljak.querySelector('[data-belezenje-tekst]')?.textContent?.trim()).toBe(
+      'GFS beleži dolaske, odgovore na času, vežbanje i korišćenje materijala. '
+      + 'Nastavnik to koristi da popravi nastavu i za zbirne preglede bez imena.',
+    );
+    const detalji = odeljak.querySelector('details')!;
+    expect(detalji.open).toBe(false);
+    expect(detalji.querySelector('summary')?.textContent?.trim()).toBe('Šta tačno?');
+    const spisak = detalji.textContent!.replace(/\s+/gu, ' ');
+    for (const deo of [
+      'Kad ulaziš u nalog', 'koliko dugo', 'slajdove', 'tačan odgovor', 'Kako vežbaš', 'preskačeš', 'linka na tabli',
+      'aplikaciju', 'obaveštenja', 'IP adresu', 'zamenjuje brojem',
+    ]) {
+      expect(spisak).toContain(deo);
+    }
+    // Van naloga: izuzetak je fajl sa linka na tabli dok je student prijavljen (isti kao stavka spiska gore).
+    expect(spisak).toContain(
+      'Van naloga (osim fajla sa linka na tabli dok si prijavljen) GFS beleži samo ono što već čuva sa časa: dolazak i odgovore.',
+    );
+    // Šta se ne beleži, samo za ove podatke (ne „nikad“: GFS drugde ima IP u brojačima pokušaja, pregledač u spisku uređaja).
+    expect(spisak).toContain(
+      'U ovim podacima GFS ne čuva tvoju IP adresu, pregledač ni tekst koji ukucaš van odgovora na zadatke; '
+      + 'za uređaj samo da li je telefon ili računar.',
+    );
+    expect(spisak).not.toContain('nikad');
+  });
+
   it('GET ja 401: prijava sa povratkom na tab Ja', async () => {
     fixture = TestBed.createComponent(JaPage);
     fixture.detectChanges();

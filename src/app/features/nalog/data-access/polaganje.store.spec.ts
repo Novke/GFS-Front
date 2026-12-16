@@ -244,6 +244,31 @@ describe('PolaganjeStore', () => {
       http.expectNone(URL);
     });
 
+    it('čitanje poslato pre čuvanja, a stiglo posle njega, ne vraća sačuvan zadatak na staro stanje servera', () => {
+      ucitaj();
+      store.unesi(1, 'a', '7');
+      store.unesi(2, 'a', '2');
+      vi.advanceTimersByTime(800);
+      http.expectOne(`${URL}/zadaci/1`).error(new ProgressEvent('error'));
+      http.expectOne(`${URL}/zadaci/2`).error(new ProgressEvent('error'));
+      expect(store.nedostupan()).toBe(true);
+      // veza se vratila: oba čuvanja kreću ponovo; prvo koje uspe pokreće čitanje stanja
+      vi.advanceTimersByTime(2_000);
+      const put1 = http.expectOne(`${URL}/zadaci/1`);
+      http.expectOne(`${URL}/zadaci/2`).flush({ rev: 1, sacuvano: '2026-12-09T10:50:00' });
+      const citanje = http.expectOne(URL);
+      // server je čitanje obradio pre nego što je stiglo čuvanje zadatka 1, a odgovor stiže posle njega
+      put1.flush({ rev: 1, sacuvano: '2026-12-09T10:50:01' });
+      citanje.flush(polaganje({ zadaci: [zadatak(1), zadatak(2, { uneto: { a: '2' }, rev: 1, sacuvano: '2026-12-09T10:50:00' })] }));
+      expect(store.zadaci()[1]).toMatchObject({ uneto: { a: '7' }, rev: 1, sacuvano: '2026-12-09T10:50:01', status: 'cisto' });
+      // sledeća izmena istog zadatka šalje i ranije uneto polje, sa rev-om servera
+      store.unesi(1, 'b', 'x');
+      vi.advanceTimersByTime(800);
+      const r = http.expectOne(`${URL}/zadaci/1`);
+      expect(r.request.body).toEqual({ rev: 1, uneto: { a: '7', b: 'x' } });
+      r.flush({ rev: 2, sacuvano: '2026-12-09T10:50:05' });
+    });
+
     it('čitanje bez veze se ponavlja (2, 4 s ...) dok server ne odgovori; osvezi se ne gomila', () => {
       ucitaj();
       store.osvezi();

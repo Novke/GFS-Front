@@ -5,22 +5,40 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { Observable, Subscription, filter } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 
-import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { StatusChip } from '../../../shared/ui/status-chip';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
-  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, formatSata, vremeIzIso,
+  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, jeVanTestaSada, vanTestaTekst, vremeIzIso,
 } from '../data-access/online.pravila';
 import { RacunarDialog } from './racunar-dialog';
-import { UnosDialog } from './unos-dialog';
+import { RadnjeTesta } from './radnje-testa';
+import { PonudaMesta } from './ucionica/ponuda-mesta';
+import {
+  PrikazKonzole, imaSlobodnihMesta, rasporedKljuc, sacuvajPrikaz, ucitajPrikaz, ucitajRaspored, usliBezMesta,
+} from './ucionica/ucionica.model';
+import { Ucionica, UcionicaPrekidac, UcionicaRadnja } from './ucionica/ucionica';
+import { PracenjeUlazaka } from './ucionica/ulasci';
 
 /** Ušao, nije poništen, a indeks nije potvrđen (isto što broji server u `cekajuPotvrdu`). */
 export function cekaPotvrdu(s: StudentKonzole): boolean {
   return s.identitetPotvrdjen === null && s.stanje !== 'NIJE_USAO' && s.stanje !== 'PONISTEN';
 }
+
+/** Bio je van testa ukupno bar `PRAG_IZLASKA_S` sekundi: red je narandžast, oznaka „izašao“ istaknuta. */
+/** Student je SADA van testa (server: `napoljuOdMs`). */
+export function vanSada(s: StudentKonzole): boolean {
+  return jeVanTestaSada(s);
+}
+
+export function dugoIzlazio(s: StudentKonzole): boolean {
+  return s.napustanjaSekundi >= PRAG_IZLASKA_S;
+}
+
+/** Filter konzole: samo nepotvrđeni indeksi ili samo oni koji su izlazili sa testa (bar jednom). */
+type FilterKonzole = 'potvrda' | 'izlazili' | null;
 
 /**
  * Tab **Uživo** online testa (spec 12, plan 4.3): konzola na 3 s dok je strana vidljiva. Po studentu stanje, popunjenost, preostalo
@@ -30,22 +48,30 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
  * Potvrda indeksa (spec 24.3): kolona „Indeks“ sa „Potvrdi“ ili „✓ 10:12“ (klik nudi „Povuci“), brojač „Čekaju potvrdu: N“ koji
  * i filtrira, i „Prijavi računar umesto studenta“. Na telefonu nastavnika (do 600 px) ostaju ime, indeks, stanje i „Potvrdi“, a
  * ostale radnje su u meniju reda.
+ *
+ * Izlasci: red studenta koji je ukupno bio van testa bar `PRAG_IZLASKA_S` s je narandžast (tokeni upozorenja), a oznaka
+ * „⚠ izašao N× (X s)“ podebljana; brojač „Izlazili: N“ (bar jedan izlazak) filtrira kao „Čekaju potvrdu“.
  */
 @Component({
   selector: 'app-online-konzola',
-  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip],
+  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac, PonudaMesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (k(); as k) {
       <div class="vrh">
         <p class="zbir" data-zbir>Ušlo {{ k.usli }} · predalo {{ k.predalo }} od {{ k.ukupno }}</p>
         @if (k.potvrdaIdentiteta) {
-          <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="samoNepotvrdjeni()"
-                  [attr.aria-pressed]="samoNepotvrdjeni()" (click)="samoNepotvrdjeni.set(!samoNepotvrdjeni())" data-cekaju-potvrdu>
+          <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="filter() === 'potvrda'"
+                  [attr.aria-pressed]="filter() === 'potvrda'" (click)="prebaci('potvrda')" data-cekaju-potvrdu>
             Čekaju potvrdu: {{ k.cekajuPotvrdu }}
           </button>
         }
+        <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="filter() === 'izlazili'"
+                [attr.aria-pressed]="filter() === 'izlazili'" (click)="prebaci('izlazili')" data-izlazili>
+          Izlazili: {{ izlazili() }}
+        </button>
         <span class="razmak"></span>
+        <app-ucionica-prekidac [prikaz]="prikaz()" (promena)="prikaz.set($event)" />
         @if (k.stanje !== 'ZAVRSEN') {
           <button matButton="outlined" type="button" (click)="prijaviRacunar()" data-prijavi-racunar>
             <mat-icon svgIcon="computer" aria-hidden="true" />Prijavi računar umesto studenta
@@ -57,6 +83,10 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
           </button>
         }
       </div>
+      @if (prikaz() === 'ucionica') {
+        <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
+                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
+      } @else {
       <div class="tabela-okvir">
         <table class="tabela">
           <caption class="sr-only">Konzola testa</caption>
@@ -72,8 +102,8 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
           </thead>
           <tbody>
             @for (s of prikazani(); track s.primerakId) {
-              <tr [attr.data-primerak]="s.primerakId">
-                <td class="student">{{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span></td>
+              <tr [attr.data-primerak]="s.primerakId" [class.izlazio]="dugoIzlazio(s) && !vanSada(s)" [class.van]="vanSada(s)" [attr.data-dugo-izlazio]="dugoIzlazio(s) || null" [attr.data-van-testa]="vanSada(s) || null">
+                <td class="student">{{ s.prezime }} {{ s.ime }} <span class="indeks">{{ s.indeks }}</span>@if (vanSada(s)) { <span class="van-sada" data-van-sada><span aria-hidden="true">● </span>{{ vanTekst(s) }}</span> }</td>
                 @if (k.potvrdaIdentiteta) {
                   <td class="identitet">
                     @if (s.identitetPotvrdjen; as t) {
@@ -92,11 +122,15 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
                 <td><app-status-chip [tekst]="stanjePrimerka(s)" [ton]="ton(s)" /></td>
                 <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td>
                 <td class="broj siroko">{{ vreme(s) }}@if (s.produzenjeMin) { <span class="tiho"> (+{{ s.produzenjeMin }})</span> }</td>
-                <td class="znaci siroko">
-                  @if (s.racunar) { <span title="Radi na računaru u laboratoriji">računar</span> }
-                  @if (s.napustanja) { <span class="znak" data-napustanja>izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span> }
-                  @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
-                  @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
+                <td class="siroko" data-znaci>
+                  <div class="znaci">
+                    @if (s.racunar) { <span title="Radi na računaru u laboratoriji">računar</span> }
+                    @if (s.napustanja) {
+                      <span class="znak" [class.jako]="dugoIzlazio(s)" data-napustanja>@if (dugoIzlazio(s)) {<span aria-hidden="true">⚠ </span>}izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span>
+                    }
+                    @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
+                    @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
+                  </div>
                 </td>
                 <td class="siroko"><mat-checkbox [checked]="s.prepisivao" (change)="prepisivao(s, $event.checked)"
                                   [aria-label]="'Prepisivao: ' + s.ime + ' ' + s.prezime" data-prepisivao /></td>
@@ -120,11 +154,15 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
                 </td>
               </tr>
             } @empty {
-              <tr><td class="tiho" colspan="12">{{ samoNepotvrdjeni() ? 'Niko ne čeka potvrdu.' : 'Nema studenata.' }}</td></tr>
+              <tr><td class="tiho" colspan="12">{{ filter() === 'potvrda' ? 'Niko ne čeka potvrdu.' : filter() === 'izlazili' ? 'Niko nije izlazio sa testa.' : 'Nema studenata.' }}</td></tr>
             }
           </tbody>
         </table>
       </div>
+      <!-- ponuda „Gde sedi?“ u prikazu Tabela: neblokirajući pop-up u uglu, ne uzima fokus -->
+      <app-ponuda-mesta [student]="ponudjen()" [studenti]="k.studenti" [kljuc]="rasporedKljuc(testId())" [jos]="josPonude()"
+                        (kasnije)="pracenje().skloni($event)" (postavljen)="postavljenIzPonude($event)" (otvoriUcionicu)="otvoriUcionicu()" />
+      }
       <mat-menu #meni="matMenu">
         <ng-template matMenuContent let-s="s">
           @if (s.stanje === 'RADI' || s.stanje === 'CEKA') {
@@ -155,11 +193,19 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
     .tabela th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: left; white-space: nowrap; }
     .tabela td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
     .broj { font-family: var(--font-mono); white-space: nowrap; }
+    /* flex na unutrašnjem div-u, ne na td: ćelija ostaje table-cell (granice i visina kao u ostalim kolonama) */
     .znaci { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12.5px; }
     .znak { padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); }
     .radnje { white-space: nowrap; }
     .razmak { flex: 1; }
     .cekaju.ukljuceno { background: var(--warn-soft); }
+    .izlazio td { background: var(--warn-soft); }
+    .izlazio td:first-child { box-shadow: inset 4px 0 var(--warn); }
+    /* SADA van testa: crveno ispred narandžastog, široka leva traka i tekst (ne samo boja) */
+    .van td { background: var(--danger-soft); }
+    .van td:first-child { box-shadow: inset 8px 0 var(--danger); }
+    .van-sada { margin-left: 6px; padding: 1px 6px; border-radius: var(--radius-sm); background: var(--danger); color: var(--danger-ink); font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .znak.jako { border: 1px solid var(--warn); font-weight: 700; }
     .indeks { color: var(--ink-2); font-family: var(--font-mono); }
     .identitet { white-space: nowrap; }
     .potvrdjen { color: var(--ok); font-family: var(--font-mono); }
@@ -180,9 +226,12 @@ export function cekaPotvrdu(s: StudentKonzole): boolean {
 export class OnlineKonzola {
   readonly testId = input.required<number>();
   readonly stanjeTesta = input.required<StanjeOnline>();
+  /** naziv testa za traku prikaza „Učionica“ preko celog ekrana */
+  readonly naziv = input('');
   readonly promenaStanja = output<void>();
 
   private readonly api = inject(OnlineTestoviApi);
+  private readonly radnje = inject(RadnjeTesta);
   private readonly dialog = inject(MatDialog);
   private readonly dokument = inject(DOCUMENT);
   protected readonly k = signal<KonzolaTesta | null>(null);
@@ -194,13 +243,40 @@ export class OnlineKonzola {
   protected readonly ton = (s: StudentKonzole) => TON_STANJA_PRIMERKA[s.stanje];
   private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
   protected readonly vremeIzIso = vremeIzIso;
-  /** filter „Čekaju potvrdu“ */
-  protected readonly samoNepotvrdjeni = signal(false);
+  protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());
+  protected readonly rasporedKljuc = rasporedKljuc;
+  /** ponuda „Gde sedi?“ (jedna po testu; živi dok je konzola otvorena, i kad se menja prikaz) */
+  protected readonly pracenje = computed(() => {
+    this.testId();
+    return new PracenjeUlazaka();
+  });
+  /** ušli bez mesta i ima li slobodnih mesta, po rasporedu iz pregledača pri poslednjem osvežavanju */
+  private readonly bezMesta = signal<{ ids: readonly number[]; slobodno: boolean }>({ ids: [], slobodno: false });
+  private readonly redPonude = computed(() => this.pracenje().aktivni(this.bezMesta().ids));
+  /** student kome se u prikazu Tabela nudi mesto (u prikazu Učionica ponudu prikazuje mreža) */
+  protected readonly ponudjen = computed(() => {
+    const id = this.redPonude()[0];
+    if (id === undefined || !this.bezMesta().slobodno) return null;
+    return this.k()?.studenti.find(s => s.studentId === id) ?? null;
+  });
+  protected readonly josPonude = computed(() => (this.ponudjen() ? this.redPonude().length - 1 : 0));
+  protected readonly vremeStudenta = (s: StudentKonzole): string => this.vreme(s);
+  protected readonly vanTekstStudenta = (s: StudentKonzole): string => this.vanTekst(s);
+  protected readonly dugoIzlazio = dugoIzlazio;
+  protected readonly vanSada = vanSada;
+  /** filter „Čekaju potvrdu“ ili „Izlazili“ (jedan u isto vreme; drugi klik na isti ga skida) */
+  protected readonly filter = signal<FilterKonzole>(null);
+  protected readonly izlazili = computed(() => this.k()?.studenti.filter(s => s.napustanja > 0).length ?? 0);
   protected readonly prikazani = computed(() => {
     const k = this.k();
     if (!k) return [];
-    return this.samoNepotvrdjeni() ? k.studenti.filter(s => cekaPotvrdu(s)) : k.studenti;
+    const f = this.filter();
+    return f === 'potvrda' ? k.studenti.filter(s => cekaPotvrdu(s)) : f === 'izlazili' ? k.studenti.filter(s => s.napustanja > 0) : k.studenti;
   });
+
+  protected prebaci(f: Exclude<FilterKonzole, null>): void {
+    this.filter.set(this.filter() === f ? null : f);
+  }
 
   constructor() {
     const upit = () => {
@@ -225,10 +301,30 @@ export class OnlineKonzola {
 
   private primi(k: KonzolaTesta): void {
     this.k.set(k);
+    this.proveriUlaske(k);
     this.pomak.set(k.serverVremeMs - Date.now());
     if (k.stanje !== this.stanjeTesta()) {
       this.promenaStanja.emit();
     }
+  }
+
+  /** posle svakog osvežavanja: ko je ušao bez mesta prvi put (od otvaranja konzole) ide u red ponude „Gde sedi?“ */
+  private proveriUlaske(k: KonzolaTesta): void {
+    const r = ucitajRaspored(this.testId());
+    const ids = usliBezMesta(k.studenti, r).map(s => s.studentId);
+    this.pracenje().azuriraj(ids);
+    this.bezMesta.set({ ids, slobodno: imaSlobodnihMesta(r, k.studenti) });
+  }
+
+  protected postavljenIzPonude(studentId: number): void {
+    this.pracenje().skloni(studentId);
+    const k = this.k();
+    if (k) this.proveriUlaske(k);
+  }
+
+  protected otvoriUcionicu(): void {
+    this.prikaz.set('ucionica');
+    sacuvajPrikaz('ucionica');
   }
 
   protected vreme(s: StudentKonzole): string {
@@ -238,62 +334,51 @@ export class OnlineKonzola {
     return formatSata(rok - (this.sada() + this.pomak()));
   }
 
+  /** „Van testa 0:42“ po satu servera (isti sat kao kolona „Vreme“) */
+  protected vanTekst(s: StudentKonzole): string {
+    return vanTestaTekst(s.napoljuOdMs ?? 0, this.sada() + this.pomak());
+  }
+
   private akcija(o: Observable<KonzolaTesta>): void {
     o.subscribe(k => this.primi(k));
   }
 
+  // Dijalozi i pozivi radnji su u `RadnjeTesta` (isti i za Učionicu uživo); odustajanje ne šalje ništa.
   protected produzi(s: StudentKonzole | null): void {
-    UnosDialog.otvori(this.dialog, {
-      naslov: s ? `Produži: ${s.ime} ${s.prezime}` : 'Produži svima',
-      tekst: s ? 'Koliko minuta dodaješ ovom studentu?' : 'Koliko minuta dodaješ svima koji još rade?',
-      labela: 'Minuti', potvrdi: 'Produži', pocetno: '5', pomoc: 'Od 1 do 120.',
-      proveri: v => (/^\d{1,3}$/u.test(v) && +v >= 1 && +v <= 120 ? null : 'Unesi ceo broj od 1 do 120.'),
-    }).pipe(filter((v): v is string => typeof v === 'string'))
-      .subscribe(v => this.akcija(this.api.produzi(this.testId(), Number(v), s?.primerakId ?? null)));
+    this.akcija(this.radnje.produzi(this.testId(), s));
   }
 
   protected vrati(s: StudentKonzole): void {
-    ConfirmDialog.otvori(this.dialog, {
-      naslov: 'Vratiti predat test?', tekst: `${s.ime} ${s.prezime} ponovo može da menja odgovore do svog roka.`, potvrdi: 'Vrati',
-    }).pipe(filter(Boolean)).subscribe(() => this.akcija(this.api.vrati(this.testId(), s.primerakId)));
+    this.akcija(this.radnje.vrati(this.testId(), s));
   }
 
   protected ponisti(s: StudentKonzole): void {
-    UnosDialog.otvori(this.dialog, {
-      naslov: `Poništiti test: ${s.ime} ${s.prezime}?`,
-      tekst: 'Primerak se zatvara i ne boduje se. Napomena ostaje uz primerak.',
-      labela: 'Napomena', potvrdi: 'Poništi', destruktivno: true,
-    }).pipe(filter((v): v is string => typeof v === 'string'))
-      .subscribe(n => this.akcija(this.api.ponisti(this.testId(), s.primerakId, n)));
+    this.akcija(this.radnje.ponisti(this.testId(), s));
   }
 
   protected prepisivao(s: StudentKonzole, da: boolean): void {
-    this.akcija(this.api.prepisivao(this.testId(), s.primerakId, da));
+    this.akcija(this.radnje.prepisivao(this.testId(), s, da));
   }
 
   /** Potvrda indeksa; posle zatvaranja smene (student je otišao) traži napomenu. */
   protected potvrdi(s: StudentKonzole): void {
-    if (this.k()?.smena.zatvorena) {
-      UnosDialog.otvori(this.dialog, {
-        naslov: `Potvrditi indeks: ${s.ime} ${s.prezime}?`,
-        tekst: 'Smena je zatvorena: napiši kako si proverio indeks (do 200 znakova).',
-        labela: 'Napomena', potvrdi: 'Potvrdi',
-        proveri: v => (v.length <= 200 ? null : 'Najviše 200 znakova.'),
-      }).pipe(filter((v): v is string => typeof v === 'string'))
-        .subscribe(n => this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: true, napomena: n })));
-      return;
-    }
-    this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: true, napomena: null }));
+    this.akcija(this.radnje.potvrdi(this.testId(), s, !!this.k()?.smena.zatvorena));
   }
 
   protected povuci(s: StudentKonzole): void {
-    ConfirmDialog.otvori(this.dialog, {
-      naslov: `Povući potvrdu indeksa: ${s.ime} ${s.prezime}?`,
-      tekst: 'Dok indeks nije potvrđen, test se ne računa i student ne vidi rezultat. Potvrda se povlači i na drugim testovima '
-        + 'istog dana sa istog računara.',
-      potvrdi: 'Povuci',
-    }).pipe(filter(Boolean)).subscribe(() =>
-      this.akcija(this.api.identitet(this.testId(), s.primerakId, { potvrdjen: false, napomena: null })));
+    this.akcija(this.radnje.povuci(this.testId(), s));
+  }
+
+  /** Radnje sa kartice u prikazu „Učionica“: iste metode kao red tabele. */
+  protected ucionicaRadnja(r: UcionicaRadnja): void {
+    switch (r.vrsta) {
+      case 'potvrdi': this.potvrdi(r.student); break;
+      case 'povuci': this.povuci(r.student); break;
+      case 'produzi': this.produzi(r.student); break;
+      case 'vrati': this.vrati(r.student); break;
+      case 'ponisti': this.ponisti(r.student); break;
+      case 'prepisivao': this.prepisivao(r.student, r.vrednost ?? false); break;
+    }
   }
 
   protected prijaviRacunar(): void {

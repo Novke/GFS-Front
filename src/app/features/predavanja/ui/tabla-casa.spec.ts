@@ -41,6 +41,7 @@ describe('TablaCasa', () => {
     const a = el.querySelector('[data-tabla-casa] a')!;
     expect(a.getAttribute('href')).toBe('/predavanja/5/tabla');
     expect(a.getAttribute('target')).toBe('_blank');
+    expect(a.getAttribute('rel')).toBe('opener');   // „Otvori Ekran” na tabli fokusira već otvoren Ekran
     expect(a.querySelectorAll('app-slicica-crteza path')).toHaveLength(1);
   });
 

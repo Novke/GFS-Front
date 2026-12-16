@@ -5,8 +5,13 @@
  * poruke i na klik otvara putanju iz poruke, i to samo unutar svog opsega (isti origin). Registruje ga `core/pwa/service-worker.ts`
  * sa opsegom korena aplikacije; nginx fronta za ovaj fajl šalje `Service-Worker-Allowed: /` i `no-store`.
  *
- * Poruka: JSON `{naslov, tekst, putanja, oznaka}`; `putanja` je relativna prema korenu aplikacije (`nalog`, `nalog/cas`,
- * `nalog/predmet/7`, `raspored/termini?od=2026-11-03`, `?obavestenja=otvori`, `` za nastavničku početnu).
+ * Poruka: JSON `{naslov, tekst, putanja, oznaka, vrsta?}`; `putanja` je relativna prema korenu aplikacije (`nalog`, `nalog/cas`,
+ * `nalog/predmet/7`, `raspored/termini?od=2026-11-03`, `?obavestenja=otvori`, `` za nastavničku početnu); `vrsta` je vrsta
+ * obaveštenja (`OTKAZAN_CAS`, `PODSETNIK`, ...).
+ *
+ * Podaci o učenju (spec 4.1, `OBAVESTENJE_DODIR`): dodir na studentsko obaveštenje (putanja u nalogu) javlja se na
+ * `POST api/public/nalog/dogadjaj` sa kolačićem studenta, uporedo sa otvaranjem prozora (nikad ga ne usporava ni ne obara).
+ * Nastavnička obaveštenja ne javljaju ništa.
  */
 'use strict';
 
@@ -53,7 +58,34 @@ function procitaj(data) {
     tekst: niska(p.tekst, 500) || '',
     putanja: typeof p.putanja === 'string' ? p.putanja : OSNOVNO.putanja,
     oznaka: niska(p.oznaka, 120) || OSNOVNO.oznaka,
+    vrsta: niska(p.vrsta, 40),
   };
+}
+
+/**
+ * Dodir na obaveštenje iz naloga studenta (`nalog`, `nalog/...`, `nalog?...`): `OBAVESTENJE_DODIR`, detalj = vrsta malim slovima.
+ * Bez `keepalive`: `event.waitUntil` već drži worker živim dok se zahtev ne završi, a podrška za `keepalive` u workeru se razlikuje
+ * po pregledačima (odbijen zahtev bi tiho izgubio događaj).
+ */
+function javiDodir(podaci) {
+  const putanja = podaci && podaci.putanja;
+  if (typeof putanja !== 'string' || !/^nalog(?:[/?#]|$)/.test(putanja)) {
+    return Promise.resolve();
+  }
+  const vrsta = podaci.vrsta;
+  const telo = typeof vrsta === 'string' && vrsta.trim() !== ''
+    ? { vrsta: 'OBAVESTENJE_DODIR', detalj: String(vrsta).toLowerCase() }
+    : { vrsta: 'OBAVESTENJE_DODIR' };
+  try {
+    return fetch(new URL('api/public/nalog/dogadjaj', self.registration.scope), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(telo),
+    }).catch(() => undefined);
+  } catch (e) {
+    return Promise.resolve();
+  }
 }
 
 /** Otvoreni prozori aplikacije osvežavaju zvono odmah (`core/pwa/service-worker.ts`, `porukeServiceWorkera`). */
@@ -74,7 +106,7 @@ self.addEventListener('push', event => {
       icon: IKONA,
       badge: ZNACKA,
       lang: 'sr-Latn',
-      data: { putanja: p.putanja },
+      data: p.vrsta ? { putanja: p.putanja, vrsta: p.vrsta } : { putanja: p.putanja },
     }),
     javiProzorima().catch(() => undefined),
   ]));
@@ -82,8 +114,9 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const cilj = adresa(event.notification.data && event.notification.data.putanja);
-  event.waitUntil((async () => {
+  const podaci = event.notification.data;
+  const cilj = adresa(podaci && podaci.putanja);
+  event.waitUntil(Promise.all([(async () => {
     const prozori = await self.clients.matchAll({ type: 'window' });
     const prozor = prozori.find(p => p.url.startsWith(self.registration.scope));
     if (prozor) {
@@ -97,5 +130,5 @@ self.addEventListener('notificationclick', event => {
       }
     }
     await self.clients.openWindow(cilj);
-  })());
+  })(), javiDodir(podaci)]));
 });

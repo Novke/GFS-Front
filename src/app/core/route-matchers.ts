@@ -4,7 +4,7 @@ import { Route, UrlMatcher, UrlSegment } from '@angular/router';
 export const JE_ID = /^[1-9]\d{0,14}$/;
 
 /**
- * Matcher za šablon sa id parametrima, npr. `'predavanja/:id/projektor'`: svaki `:param` mora biti `JE_ID`, inače ruta
+ * Matcher za šablon sa id parametrima, npr. `'predavanja/:id/ekran'`: svaki `:param` mora biti `JE_ID`, inače ruta
  * ne odgovara (pa `/predavanja/abc` ide na 404, a ne na ekran koji bi zvao `api/predavanja/abc`).
  * Ruta bez dece mora da potroši celu putanju; ruta sa decom troši samo šablon, a ostatak ide deci.
  */

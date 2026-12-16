@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 import { type LazniBroker, lazniBroker } from './lazni-stomp';
 import type { MockApi } from './mock-api';
@@ -17,7 +17,7 @@ export interface BrojaciBrave {
  * Lažni broker na `api/ws`: na pretplatu `/app/izvodjenja/{id}/nastavnik-pocetno` (svaka veza, i ponovna) šalje trenutni
  * snimak moka, kao `IzvodjenjeStompController`. Promene sa "laptopa" spec šalje sam: `broker.posalji('/topic/...', snimak)`.
  */
-export function nastavnickiBroker(page: Page, mock: MockApi): Promise<LazniBroker> {
+export function nastavnickiBroker(page: Page | BrowserContext, mock: MockApi): Promise<LazniBroker> {
   return lazniBroker(page, 'api/ws', o =>
     o === `/app/izvodjenja/${mock.izvodjenje.id}/nastavnik-pocetno` ? mock.izvodjenje.stanje() : undefined);
 }

@@ -12,16 +12,19 @@ import { NalogApi } from '../data-access/nalog.api';
 import { PolaganjeStore } from '../data-access/polaganje.store';
 import { SlikeTesta } from '../data-access/slike-testa';
 import { putanjaPrijave } from '../data-access/portal.pravila';
+import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
-  CEKAONICA_MS, formatPoena, formatSata, OSVEZAVANJE_TESTA_MS, popunjenost, POSLE_ROKA_MS, preostaloMs, RASIPANJE_OSVEZAVANJA_MS,
-  SAMOSTALNA_ODJAVA_MS, vremeIzIso,
+  CEKAONICA_MS, drugiTestZaUlaz, formatPoena, formatSata, JOS_TEST_TEKST, josTestNaslov, OSVEZAVANJE_TESTA_MS, popunjenost,
+  PORUKA_IZLASKA, POSLE_ROKA_MS, preostaloMs, RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS, udjiSamNaRacunaru,
+  upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
 } from '../data-access/testovi-studenta.pravila';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
+import { RezultatiDana } from '../ui/rezultati-dana.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
 
-/** Razmak (px) između polja u fokusu i trake „Predaj test“ (N6). */
+/** Razmak (px) između polja u fokusu i donje trake („Prethodni“, „Sledeći“, „Predaj test“; N6). */
 const RAZMAK_IZNAD_TRAKE = 12;
 
 /**
@@ -30,7 +33,12 @@ const RAZMAK_IZNAD_TRAKE = 12;
  * traka; zadatak desno; sat od `rokMs` po satu servera; „Predaj“ sa brojem praznih polja), PREDATO i ZAVRSEN. Posle predaje
  * (spec 24.3, 24.4, 24.14): dok nastavnik ne potvrdi indeks ceo ekran „Predato u … · Pozovi nastavnika i pokaži indeks“ (provera
  * na 5 s); zatim rezultat kad ga server dozvoli (`rezultatDostupan`); uz `sledeci` „Sledi: …“ i sam prelaz na ulaz drugog testa.
- * Na RACUNAR sesiji sama odjava 2 min od prikaza rezultata, nikad dok se čeka potvrda ili sledeći test. Meki znaci:
+ * Na RACUNAR sesiji sama odjava 2 min od prikaza rezultata, nikad dok se čeka potvrda ili sledeći test; ručna odjava dok sledi
+ * još jedan test traži potvrdu („Imaš još test: …“). Posle predaje strana pita i spisak otvorenih testova (`GET testovi`, na
+ * 5 s) i prelazi na započet ili otvoren drugi test i kad `sledeci` servera nudi test bez otvorenog ulaza (9.12.2026).
+ *
+ * Test u toku na drugom uređaju (409 i na prvo čitanje: nova prijava računara je uvek nov uređaj, drugi računar, telefon):
+ * strana nikad nije prazna, nego nudi „Nastavi na ovom računaru“ (`ulaz` sa `preuzmi`; nastavnik vidi promenu uređaja). Meki znaci:
  * `visibilitychange` i `blur` prozora šalju `dogadjaj` (napustio/vratio se). Tokom testa nikakva povratna informacija o tačnosti.
  * Zove samo `api/public/nalog/*` i slike.
  *
@@ -40,7 +48,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
  */
 @Component({
   selector: 'app-test-page',
-  imports: [RouterLink, RezultatTesta, TestZadatak],
+  imports: [RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
   providers: [PolaganjeStore, SlikeTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -71,23 +79,26 @@ const RAZMAK_IZNAD_TRAKE = 12;
         <p class="baner greska" role="alert" data-greska>{{ g }}</p>
       }
 
+      @if (store.zakljucano() && (!p || p.faza === 'ULAZ' || p.faza === 'CEKANJE' || p.faza === 'U_TOKU')) {
+        <div class="baner upozorenje" role="alert" data-drugi-uredjaj>
+          <p>Test je otvoren na drugom uređaju. Ako si to ti (nova prijava ili drugi računar), nastavi ovde: sačuvani odgovori
+            ostaju, a nastavnik vidi promenu uređaja.</p>
+          <button type="button" class="dugme glavno" [disabled]="salje()" (click)="nastaviOvde()" data-nastavi-ovde>
+            {{ naRacunaru() ? 'Nastavi na ovom računaru' : 'Nastavi na ovom uređaju' }}
+          </button>
+        </div>
+      }
       @if (!p) {
         @if (store.ucitava()) { <p class="tiho">Učitavam test…</p> }
         @else if (store.greska()) {
           <p><a routerLink="/nalog/pocetna" class="dugme">Nazad na nalog</a></p>
         }
       } @else {
-        @if (store.zakljucano() && (p.faza === 'ULAZ' || p.faza === 'U_TOKU')) {
-          <div class="baner upozorenje" role="alert" data-drugi-uredjaj>
-            <p>Test je otvoren na drugom uređaju. Ovde ništa ne može da se sačuva.</p>
-            <button type="button" class="dugme glavno" [disabled]="salje()" (click)="nastaviOvde()" data-nastavi-ovde>Nastavi ovde</button>
-          </div>
-        }
         @switch (p.faza) {
           @case ('ULAZ') {
             <section class="kartica" data-ulaz>
               <h2>Ulaz u test</h2>
-              <p>Trajanje: {{ trajanje() }} min · najviše {{ poeni(p.maxPoena) }}. Kad uđeš, sačekaj da nastavnik pokrene test.</p>
+              <p>Trajanje: {{ trajanje() }} min · najviše {{ poeni(p.maxPoena) }}. Vreme ti teče od ulaska; ako test još nije počeo, od trenutka kad ga nastavnik pokrene.</p>
               <form class="ulaz" (submit)="$event.preventDefault(); udji()">
                 @if (trebaKod()) {
                   <label for="ulazni-kod">Ulazni kod sa table</label>
@@ -110,6 +121,12 @@ const RAZMAK_IZNAD_TRAKE = 12;
               @if (store.nedostupan() && !store.zakljucano()) {
                 <p class="baner upozorenje" data-bez-veze>{{ porukaBezVeze }}</p>
               }
+              @if (izasao()) {
+                <div class="baner upozorenje" data-izasao>
+                  <p>{{ porukaIzlaska }}</p>
+                  <button type="button" class="dugme" (click)="zatvoriIzlazak()" data-izasao-u-redu>U redu</button>
+                </div>
+              }
             </div>
             @if (store.imaGresku() && !store.zakljucano() && !store.nedostupan()) {
               <p class="baner greska" role="alert" data-nesacuvano>
@@ -121,32 +138,34 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 @for (z of store.zadaciTesta(); track z.zadatakId; let i = $index) {
                   @let st = stanjeZadatka(z.zadatakId);
                   <button type="button" class="stavka" [class.aktivna]="i === izabran()" [attr.aria-current]="i === izabran() ? 'step' : null"
-                          [attr.data-stavka]="z.rb" (click)="izabran.set(i)">
+                          [attr.data-stavka]="z.rb" (click)="idiNa(i)">
                     <span class="rb">{{ z.rb }}</span>
                     <span class="sz" [attr.data-popunjenost]="st">{{ oznakaPopunjenosti(st) }}</span>
                   </button>
                 }
               </nav>
-              <main class="zadatak" (focusin)="iznadTrake($event)">
+              <main class="zadatak" #zadatakEl (focusin)="iznadTrake($event)">
                 @if (trenutni(); as z) {
                   @let s = store.zadaci()[z.zadatakId];
                   <app-test-zadatak [zadatak]="z" [uneto]="s?.uneto ?? {}" [status]="s?.status ?? 'cisto'" [poruka]="s?.poruka ?? null"
                                     [sacuvano]="s?.sacuvano ?? null" [zakljucano]="store.zakljucano()" [slika]="slike.adresa(z.svgId)"
                                     (izmena)="unesi(z.zadatakId, $event)" />
-                  <div class="kretanje">
-                    <button type="button" class="dugme" [disabled]="izabran() === 0" (click)="izabran.set(izabran() - 1)">Prethodni</button>
-                    @if (izabran() < store.zadaciTesta().length - 1) {
-                      <button type="button" class="dugme" (click)="izabran.set(izabran() + 1)" data-sledeci>Sledeći</button>
-                    }
-                  </div>
                 }
               </main>
             </div>
+            <!-- jedna lepljiva traka: stanje čuvanja levo, kretanje u sredini, „Predaj test“ skroz desno iza crte -->
             <footer class="dno" #dno>
               <span class="tiho">{{ store.cuvaSe() ? 'Čuvam…' : store.imaGresku() ? 'Nije sve sačuvano.' : 'Sve je sačuvano.' }}</span>
-              <button type="button" class="dugme glavno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
-                Predaj test
-              </button>
+              <div class="kretanje">
+                <button type="button" class="dugme" [disabled]="izabran() === 0" (click)="idiNa(izabran() - 1)" data-prethodni>Prethodni</button>
+                <button type="button" class="dugme glavno" [disabled]="izabran() >= store.zadaciTesta().length - 1"
+                        (click)="idiNa(izabran() + 1)" data-sledeci>Sledeći</button>
+              </div>
+              <div class="zavrsi">
+                <button type="button" class="dugme glavno opasno" [disabled]="store.predaje() || store.zakljucano()" (click)="predaj()" data-predaj>
+                  Predaj test
+                </button>
+              </div>
             </footer>
           }
           @default {
@@ -162,7 +181,9 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 @if (p.predato) { <h2>Predato u {{ vreme(p.predato) }}</h2> } @else { <h2>Test je završen</h2> }
                 @if (p.rezultatDostupan) {
                   @if (rezultat(); as r) {
-                    <app-rezultat-testa [rezultat]="r" [saSlikom]="false" />
+                    <app-rezultat-testa [rezultat]="r" [saSlikom]="false">
+                      <app-rezultati-dana [rezultat]="r" [josTestova]="!!p.sledeci" />
+                    </app-rezultat-testa>
                   } @else {
                     <p class="tiho">Učitavam rezultat…</p>
                   }
@@ -175,14 +196,20 @@ const RAZMAK_IZNAD_TRAKE = 12;
             }
             @if (p.sledeci; as s) {
               <section class="kartica" role="status" data-sledeci>
-                <p class="sledi">Sledi: {{ s.naziv }}. Sačekaj da nastavnik otvori ulaz.</p>
-                <p class="tiho">Ova strana sama prelazi na test kad se ulaz otvori.</p>
+                @if (s.ulazOtvoren) {
+                  <a [routerLink]="['/nalog/test', s.testId]" [replaceUrl]="true" class="dugme glavno" data-sledeci-test>
+                    Sledeći test: {{ s.naziv }}
+                  </a>
+                } @else {
+                  <p class="sledi">Sledi: {{ s.naziv }}. Sačekaj da nastavnik otvori ulaz.</p>
+                  <p class="tiho">Ova strana sama prelazi na test kad se ulaz otvori.</p>
+                }
               </section>
             } @else if (p.racunar && krajOdjaveSignal() !== null) {
               <p class="tiho" data-sama-odjava>Ovaj računar se sam odjavljuje za {{ odjavaZa() }}.</p>
             }
             <div class="akcije">
-              <button type="button" class="dugme" [class.glavno]="!p.sledeci" [disabled]="salje()" (click)="odjavi()" data-odjavi>
+              <button type="button" class="dugme" [class.glavno]="!p.sledeci" [disabled]="salje()" (click)="odjaviDugme()" data-odjavi>
                 {{ p.racunar ? 'Odjavi se sa ovog računara' : 'Odjavi se sa ovog uređaja' }}
               </button>
               @if (!p.racunar) { <a routerLink="/nalog/pocetna" class="dugme">Nazad na nalog</a> }
@@ -211,14 +238,16 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .sledi { font-size: 20px; }
     .sat { flex: none; padding: 6px 12px; border-radius: 8px; background: var(--surface); color: var(--ink);
       font-family: var(--font-mono); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .sat.malo { background: var(--warn-soft); color: var(--warn-ink, var(--ink)); }
-    .kartica { display: flex; flex-direction: column; gap: 12px; max-width: 560px; padding: 20px; border: 1px solid var(--line);
-      border-radius: var(--radius); background: var(--surface); }
+    .sat.malo { background: var(--warn-soft); }
+    .kartica, .zadatak { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius);
+      background: var(--surface); }
+    .kartica { gap: 12px; max-width: 560px; padding: 20px; }
     .kartica h2 { margin: 0; font-size: 20px; }
-    .kartica p { margin: 0; }
+    .kartica p, .baner p { margin: 0; }
     .ulaz { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-    .unos { min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
-      color: var(--ink); font: inherit; font-size: 20px; }
+    .stavka, .unos, .dugme { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
+      font: inherit; }
+    .unos { min-height: 48px; padding: 0 12px; font-size: 20px; }
     .kod { width: 10ch; font-family: var(--font-mono); letter-spacing: .2em; }
     .tiho { margin: 0; color: var(--ink-2); }
     .baner { margin: 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; }
@@ -226,25 +255,25 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .veza:empty { display: none; }
     .baner.upozorenje { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       border-color: var(--warn); background: var(--warn-soft); }
-    .baner.upozorenje p { margin: 0; }
     .rad { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: start; }
     .spisak { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 8px; }
     .stavka { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 10px;
-      border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
-    .stavka.aktivna { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+      cursor: pointer; }
+    .aktivna { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
     .stavka:focus-visible, .dugme:focus-visible, .unos:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
     .rb { font-weight: 700; font-family: var(--font-mono); }
     .sz { font-size: 13px; color: var(--ink-2); }
     .sz[data-popunjenost='popunjeno'] { color: var(--ok); font-weight: 600; }
-    .zadatak { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 16px; border: 1px solid var(--line);
-      border-radius: var(--radius); background: var(--surface); }
+    .zadatak { gap: 16px; min-width: 0; padding: 16px; }
     .kretanje, .akcije { display: flex; flex-wrap: wrap; gap: 8px; }
-    .dno { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-    .dugme { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; border: 1px solid var(--line);
-      border-radius: 8px; background: var(--surface); color: var(--primary); font: inherit; font-weight: 600; text-decoration: none;
-      cursor: pointer; }
-    .dugme.glavno { border-color: var(--primary); background: var(--primary); color: var(--primary-ink); }
+    .dno { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      gap: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+    .zavrsi { justify-self: end; padding-left: 16px; border-left: 1px solid var(--line); }
+    .dugme { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--primary); font-weight: 600;
+      text-decoration: none; cursor: pointer; }
+    .glavno { border-color: var(--primary); background: var(--primary); color: var(--primary-ink); }
+    /* „Predaj test“: završna radnja, crvena (tokeni opasnosti, čitljivi danju i noću); „Sledeći“ je glavno dugme */
+    .opasno { --primary: var(--danger); --primary-ink: var(--danger-ink); }
     .dugme:disabled { opacity: 0.6; cursor: default; }
     @media (max-width: 720px) {
       .strana { padding: 8px; }
@@ -252,6 +281,10 @@ const RAZMAK_IZNAD_TRAKE = 12;
       .spisak { flex-direction: row; overflow-x: auto; position: static; padding-bottom: 4px; }
       .stavka { flex: none; flex-direction: column; justify-content: center; gap: 0; min-width: 56px; padding: 4px 8px; }
       .sat { font-size: 22px; }
+      .dno { grid-template-columns: auto auto; justify-content: space-between; gap: 8px; padding: 8px; }
+      .dno > .tiho { grid-column: 1 / -1; }
+      .dno .dugme { padding: 0 12px; }
+      .zavrsi { padding-left: 8px; }
     }
   `,
 })
@@ -262,15 +295,21 @@ export class TestPage {
   protected readonly store = inject(PolaganjeStore);
   protected readonly slike = inject(SlikeTesta);
   protected readonly porukaBezVeze = PORUKA_BEZ_VEZE;
+  protected readonly porukaIzlaska = PORUKA_IZLASKA;
+  /** Traka „Izašao si sa testa…“ posle povratka (u `role="status"` oblasti, bez fokusa, ne pokriva polja). */
+  protected readonly izasao = signal(false);
+  private tajmerIzlaska?: ReturnType<typeof setTimeout>;
   private readonly api = inject(TestoviStudentaApi);
   private readonly nalog = inject(NalogApi);
   private readonly router = inject(Router);
+  private readonly sesija = inject(SesijaStudenta);
   private readonly dialog = inject(MatDialog);
   private readonly dokument = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly izabran = signal(0);
   private readonly dno = viewChild<ElementRef<HTMLElement>>('dno');
+  private readonly zadatakEl = viewChild<ElementRef<HTMLElement>>('zadatakEl');
   protected readonly kod = signal('');
   protected readonly salje = signal(false);
   protected readonly trebaKod = signal(false);
@@ -283,8 +322,12 @@ export class TestPage {
   /** Sledeće čitanje stanja tokom testa (`Date.now()`), sa rasipanjem. */
   private sledeceCitanje = 0;
   private krajOdjave: number | null = null;
+  /** Testovi u koje je računar već sam pokušao da uđe (jednom po testu; greška ostaje na ekranu, dalje dugme „Uđi“). */
+  private readonly samUsao = new Set<number>();
   private zahtev?: Subscription;
   private zahtevRezultata?: Subscription;
+  /** Spisak otvorenih testova posle predaje (drugi test). */
+  private zahtevSpiska?: Subscription;
   /** rezultat posle predaje (kad ga server dozvoli) */
   protected readonly rezultat = signal<RezultatTestaStudenta | null>(null);
 
@@ -304,6 +347,20 @@ export class TestPage {
   protected readonly cekaPotvrdu = computed(() => {
     const p = this.store.polaganje();
     return !!p && p.faza === 'PREDATO' && p.potvrdaIdentiteta && !p.identitetPotvrdjen;
+  });
+  /**
+   * Tekst dugmeta preuzimanja: računar u učionici ili drugi uređaj (telefon). Bez učitanog stanja (409): poslednje stanje (prelaz
+   * sa predatog testa), pa sesija i oznaka sa `/r`.
+   */
+  protected readonly naRacunaru = computed(() =>
+    this.store.polaganje()?.racunar ?? this.store.racunar() ?? (this.sesija.racunar() || this.sesija.racunarUPregledacu()));
+  /**
+   * Id testa čija strana „Predato“ traži drugi test sa spiska: računar uvek, telefon dok `sledeci` postoji (kao pre). Broj, ne
+   * objekat, da efekat ne kreće na svako osvežavanje stanja.
+   */
+  private readonly cekaDrugi = computed(() => {
+    const p = this.store.polaganje();
+    return p && p.testId === this.id() && (p.faza === 'PREDATO' || p.faza === 'ZAVRSEN') && (p.racunar || !!p.sledeci) ? p.testId : null;
   });
   protected readonly malo = computed(() => (this.preostalo() ?? Infinity) <= 5 * 60_000);
   protected readonly odjavaZa = computed(() => formatSata(Math.max(0, (this.krajOdjaveSignal() ?? 0) - this.sada())));
@@ -325,6 +382,8 @@ export class TestPage {
         this.prekiniOdjavu();
         this.osvezenoPosleRoka = false;
         this.sledeceCitanje = 0;
+        this.zahtevSpiska?.unsubscribe();
+        this.zahtevSpiska = undefined;
         this.store.ucitaj(id);
       });
     });
@@ -343,6 +402,11 @@ export class TestPage {
             const t = l.find(x => x.testId === id);
             this.trebaKod.set(t?.trebaKod ?? false);
             this.trajanje.set(t?.trajanjeMin ?? null);
+            // računar u učionici ulazi sam (konzola odmah vidi studenta); test sa ulaznim kodom čeka da ga student ukuca
+            if (udjiSamNaRacunaru(this.store.polaganje(), t, this.samUsao.has(id))) {
+              this.samUsao.add(id);
+              void this.udji();
+            }
           },
           error: () => undefined,
         });
@@ -368,13 +432,15 @@ export class TestPage {
         untracked(() => void this.router.navigateByUrl(`/nalog/test/${s.testId}`, { replaceUrl: true }));
       }
     });
+    // posle predaje: drugi test sa spiska otvorenih odmah, pa na 5 s (interval ispod)
+    effect(() => {
+      if (this.cekaDrugi() !== null) untracked(() => this.proveriDrugiTest());
+    });
     // samostalna odjava računara: od prikaza rezultata (ili poruke „Predato“ bez rezultata); nikad dok se čeka potvrda ili sledeći test
     effect(() => {
-      const p = this.store.polaganje();
-      const gotovo = !!p && (p.faza === 'PREDATO' || p.faza === 'ZAVRSEN');
-      const ceka = this.cekaPotvrdu() || !!p?.sledeci || (p?.faza === 'PREDATO' && p.rezultatDostupan && this.rezultat() === null);
+      const krece = samaOdjavaKrece(this.store.polaganje(), this.cekaPotvrdu(), this.rezultat() !== null);
       untracked(() => {
-        if (!p?.racunar || !gotovo || ceka) {
+        if (!krece) {
           this.prekiniOdjavu();
         } else if (this.krajOdjave === null) {
           this.krajOdjave = Date.now() + SAMOSTALNA_ODJAVA_MS;
@@ -400,21 +466,43 @@ export class TestPage {
       const p = this.store.polaganje();
       const posle = f === 'PREDATO' && (this.cekaPotvrdu() || !!p?.sledeci);
       const vidljiva = this.dokument.visibilityState !== 'hidden';
-      if ((f === 'CEKANJE' || f === 'ULAZ' || posle) && vidljiva) {
+      if ((f === 'CEKANJE' || f === 'ULAZ' || posle || (this.store.zakljucano() && f !== 'U_TOKU')) && vidljiva) {
+        // i dok je test na drugom uređaju: kad ga tamo predaju ili se smena zatvori, ova strana to vidi
         this.store.osvezi();
       } else if (f === 'U_TOKU' && vidljiva && Date.now() >= this.sledeceCitanje) {
         // rok pomeren nadoknadom zastoja ili produženjem stiže i studentu koji ništa ne kuca (jedan mali GET na ~30 s)
         if (this.sledeceCitanje !== 0) this.store.osvezi();
         this.sledeceCitanje = Date.now() + OSVEZAVANJE_TESTA_MS + Math.floor(Math.random() * RASIPANJE_OSVEZAVANJA_MS);
       }
+      if (this.cekaDrugi() !== null && vidljiva) this.proveriDrugiTest();
       this.osveziRezultat();
     }, CEKAONICA_MS);
     this.destroyRef.onDestroy(() => {
       clearInterval(tik);
       clearInterval(cekaonica);
       if (this.tajmerPosleRoka !== undefined) clearTimeout(this.tajmerPosleRoka);
+      clearTimeout(this.tajmerIzlaska);
       this.zahtev?.unsubscribe();
       this.zahtevRezultata?.unsubscribe();
+      this.zahtevSpiska?.unsubscribe();
+    });
+  }
+
+  /**
+   * Posle predaje: ima li drugi test u koji se ulazi (započet, i na drugom uređaju, pa otvoren ulaz; {@link drugiTestZaUlaz}).
+   * Ima: pređi na njega (strana testa ulazi sama ili nudi „Nastavi na ovom računaru“). Jedan upit u letu.
+   */
+  private proveriDrugiTest(): void {
+    if (this.zahtevSpiska && !this.zahtevSpiska.closed) return;
+    const id = this.id();
+    this.zahtevSpiska = this.api.testovi().subscribe({
+      next: l => {
+        const p = this.store.polaganje();
+        if (!p || this.cekaDrugi() !== id || this.id() !== id) return;
+        const drugi = drugiTestZaUlaz(l ?? [], id, p.racunar);
+        if (drugi !== null) void this.router.navigateByUrl(`/nalog/test/${drugi}`, { replaceUrl: true });
+      },
+      error: () => undefined,
     });
   }
 
@@ -462,6 +550,18 @@ export class TestPage {
     if (this.krajOdjave !== null && Date.now() >= this.krajOdjave && !this.salje()) {
       this.krajOdjave = Number.POSITIVE_INFINITY;
       this.odjavi();
+    }
+  }
+
+  /**
+   * Prelaz na drugi zadatak (spisak, „Prethodni“, „Sledeći“): kad je strana skrolovana ispod početka zadatka, vrati je na njegov
+   * početak, da se tekst novog zadatka vidi (inače posle „Sledeći“ na niskom ekranu ostaje vidljiv samo donji deo).
+   */
+  protected idiNa(i: number): void {
+    this.izabran.set(i);
+    const el = this.zadatakEl()?.nativeElement;
+    if (el && typeof el.scrollIntoView === 'function' && el.getBoundingClientRect().top < 0) {
+      el.scrollIntoView({ block: 'start' });
     }
   }
 
@@ -525,6 +625,22 @@ export class TestPage {
     });
   }
 
+  /** Dugme odjave: dok sledi još jedan test istog dana, prvo potvrda „Imaš još test: …“ (Odustani je podrazumevano). */
+  protected odjaviDugme(): void {
+    const s = this.store.polaganje()?.sledeci;
+    if (!s) {
+      this.odjavi();
+      return;
+    }
+    if (this.potvrdaOtvorena) return;
+    this.potvrdaOtvorena = true;
+    ConfirmDialog.otvori(this.dialog, { naslov: josTestNaslov(s.naziv), tekst: JOS_TEST_TEKST, potvrdi: 'Ipak se odjavi', destruktivno: true })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe(da => {
+        this.potvrdaOtvorena = false;
+        if (da) this.odjavi();
+      });
+  }
+
   protected odjavi(): void {
     if (this.salje()) return;
     this.salje.set(true);
@@ -536,6 +652,8 @@ export class TestPage {
 
   private odjavljen(): void {
     const racunar = this.store.polaganje()?.racunar ?? false;
+    this.sesija.ja.set(null);
+    this.sesija.oznaciRacunar(false);
     void this.router.navigateByUrl(racunar ? 'r' : 'nalog', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } });
   }
 
@@ -561,6 +679,16 @@ export class TestPage {
     const trajanje = Date.now() - this.napustioMs;
     this.napustioMs = null;
     this.store.dogadjaj('VRATIO', trajanje);
+    if (upozoriPosleIzlaska(this.store.faza(), trajanje)) {
+      this.izasao.set(true);
+      clearTimeout(this.tajmerIzlaska);
+      this.tajmerIzlaska = setTimeout(() => this.izasao.set(false), UPOZORENJE_IZLASKA_MS);
+    }
+  }
+
+  protected zatvoriIzlazak(): void {
+    clearTimeout(this.tajmerIzlaska);
+    this.izasao.set(false);
   }
 
   /** Neposlato pri zatvaranju taba: pregledač pita (vrednosti su i u sessionStorage). */

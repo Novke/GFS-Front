@@ -36,7 +36,7 @@ const nastavnickeRute: Routes = [
     loadComponent: () => import('./features/pocetna/pages/pocetna').then(x => x.Pocetna),
   },
 
-  // Predavanja (Task 18: lista i novo; Task 19: detalj i projektor)
+  // Predavanja (Task 18: lista i novo; Task 19: detalj; Ekran predavanja je niže, u projektorskom layoutu)
   {
     path: 'predavanja',
     title: 'Predavanja',
@@ -229,19 +229,25 @@ export const routes: Routes = [
   // Nastavničke rute (ljuska i ProjectorLayout ispod) imaju `canMatch: [nastavnikGuard]`, svaka posebno: bez sesije vode na
   // `/prijava?nazad=...`. Javne rute (`upis`, `uzivo`, `nalog`, `f`, `prijava`; kasnije `render/slajd`) su bez njega.
 
-  // Projektor (bez ljuske, uvek svetao). `projekcija`: ekran se gleda sa platna, bez trake novog izdanja (`IzdanjeTraka`).
+  // Ekran predavanja (spec ekrana predavanja): jedan prozor na projektoru za ceo čas (naslov i QR za čekiranje, prezentacija
+  // sa predavanja, tabla), bez ljuske, uvek svetao. `projekcija`: gleda se sa platna, bez trake novog izdanja (`IzdanjeTraka`).
   {
-    matcher: putanjaSaId('predavanja/:id/projektor'),
+    matcher: putanjaSaId('predavanja/:id/ekran'),
     canMatch: [nastavnikGuard],
     component: ProjectorLayout,
-    data: { projekcija: true },
+    data: { celaStrana: true, projekcija: true },
     children: [
       {
         path: '',
-        title: 'Projektor',
-        loadComponent: () => import('./features/predavanja/pages/predavanje-projektor').then(x => x.PredavanjeProjektor),
+        title: 'Ekran',
+        loadComponent: () => import('./features/predavanja/pages/ekran-predavanja').then(x => x.EkranPredavanja),
       },
     ],
+  },
+  // Stari projektor predavanja (QR za čekiranje) je deo Ekrana.
+  {
+    matcher: putanjaSaId('predavanja/:id/projektor'),
+    redirectTo: ({ params }) => `/predavanja/${params['id']}/ekran`,
   },
   // Projektor online testa: sat, adresa za prijavu računara, ulazni kod, „predalo 9 od 14“, bez imena.
   {

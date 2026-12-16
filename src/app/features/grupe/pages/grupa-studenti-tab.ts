@@ -14,7 +14,7 @@ import { EmptyState } from '../../../shared/ui/list-states';
 import { DatumPipe } from '../../../shared/util/datum.pipe';
 import { IndeksPipe } from '../../../shared/util/indeks.pipe';
 import { kopirajTekst } from '../../../shared/util/kopiraj';
-import { brojAdresaTekst } from '../../../shared/util/mnozina';
+import { brojAdresaTekst, brojStudenataTekst } from '../../../shared/util/mnozina';
 import { GrupaStore } from '../data-access/grupa.store';
 import { GrupeApi } from '../../../core/api/grupe.api';
 import {
@@ -27,6 +27,7 @@ import {
   StudentInfo,
   WaLinkInfo,
 } from '../../../core/api/grupe.models';
+import { IshodIzvoza, IzvozStudenataDialog } from '../ui/izvoz-studenata-dialog';
 import { NacinStudentDialoga, StudentDialog } from '../ui/student-dialog';
 import { WaLinkDialog } from '../ui/wa-link-dialog';
 
@@ -98,7 +99,8 @@ export function sortirajStudente(redovi: readonly GrupaStudentStat[], sort: Sort
 /**
  * Tab Studenti grupe (G2, G6, G7, G8): tabela (ime, indeks, prisutnost, domaći, poslednji test, kontakt) sa sortom po
  * zaglavlju i pretragom (`?sort`, `?q`; neispravna vrednost je podrazumevana, bez navigacije), "Dodaj studenta",
- * po redu "Izmeni" i "Premesti u grupu" (dijalozi), "Kopiraj emailove" (`; `) i "Štampaj spisak" (print CSS).
+ * po redu "Izmeni" i "Premesti u grupu" (dijalozi), "Kopiraj emailove" (`; `), "Izvezi studente" (CSV, JSON ili XML sa
+ * izabranim poljima, fajl ili clipboard; `ui/izvoz-studenata-dialog`) i "Štampaj spisak" (print CSS).
  * Telefon i WhatsApp: "Kontakti za telefon" preuzima vCard grupe (telefon ponudi uvoz u Kontakte), "Pošalji WA link"
  * otvara nastavnikov klijent pošte sa linkom i prikazanim studentima u BCC-u, a "Poveži WhatsApp grupu" / "WhatsApp
  * link" čuva link grupe (vide ga i studenti posle prijave preko QR forme).
@@ -114,6 +116,9 @@ export function sortirajStudente(redovi: readonly GrupaStudentStat[], sort: Sort
       </button>
       <button matButton="outlined" type="button" (click)="kopirajEmailove()" data-kopiraj-emailove>
         <mat-icon svgIcon="content_copy" aria-hidden="true" />Kopiraj emailove
+      </button>
+      <button matButton="outlined" type="button" [disabled]="prikazani().length === 0" (click)="izvezi()" data-izvezi>
+        <mat-icon svgIcon="download" aria-hidden="true" />Izvezi studente
       </button>
       <button matButton="outlined" type="button" (click)="stampaj()" data-stampaj>
         <mat-icon svgIcon="print" aria-hidden="true" />Štampaj spisak
@@ -354,6 +359,20 @@ export class GrupaStudentiTab {
     void kopirajTekst(adrese.join(SEPARATOR_EMAILOVA), this.dokument).then(ok =>
       ok ? this.obavestenja.uspeh(`Kopirano: ${brojAdresaTekst(adrese.length)}`) : this.obavestenja.greska('Kopiranje nije uspelo. Pregledač ne dozvoljava pristup clipboardu.'),
     );
+  }
+
+  /** "Izvezi studente": dijalog izvozi prikazane redove (pretraga i sort kao u tabeli). */
+  protected izvezi(): void {
+    const redovi = this.prikazani();
+    if (redovi.length === 0) {
+      return;
+    }
+    IzvozStudenataDialog.otvori(this.dialog, { grupa: this.store.naziv(), redovi, ukupno: this.store.studenti().length })
+      .pipe(filter((x): x is IshodIzvoza => !!x))
+      .subscribe(x => {
+        const sta = `${brojStudenataTekst(x.broj)} (${x.format.toUpperCase()})`;
+        this.obavestenja.uspeh(x.nacin === 'kopirano' ? `Kopirano: ${sta}` : `Sačuvan fajl: ${sta}`);
+      });
   }
 
   protected podesiWaLink(): void {

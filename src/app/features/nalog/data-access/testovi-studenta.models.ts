@@ -129,6 +129,11 @@ export interface RezultatTestaStudenta {
   cekaPregled: number;
   /** poeni po zadatku i ✓ / ✗ po polju (posle zatvaranja smene, uz „vidi netačno“, ili uz objavu sa tačnim) */
   detaljiVidljivi: boolean;
+  /**
+   * Predmet testa (9.12.2026): kartica ostalih testova dana čita `GET predmeti/{id}/testovi` bez spiska predmeta, koji sesija
+   * RACUNAR ne vidi. Stari backend ga ne šalje.
+   */
+  predmetId?: number | null;
 }
 
 // ------------------------------------------------------------------------------------------------ prijava računara (faza 2)

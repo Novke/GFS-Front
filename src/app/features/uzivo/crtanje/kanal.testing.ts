@@ -2,6 +2,8 @@
 export class LazniKanal {
   static otvoreni: LazniKanal[] = [];
   private readonly slusaoci: ((e: MessageEvent) => void)[] = [];
+  /** Kao u pregledaču: poziva se uz slušaoce iz `addEventListener`. */
+  onmessage: ((e: MessageEvent) => void) | null = null;
   constructor(readonly name: string) {
     LazniKanal.otvoreni.push(this);
   }
@@ -12,7 +14,10 @@ export class LazniKanal {
     // kao structured clone: primalac ne deli objekat sa pošiljaocem
     const kopija = JSON.parse(JSON.stringify(data)) as unknown;
     for (const k of LazniKanal.otvoreni) {
-      if (k !== this && k.name === this.name) k.slusaoci.forEach(cb => cb({ data: kopija } as MessageEvent));
+      if (k !== this && k.name === this.name) {
+        k.slusaoci.forEach(cb => cb({ data: kopija } as MessageEvent));
+        k.onmessage?.({ data: kopija } as MessageEvent);
+      }
     }
   }
   close(): void {

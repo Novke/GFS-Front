@@ -20,7 +20,7 @@ import {
 } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaKratko } from '../data-access/testovi-studenta.models';
-import { formatPoena } from '../data-access/testovi-studenta.pravila';
+import { zbirSaProcentom } from '../data-access/testovi-studenta.pravila';
 import { CasMaterijala } from '../ui/cas-materijala.component';
 import { registrujIkoneMaterijala } from '../ui/ikone-materijala';
 import { IspitKartica } from '../ui/ispit-kartica.component';
@@ -248,12 +248,12 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
                       @if (r.online) {
                         <a class="stavka" [routerLink]="['/nalog/test', r.testId, 'rezultat']" [attr.data-test]="r.testId">
                           <span class="naziv">{{ r.tipTesta }} · {{ r.datum | datum: 'kratko' }}</span>
-                          <span class="opis">{{ poeniTesta(r.poeni) }} od {{ poeniTesta(r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (r.privremeno) { · <span class="privremeno" data-privremeno>privremeno</span> } @else if (!r.racunaSe) { · ne računa se }</span>
+                          <span class="opis">{{ zbirTesta(r.poeni, r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (r.privremeno) { · <span class="privremeno" data-privremeno>privremeno</span> } @else if (!r.racunaSe) { · ne računa se }</span>
                         </a>
                       } @else {
                         <div class="stavka" [attr.data-test]="r.testId">
                           <span class="naziv">{{ r.tipTesta }} · {{ r.datum | datum: 'kratko' }} · na papiru</span>
-                          <span class="opis">{{ poeniTesta(r.poeni) }} od {{ poeniTesta(r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (r.privremeno) { · <span class="privremeno" data-privremeno>privremeno</span> } @else if (!r.racunaSe) { · ne računa se }</span>
+                          <span class="opis">{{ zbirTesta(r.poeni, r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (r.privremeno) { · <span class="privremeno" data-privremeno>privremeno</span> } @else if (!r.racunaSe) { · ne računa se }</span>
                         </div>
                       }
                     </li>
@@ -344,7 +344,8 @@ export class PredmetPage {
   protected readonly istorija = signal<Ucitano<Istorija>>(null);
   protected readonly ocena = signal<Ucitano<OcenaStudenta>>(null);
   protected readonly testovi = signal<Ucitano<RezultatTestaKratko[]>>(null);
-  protected readonly poeniTesta = formatPoena;
+  /** „18 od 20 · 90 %“ (procenat i u spisku testova predmeta) */
+  protected readonly zbirTesta = zbirSaProcentom;
   private readonly testoviApi = inject(TestoviStudentaApi);
   /** Časovi, Ispiti i broj tipova za dugmad (spec 7); prazno dok Materijali nisu učitani. */
   protected readonly raspodela = computed(() => {
