@@ -10,6 +10,7 @@ import { KonzolaTesta } from '../data-access/online.models';
 import { konzolaTesta, stKonzole } from '../ui/ucionica-uzivo/ucionica-uzivo.testing';
 import { RASPORED_KLJUC, danasIso } from '../ui/ucionica-uzivo/ucionica-uzivo.model';
 import { UcionicaUzivoStrana } from './ucionica-uzivo';
+import { BEZ_ZAHTEVA_ULAZA } from '../../../core/api/zahtevi-ulaza.testing';
 
 function stavka(id: number, naziv: string, o: Partial<TestListItem> = {}): TestListItem {
   return {
@@ -33,7 +34,7 @@ describe('Učionica uživo (strana)', () => {
   });
 
   async function napravi(konzole: KonzolaTesta[]) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), BEZ_ZAHTEVA_ULAZA] });
     const http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(UcionicaUzivoStrana);
     f.detectChanges();

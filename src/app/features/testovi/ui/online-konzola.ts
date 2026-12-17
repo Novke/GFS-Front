@@ -8,6 +8,7 @@ import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/m
 import { Observable, Subscription } from 'rxjs';
 
 import { StatusChip } from '../../../shared/ui/status-chip';
+import { ZahteviUlaza } from '../../../shared/ui/zahtevi-ulaza';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
@@ -54,9 +55,11 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
  */
 @Component({
   selector: 'app-online-konzola',
-  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac, PonudaMesta],
+  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac, PonudaMesta, ZahteviUlaza],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- zakazivanje ispita: studenti van svoje smene čekaju ovde (traka se ne crta bez zahteva) -->
+    <app-zahtevi-ulaza (promena)="posleZahteva()" />
     @if (k(); as k) {
       <div class="vrh">
         <p class="zbir" data-zbir>Ušlo {{ k.usli }} · predalo {{ k.predalo }} od {{ k.ukupno }}</p>
@@ -297,6 +300,11 @@ export class OnlineKonzola {
       this.testId();
       queueMicrotask(upit);
     });
+  }
+
+  /** Posle „Pusti u ovu smenu” konzola odmah čita novi primerak. */
+  protected posleZahteva(): void {
+    this.api.konzola(this.testId(), { tiho: true }).subscribe({ next: k => this.primi(k), error: () => undefined });
   }
 
   private primi(k: KonzolaTesta): void {

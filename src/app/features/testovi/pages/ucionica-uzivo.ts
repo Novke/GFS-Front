@@ -15,6 +15,7 @@ import { potvrdiNaSvim } from '../ui/ucionica-uzivo/potvrda-svuda';
 import { TrakaTesta } from '../ui/ucionica-uzivo/traka-testa';
 import { RedTesta, StudentUcionice, TestUcionice, ciljeviPotvrde, danasIso, porukaPotvrde } from '../ui/ucionica-uzivo/ucionica-uzivo.model';
 import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje';
+import { ZahteviUlaza } from '../../../shared/ui/zahtevi-ulaza';
 
 /**
  * **Učionica uživo** (`/testovi/ucionica`): više online testova istog termina na jednom ekranu (npr. „1. kolokvijum – zadaci“ i
@@ -25,7 +26,7 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
  */
 @Component({
   selector: 'app-ucionica-uzivo',
-  imports: [EmptyState, MatButton, MrezaUzivo, PageHeader, RouterLink, SkeletonRows, TrakaTesta],
+  imports: [EmptyState, MatButton, MrezaUzivo, PageHeader, RouterLink, SkeletonRows, TrakaTesta, ZahteviUlaza],
   providers: [UcionicaUzivoStanje],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -33,6 +34,7 @@ import { UcionicaUzivoStanje } from '../ui/ucionica-uzivo/ucionica-uzivo.stanje'
       <a akcije matButton="outlined" routerLink="/testovi">Svi testovi</a>
     </app-page-header>
 
+    <app-zahtevi-ulaza />
     @if (stanje.greskaSpiska(); as g) { <p class="greska" role="alert" data-greska-spiska>{{ g }}</p> }
 
     @if (!stanje.spisakUcitan()) {
