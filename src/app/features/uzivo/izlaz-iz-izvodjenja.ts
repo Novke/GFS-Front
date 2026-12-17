@@ -1,6 +1,6 @@
 /**
  * Student je sam napustio izvođenje koje još traje ("Izađi" ili Nazad sa `uzivo/<kod>`). Tab Čas naloga tada ne ulazi sam
- * ponovo u to izvođenje, nego nudi "Uđi u prezentaciju": bez ovoga bi Nazad vodio na `/nalog/cas`, koji odmah ponovo otvara
+ * ponovo u to izvođenje, nego nudi "Uđi u prezentaciju": bez ovoga bi Nazad vodio na `/student/cas`, koji odmah ponovo otvara
  * `uzivo/<kod>` (petlja). Pamti se samo kod u `sessionStorage` (samo ova kartica); otvaranje `uzivo/<kod>` ga briše, a
  * drugo izvođenje (drugi kod) se otvara samo kao i pre. Bez uvoza, pa ga smeju i `uzivo/javno` i nalog studenta.
  */

@@ -21,11 +21,13 @@ export const HESIRANA_GRANA = String.raw`[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(js|c
  * sa izdanjem prijave: Novica ga dodaje kroz `staging public gfs` (README wrapper-a, "Prijava"); do tada je ovde ispred
  * servera, da e2e već proverava budući izraz. `/nalog/moodle` mora biti javna: backend posle ulaska iz Moodle-a preusmerava
  * studenta tamo bez ikakve sesije, a njen jedini poziv van `api/public/nalog/*` je `api/public/lti/povezi` (pod `api/public`).
+ * `student(/|$)` (spec šifre predmeta i adrese `/student`) stoji odmah posle `nalog(/|$)`: nalog studenta je od tada pod
+ * `/student`, a `/nalog/...` ostaje javna jer samo preusmerava tamo (stari linkovi, QR i obaveštenja); isti izraz ide na stejdžing.
  * `f(/|$)` (fajlovi sa časa: `/f` i `/f/<kod>`, spec fajlova 8) stoji posle `nalog(/|$)`; isti izraz ide na stejdžing kroz `staging public gfs`.
  * `r(/|$)` (prijava računara za online test: `/r` sa QR-om i brojem, plan online testova 6) stoji posle `f(/|$)`, isto i na serveru.
  */
 // jedan red, doslovno kao na serveru (lakše poređenje); spec proverava da sadrži HESIRANA_GRANA
-export const JAVNI_IZRAZ = String.raw`^/(uzivo(/|$)|upis(/|$)|nalog(/|$)|f(/|$)|r(/|$)|api/public(/|$)|assets/|media/|favicon\.ico$|[A-Za-z0-9_.-]+\.[0-9a-f]{8,}\.(js|css|woff2?)$|[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(js|css|woff2?)$)`;
+export const JAVNI_IZRAZ = String.raw`^/(uzivo(/|$)|upis(/|$)|nalog(/|$)|student(/|$)|f(/|$)|r(/|$)|api/public(/|$)|assets/|media/|favicon\.ico$|[A-Za-z0-9_.-]+\.[0-9a-f]{8,}\.(js|css|woff2?)$|[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(js|css|woff2?)$)`;
 
 export const JAVNA_PUTANJA = new RegExp(JAVNI_IZRAZ);
 

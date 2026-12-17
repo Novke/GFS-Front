@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**
- * Okvir javnih stranica naloga (`/nalog`, `/nalog/moodle`): kartica sa zaglavljem (znak iz logoa, "Građevinski fakultet
+ * Okvir javnih stranica naloga (`/student`, `/student/moodle`): kartica sa zaglavljem (znak iz logoa, "Građevinski fakultet
  * Subotica", `h1` "Nalog studenta" ili naslov koji zada stranica) i telom u koje stranica projektuje svoj korak (`h2` koraka i sadržaj). Bez HTTP-a.
  */
 @Component({
@@ -68,6 +68,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   `,
 })
 export class NalogOkvir {
-  /** `h1` okvira; stranica za nastavnika (`/nalog/moodle?uloga=nastavnik`) ne sme da kaže "Nalog studenta". */
+  /** `h1` okvira; stranica za nastavnika (`/student/moodle?uloga=nastavnik`) ne sme da kaže "Nalog studenta". */
   readonly naslov = input('Nalog studenta');
 }

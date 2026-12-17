@@ -7,7 +7,7 @@ import { API_URL } from '../../../core/api/api-url';
 import { NajavaCmd, NaredniCasovi, StudentskiTermin } from './casovi.models';
 
 /**
- * Naredni časovi i najava odsustva (javna ruta `/nalog`): samo `api/public/nalog/casovi*`, sve uz kolačić studenta.
+ * Naredni časovi i najava odsustva (javna ruta `/student`): samo `api/public/nalog/casovi*`, sve uz kolačić studenta.
  * Greške prikazuje kartica (`LOCAL_ERRORS`).
  */
 @Injectable({ providedIn: 'root' })

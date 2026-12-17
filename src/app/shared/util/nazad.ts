@@ -1,5 +1,5 @@
 /*
- * Parametar `nazad` (`/prijava?nazad=…`, `/nalog?nazad=…`): kuda posle prijave. Dolazi iz URL-a, pa ga bilo ko može
+ * Parametar `nazad` (`/prijava?nazad=…`, `/student?nazad=…`): kuda posle prijave. Dolazi iz URL-a, pa ga bilo ko može
  * podmetnuti (link u mejlu, QR): sme biti samo relativna putanja **unutar aplikacije**, nikad spoljni ili apsolutni URL
  * (`//evil.com`, `https://x`, `/\evil`, `javascript:`). Spec prijave 5.1 tačka 6. Bez uvoza: koriste ga i javne rute.
  */
@@ -33,13 +33,22 @@ export function nazadIzUrla(url: string): string | null {
   return bezbednoNazad(kodirano);
 }
 
-/** Prvi segment putanje na koju javne strane (`/nalog`, `/nalog/moodle`, veza za studente na `/prijava`) smeju da vode: samo javne rute. */
-const JAVNI_PREFIKSI: readonly string[] = ['uzivo', 'upis', 'nalog'];
+/**
+ * Prvi segment putanje na koju javne strane (`/student`, `/student/moodle`, veza za studente na `/prijava`) smeju da vode: samo
+ * javne rute. `nalog` je stari naziv studentskog dela (do 2026-12; stari QR-ovi, linkovi i redovi zvona ga nose).
+ */
+const JAVNI_PREFIKSI: readonly string[] = ['uzivo', 'upis', 'student', 'nalog'];
+
+/** Stari prefiks studentskog dela (`nalog`, `nalog/...`, `nalog?...`) u novi (`student`); ostalo ostaje kako jeste. */
+export function noviPrefiksNaloga(putanja: string): string {
+  return /^nalog(?=[/?#]|$)/u.test(putanja) ? `student${putanja.slice('nalog'.length)}` : putanja;
+}
 
 /**
- * `nazad` za javnu stranicu: {@link bezbednoNazad} i još prvi segment mora biti javna ruta (`uzivo`, `upis`, `nalog`).
+ * `nazad` za javnu stranicu: {@link bezbednoNazad} i još prvi segment mora biti javna ruta (`uzivo`, `upis`, `student`, stari
+ * `nalog`). Stari prefiks se odmah prevodi u `student` ({@link noviPrefiksNaloga}), pa navigacija ne ide kroz preusmerenje.
  * Nastavnička ruta (`predavanja/3`) se ignoriše kao da `nazad` ne postoji: student nema sesiju nastavnika, pa bi ga čuvar
- * odveo na `/prijava`. Svaki `%` ne prolazi (`uzivo%2F1`, `nalog/%2e%2e/x`, `uzivo/%2F%2Fevil`): ruter dekodira segmente, pa bi
+ * odveo na `/prijava`. Svaki `%` ne prolazi (`uzivo%2F1`, `student/%2e%2e/x`, `uzivo/%2F%2Fevil`): ruter dekodira segmente, pa bi
  * kodirano `..` ili `//` zaobišlo proveru, a javne rute i inače nemaju razlog za kodirane znake.
  */
 export function javnoNazad(v: string | null | undefined): string | null {
@@ -47,5 +56,5 @@ export function javnoNazad(v: string | null | undefined): string | null {
   if (cilj === null || cilj.includes('%')) {
     return null;
   }
-  return JAVNI_PREFIKSI.includes(cilj.split(/[/?]/u, 1)[0]) ? cilj : null;
+  return JAVNI_PREFIKSI.includes(cilj.split(/[/?]/u, 1)[0]) ? noviPrefiksNaloga(cilj) : null;
 }

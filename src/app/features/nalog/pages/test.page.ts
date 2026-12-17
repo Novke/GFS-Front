@@ -28,7 +28,7 @@ import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
 const RAZMAK_IZNAD_TRAKE = 12;
 
 /**
- * Polaganje online testa (`nalog/test/:id`, van ljuske tabova, cela širina; spec online testova 11 i 17). Faze sa servera:
+ * Polaganje online testa (`student/test/:id`, van ljuske tabova, cela širina; spec online testova 11 i 17). Faze sa servera:
  * ULAZ (dugme „Uđi“, ulazni kod kad ga test traži), CEKANJE (čekaonica, pita na 5 s), U_TOKU (spisak zadataka levo, na telefonu
  * traka; zadatak desno; sat od `rokMs` po satu servera; „Predaj“ sa brojem praznih polja), PREDATO i ZAVRSEN. Posle predaje
  * (spec 24.3, 24.4, 24.14): dok nastavnik ne potvrdi indeks ceo ekran „Predato u … · Pozovi nastavnika i pokaži indeks“ (provera
@@ -91,7 +91,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
       @if (!p) {
         @if (store.ucitava()) { <p class="tiho">Učitavam test…</p> }
         @else if (store.greska()) {
-          <p><a routerLink="/nalog/pocetna" class="dugme">Nazad na nalog</a></p>
+          <p><a routerLink="/student/pocetna" class="dugme">Nazad na nalog</a></p>
         }
       } @else {
         @switch (p.faza) {
@@ -197,7 +197,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
             @if (p.sledeci; as s) {
               <section class="kartica" role="status" data-sledeci>
                 @if (s.ulazOtvoren) {
-                  <a [routerLink]="['/nalog/test', s.testId]" [replaceUrl]="true" class="dugme glavno" data-sledeci-test>
+                  <a [routerLink]="['/student/test', s.testId]" [replaceUrl]="true" class="dugme glavno" data-sledeci-test>
                     Sledeći test: {{ s.naziv }}
                   </a>
                 } @else {
@@ -212,7 +212,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
               <button type="button" class="dugme" [class.glavno]="!p.sledeci" [disabled]="salje()" (click)="odjaviDugme()" data-odjavi>
                 {{ p.racunar ? 'Odjavi se sa ovog računara' : 'Odjavi se sa ovog uređaja' }}
               </button>
-              @if (!p.racunar) { <a routerLink="/nalog/pocetna" class="dugme">Nazad na nalog</a> }
+              @if (!p.racunar) { <a routerLink="/student/pocetna" class="dugme">Nazad na nalog</a> }
             </div>
           }
         }
@@ -429,7 +429,7 @@ export class TestPage {
     effect(() => {
       const s = this.store.polaganje()?.sledeci;
       if (s?.ulazOtvoren && s.testId !== this.id()) {
-        untracked(() => void this.router.navigateByUrl(`/nalog/test/${s.testId}`, { replaceUrl: true }));
+        untracked(() => void this.router.navigateByUrl(`/student/test/${s.testId}`, { replaceUrl: true }));
       }
     });
     // posle predaje: drugi test sa spiska otvorenih odmah, pa na 5 s (interval ispod)
@@ -448,12 +448,16 @@ export class TestPage {
         }
       });
     });
-    // slike svih zadataka unapred, čim je test u toku (i kad se spisak zadataka promeni): zastoj servera ne sme da ostavi
-    // neotvoren zadatak bez slike
+    // slike unapred, čim je test u toku: slika zadatka koji student gleda odmah (i kad pređe na drugi), ostale u redu, jedna po
+    // jedna (SlikeTesta: raspored za celu učionicu iza jedne adrese); zastoj servera ne sme da ostavi zadatak bez slike
     effect(() => {
       if (this.store.faza() === 'U_TOKU') {
+        const tren = this.trenutni()?.svgId;
         const ids = this.store.zadaciTesta().map(z => z.svgId);
-        untracked(() => this.slike.ucitaj(ids));
+        untracked(() => {
+          this.slike.trazi(tren);
+          this.slike.ucitaj(ids);
+        });
       }
     });
     const tik = setInterval(() => this.otkucaj(), 1_000);
@@ -496,7 +500,7 @@ export class TestPage {
         const p = this.store.polaganje();
         if (!p || this.cekaDrugi() !== id || this.id() !== id) return;
         const drugi = drugiTestZaUlaz(l ?? [], id, p.racunar);
-        if (drugi !== null) void this.router.navigateByUrl(`/nalog/test/${drugi}`, { replaceUrl: true });
+        if (drugi !== null) void this.router.navigateByUrl(`/student/test/${drugi}`, { replaceUrl: true });
       },
       error: () => undefined,
     });
@@ -650,7 +654,7 @@ export class TestPage {
     const racunar = this.store.polaganje()?.racunar ?? false;
     this.sesija.ja.set(null);
     this.sesija.oznaciRacunar(false);
-    void this.router.navigateByUrl(racunar ? 'r' : 'nalog', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } });
+    void this.router.navigateByUrl(racunar ? 'r' : 'student', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } });
   }
 
   // ------------------------------------------------------------------------------------------- meki znaci

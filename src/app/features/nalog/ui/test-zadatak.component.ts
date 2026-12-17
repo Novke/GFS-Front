@@ -29,7 +29,11 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
       <h2>{{ z.rb }}. {{ z.naziv }}</h2>
       <span class="poeni">{{ poeni(z.maxPoena) }}</span>
     </header>
-    <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" [izvor]="slika()" />
+    @if (slika(); as izvor) {
+      <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" [izvor]="izvor" />
+    } @else {
+      <p class="slika-ceka" role="status" data-slika-ceka>Slika zadatka se učitava…</p>
+    }
     @if (!z.polja.length || z.rucno) {
       <p class="napomena" data-papir>
         {{ z.polja.length ? 'Ovaj zadatak nastavnik pregleda ručno.' : 'Ovaj zadatak radiš na papiru; predaješ ga nastavniku.' }}
@@ -81,6 +85,10 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
     h2 { margin: 0; font-size: 20px; }
     .poeni { flex: none; color: var(--ink-2); font-family: var(--font-mono); }
     .napomena { margin: 0; color: var(--ink-2); }
+    .slika-ceka {
+      display: grid; place-items: center; min-height: 160px; margin: 0; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--surface); color: var(--ink-2);
+    }
     .polja { display: flex; flex-direction: column; gap: 12px; }
     .polje { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .oznaka { font-weight: 600; }
@@ -117,7 +125,10 @@ export class TestZadatak {
   readonly poruka = input<string | null>(null);
   readonly sacuvano = input<string | null>(null);
   readonly zakljucano = input(false);
-  /** Slika zadatka preuzeta unapred (`blob:`, `SlikeTesta`); `null` = mrežna adresa. */
+  /**
+   * Slika zadatka iz `SlikeTesta` (`blob:`); `null` dok nije stigla: mirno „učitava se“, nikad slomljena slika ni poseban
+   * mrežni zahtev za istu sliku.
+   */
   readonly slika = input<string | null>(null);
   readonly izmena = output<IzmenaPolja>();
 

@@ -457,11 +457,11 @@ describe('StudentStore', () => {
   });
 
   describe('prijava studenta (bodovan run)', () => {
-    it('nalogUrl nosi godinu upisa grupe kad je ima (predlog na /nalog), inače samo nazad', () => {
-      expect(nalogUrl('123456', { naziv: 'S', godinaUpisa: 2025 })).toBe('nalog?nazad=uzivo/123456&godina=2025');
-      expect(nalogUrl('123456', { naziv: 'S', godinaUpisa: null })).toBe('nalog?nazad=uzivo/123456');
-      expect(nalogUrl('123456', null)).toBe('nalog?nazad=uzivo/123456');
-      expect(nalogUrl('123456', { naziv: 'S', godinaUpisa: 25 })).toBe('nalog?nazad=uzivo/123456');
+    it('nalogUrl nosi godinu upisa grupe kad je ima (predlog na /student), inače samo nazad', () => {
+      expect(nalogUrl('123456', { naziv: 'S', godinaUpisa: 2025 })).toBe('student?nazad=uzivo/123456&godina=2025');
+      expect(nalogUrl('123456', { naziv: 'S', godinaUpisa: null })).toBe('student?nazad=uzivo/123456');
+      expect(nalogUrl('123456', null)).toBe('student?nazad=uzivo/123456');
+      expect(nalogUrl('123456', { naziv: 'S', godinaUpisa: 25 })).toBe('student?nazad=uzivo/123456');
     });
 
     const zabranjeno = [{ reason: 'Potrebna je prijava studenta.' }, { status: 403, statusText: 'Forbidden' }] as const;
@@ -470,7 +470,7 @@ describe('StudentStore', () => {
       store.otvori('123456');
       http.expectOne('api/public/uzivo/123456').flush({ naziv: 'Statika 1', prijavaObavezna: true, prijavljenStudent: false });
       http.expectNone('api/public/uzivo/123456/ja');
-      expect(navigacija).toHaveBeenCalledWith('nalog?nazad=uzivo/123456');
+      expect(navigacija).toHaveBeenCalledWith('student?nazad=uzivo/123456');
       expect(store.faza()).not.toBe('ime');
       expect(putanje).toEqual([]);
     });
@@ -502,7 +502,7 @@ describe('StudentStore', () => {
       http.expectOne('api/public/uzivo/123456/ja').flush(...nijePronadjeno('Nisi prijavljen.'));
       store.prijavi('Ana');
       http.expectOne('api/public/uzivo/123456/prijava').flush(...zabranjeno);
-      expect(navigacija).toHaveBeenCalledWith('nalog?nazad=uzivo/123456');
+      expect(navigacija).toHaveBeenCalledWith('student?nazad=uzivo/123456');
     });
 
     it('izbacenSaCasVracaNaCas (store deo): 403 "Izbačen si iz ovog izvođenja." je faza izbacen, ne nalog', () => {

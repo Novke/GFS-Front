@@ -7,12 +7,15 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MojZadatak, PredmetStudenta, TemaVezbanja } from '../data-access/portal.models';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { PredmetPage } from './predmet.page';
 
 const PREDMETI = 'api/public/nalog/predmeti';
 const P = 'api/public/nalog/predmeti/3';
 
+/** Predmet bez šifre (adresa sa brojem, `/student/3`); {@link SA_SIFROM} je isti predmet sa šifrom. */
 const PREDMET: PredmetStudenta = { id: 3, naziv: 'Uvod u primenu računara', prisutan: 2, predavanja: 3, tipovaZaVezbanje: 1, ocenaObjavljena: false };
+const SA_SIFROM: PredmetStudenta = { ...PREDMET, sifra: 'UUPR' };
 
 const MOJ: MojZadatak = {
   rundaId: 8, vreme: '2026-10-28T10:20:00', prezentacijaId: 4, prezentacija: 'Vežbe 3', slajdId: 30, slajd: 'Konverzija',
@@ -47,11 +50,11 @@ describe('PredmetPage', () => {
 
   const dugme = (deo: string) => el().querySelector<HTMLElement>(`[data-deo="${deo}"]`)!;
 
-  async function otvori(k: string | null = null, id = '3', deo: string | null = null): Promise<void> {
+  /** Strana kao iz rute `/student/<predmet>[/<odeljak>]` (`withComponentInputBinding`). */
+  async function otvori(odeljak: string | null = null, predmet = '3'): Promise<void> {
     fixture = TestBed.createComponent(PredmetPage);
-    fixture.componentRef.setInput('id', id);
-    fixture.componentRef.setInput('k', k);
-    fixture.componentRef.setInput('deo', deo);
+    fixture.componentRef.setInput('predmet', predmet);
+    fixture.componentRef.setInput('odeljak', odeljak);
     fixture.detectChanges();
     await stabilno();
   }
@@ -74,7 +77,7 @@ describe('PredmetPage', () => {
     vi.useRealTimers();
   });
 
-  it('Materijali: tri dugmeta sa brojevima, podrazumevano Časovi (pregled prezentacije); Vežbanje kroz ?deo=vezbanje', async () => {
+  it('Materijali: tri dugmeta sa brojevima, podrazumevano Časovi (pregled prezentacije); Vežbanje kroz /vezbanje', async () => {
     await otvori();
     http.expectOne(PREDMETI).flush([PREDMET]);
     await stabilno();
@@ -91,17 +94,17 @@ describe('PredmetPage', () => {
     expect(dugme('ispiti').querySelector('[data-tacka-ispita]')).toBeNull();
     // broj tipova (kao „n tipova za vežbanje” na tabu Predmeti), ne broj tema
     expect(dugme('vezbanje').textContent).toContain('Vežbanje · 2');
-    expect(el().querySelector('[data-prezentacija="4"]')?.getAttribute('href')).toBe('/nalog/prezentacija/4');
+    expect(el().querySelector('[data-prezentacija="4"]')?.getAttribute('href')).toBe('/student/prezentacija/4');
     expect(el().querySelector('[data-cas="4"]')?.textContent).toContain('održana 28. 10. · 12 slajdova');
     expect(el().querySelector('[data-tip]')).toBeNull();
     expect(el().textContent).not.toMatch(/banka/i);
 
-    fixture.componentRef.setInput('deo', 'vezbanje');
+    fixture.componentRef.setInput('odeljak', 'vezbanje');
     await stabilno();
     expect(dugme('vezbanje').getAttribute('aria-current')).toBe('page');
     expect(el().querySelector('[data-cas]')).toBeNull();
     const tip = el().querySelector('[data-tip="5"]')!;
-    expect(tip.getAttribute('href')).toBe('/nalog/predmet/3/vezbanje/5');
+    expect(tip.getAttribute('href')).toBe('/student/3/vezbanje/5');
     expect(tip.textContent).toContain('1 od 2 tačno');
     // ista kartica, bez novog zahteva
     http.expectNone(`${P}/prezentacije`);
@@ -134,11 +137,11 @@ describe('PredmetPage', () => {
     // red samo iz spiska fajlova nema „Pogledaj prezentaciju”
     expect(redovi[1].querySelector('[data-prezentacija]')).toBeNull();
     expect(redovi[1].querySelector('[data-fajl="6"]')).not.toBeNull();
-    expect(redovi[2].querySelector('[data-prezentacija="2"]')?.getAttribute('href')).toBe('/nalog/prezentacija/2');
+    expect(redovi[2].querySelector('[data-prezentacija="2"]')?.getAttribute('href')).toBe('/student/prezentacija/2');
 
     // HTML: „Otvori” vodi na stranicu materijala ovog predmeta; Word i Excel nemaju „Otvori”
     const prvi = redovi[0];
-    expect(prvi.querySelector('[data-fajl="9"] [data-otvori]')?.getAttribute('href')).toBe('/nalog/predmet/3/materijal/9');
+    expect(prvi.querySelector('[data-fajl="9"] [data-otvori]')?.getAttribute('href')).toBe('/student/3/materijal/9');
     expect(prvi.querySelector('[data-fajl="9"] [data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/9');
     expect(prvi.querySelectorAll('[data-otvori]')).toHaveLength(1);
     expect(prvi.querySelector('[data-fajl="7"] [data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/7');
@@ -166,13 +169,13 @@ describe('PredmetPage', () => {
     expect(el().querySelector('[data-fajl]')).toBeNull();
     expect(el().querySelector('[data-broj-fajlova]')).toBeNull();
     expect(el().querySelector('[data-prezentacija="4"]')).not.toBeNull();
-    fixture.componentRef.setInput('deo', 'ispiti');
+    fixture.componentRef.setInput('odeljak', 'ispiti');
     await stabilno();
     expect(el().querySelector('[data-nema-ispita]')?.textContent).toBe('Ovde će biti priprema za kolokvijume i ispite kad je nastavnik objavi.');
   });
 
   it('Ispiti: kartica po pripremi, predstojeći po datumu pa bez datuma, pa „Prošli ispiti”; održana priprema nije pod Časovima', async () => {
-    await otvori(null, '3', 'ispiti');
+    await otvori('ispiti');
     http.expectOne(PREDMETI).flush([PREDMET]);
     await stabilno();
     http.expectOne(`${P}/prezentacije`).flush([
@@ -211,27 +214,27 @@ describe('PredmetPage', () => {
     expect(kol.textContent).toContain('Priprema za 1. kolokvijum');
     const velika = [...kol.querySelectorAll('[data-otvori-veliko]')];
     expect(velika.map(a => a.getAttribute('href'))).toEqual([
-      '/nalog/predmet/3/materijal/31?deo=ispiti', '/nalog/predmet/3/materijal/32?deo=ispiti']);
+      '/student/3/materijal/31?deo=ispiti', '/student/3/materijal/32?deo=ispiti']);
     expect(velika[0].textContent).toContain('Skripta');
     expect(velika[0].textContent).not.toContain('.html');
     // HTML nije i u spisku; PDF je u spisku sa Preuzmi
     expect(kol.querySelector('[data-fajl="31"]')).toBeNull();
     expect(kol.querySelector('[data-fajl="33"] [data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/33');
-    expect(kol.querySelector('[data-prezentacija="19"]')?.getAttribute('href')).toBe('/nalog/prezentacija/19');
+    expect(kol.querySelector('[data-prezentacija="19"]')?.getAttribute('href')).toBe('/student/prezentacija/19');
     // neodržana priprema: fajlovi da, „Pogledaj prezentaciju” ne
     expect(kartice[2].querySelector('[data-otvori-veliko="41"]')).not.toBeNull();
     expect(kartice[2].querySelector('[data-prezentacija]')).toBeNull();
 
-    fixture.componentRef.setInput('deo', null);
+    fixture.componentRef.setInput('odeljak', null);
     await stabilno();
     expect([...el().querySelectorAll<HTMLElement>('[data-cas]')].map(r => r.dataset['cas'])).toEqual(['4']);
   });
 
-  it('nepoznat ?deo= je Časovi (bez navigacije); Ispiti bez predstojećeg nemaju tačku', async () => {
+  it('Ispiti bez predstojećeg nemaju tačku; adresa je kanonska pa nema navigacije', async () => {
     const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/student/3');
     const navigacija = vi.spyOn(router, 'navigateByUrl');
-    const navigacija2 = vi.spyOn(router, 'navigate');
-    await otvori(null, '3', 'kolokvijum');
+    await otvori();
     http.expectOne(PREDMETI).flush([PREDMET]);
     await stabilno();
     http.expectOne(`${P}/prezentacije`).flush([
@@ -244,7 +247,51 @@ describe('PredmetPage', () => {
     expect(el().querySelector('[data-nema-casova]')?.textContent).toContain('Prezentacija se pojavi ovde posle časa');
     expect(dugme('ispiti').querySelector('[data-tacka-ispita]')).toBeNull();
     expect(navigacija).not.toHaveBeenCalled();
-    expect(navigacija2).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['3', null, '/student/3', '/student/uupr'],
+    ['UuPr', 'casovi', '/student/UuPr/casovi', '/student/uupr'],
+    ['3', 'ispiti', '/student/3/ispiti', '/student/uupr/ispiti'],
+  ] as const)('šifra u adresi (spec 4.1): /student/%s/%s se zamenjuje kanonskom (replaceUrl), bez novog učitavanja', async (seg, odeljak, url, cilj) => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue(url);
+    const navigacija = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    await otvori(odeljak, seg);
+    http.expectOne(PREDMETI).flush([SA_SIFROM]);
+    await stabilno();
+    expect(navigacija).toHaveBeenCalledTimes(1);
+    const [stablo, opcije] = navigacija.mock.calls[0];
+    expect(router.serializeUrl(stablo as never)).toBe(cilj);
+    expect(opcije).toEqual({ replaceUrl: true });
+    // kanonski segment iste strane ne traži predmet ni kartice ponovo
+    fixture.componentRef.setInput('predmet', 'uupr');
+    fixture.componentRef.setInput('odeljak', odeljak === 'casovi' ? null : odeljak);
+    await stabilno();
+    http.expectNone(PREDMETI);
+    http.match(() => true).forEach(r => r.flush([]));
+    await stabilno();
+  });
+
+  it('šifra koje student nema (ni posle svežeg spiska): "Predmet nije pronađen."', async () => {
+    TestBed.inject(PredmetiStudenta).zaboravi();
+    await otvori(null, 'fizi');
+    http.expectOne(PREDMETI).flush([SA_SIFROM]);
+    await stabilno();
+    expect(el().querySelector('[data-nema]')).not.toBeNull();
+  });
+
+  it('zapamćen spisak bez tražene šifre (upravo dodata): pita server još jednom', async () => {
+    const predmeti = TestBed.inject(PredmetiStudenta);
+    predmeti.osvezi().subscribe();
+    http.expectOne(PREDMETI).flush([PREDMET]);
+    await otvori(null, 'uupr');
+    http.expectOne(PREDMETI).flush([SA_SIFROM]);
+    await stabilno();
+    expect(el().querySelector('[data-nema]')).toBeNull();
+    expect(el().querySelector('h1')?.textContent).toContain('Uvod u primenu računara');
+    http.match(() => true).forEach(r => r.flush([]));
+    await stabilno();
   });
 
   it('Istorija: prisustvo (bez bodova) i moji zadaci sa časa sa "Vežbaj ovaj tip"', async () => {
@@ -263,7 +310,7 @@ describe('PredmetPage', () => {
     const moj = el().querySelector('[data-moj-zadatak="8"]')!;
     expect(moj.textContent).toContain('45');
     expect(moj.querySelector('[data-tacno]')).toBeNull();
-    expect(moj.querySelector('[data-vezbaj]')?.getAttribute('href')).toBe('/nalog/predmet/3/vezbanje/5');
+    expect(moj.querySelector('[data-vezbaj]')?.getAttribute('href')).toBe('/student/3/vezbanje/5');
     [...moj.querySelectorAll('button')].find(b => b.textContent?.includes('Prikaži rešenje'))!.click();
     fixture.detectChanges();
     expect(moj.querySelector('[data-tacno]')?.textContent).toContain('45');
@@ -312,12 +359,13 @@ describe('PredmetPage', () => {
     expect(el().querySelector('[data-nema]')).not.toBeNull();
 
     fixture.destroy();
+    TestBed.inject(PredmetiStudenta).zaboravi();
     const router = TestBed.inject(Router);
-    vi.spyOn(router, 'url', 'get').mockReturnValue('/nalog/predmet/3?k=ocena');
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/student/3/ocena');
     const navigacija = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     await otvori('ocena');
     http.expectOne(PREDMETI).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
     await stabilno();
-    expect(navigacija).toHaveBeenCalledExactlyOnceWith('nalog?nazad=nalog/predmet/3?k=ocena');
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student?nazad=student/3/ocena');
   });
 });

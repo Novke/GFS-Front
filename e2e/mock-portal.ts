@@ -102,6 +102,10 @@ export const ZAGLAVLJA_PRIKAZA: Record<string, string> = {
 
 /** Predmet sa časovima, otvorenim tipovima i neobjavljenom ocenom; drugi predmet ima objavljenu ocenu. */
 export const PREDMET = 1;
+/** Šifra predmeta {@link PREDMET} (spec šifre predmeta): adresa `/student/pug`. {@link PREDMET_OCENA} nema šifru (`/student/2`). */
+export const SIFRA = 'PUG';
+/** Kanonska adresa predmeta {@link PREDMET} na nalogu. */
+export const ADRESA_PREDMETA = '/student/pug';
 export const PREDMET_OCENA = 2;
 export const PREZENTACIJA = 7;
 /** Tip sa poljem broja (★ 1, ★★ 2, ★★★ 0); drugi je rad na papiru. */
@@ -117,7 +121,7 @@ const POLJE_BROJA: PoljeZadatka = {
 
 function predmeti(): PredmetStudenta[] {
   return [
-    { id: PREDMET, naziv: 'Programiranje u građevinarstvu', prisutan: 2, predavanja: 3, tipovaZaVezbanje: 2, ocenaObjavljena: false },
+    { id: PREDMET, naziv: 'Programiranje u građevinarstvu', prisutan: 2, predavanja: 3, tipovaZaVezbanje: 2, ocenaObjavljena: false, sifra: SIFRA },
     { id: PREDMET_OCENA, naziv: 'Primenjena informatika', prisutan: 1, predavanja: 1, tipovaZaVezbanje: 0, ocenaObjavljena: true },
   ];
 }
@@ -232,12 +236,12 @@ const JAVNI_KLJUC = 'BB' + 'A'.repeat(85);
 
 /** Stavke zvona, od najnovije: obavezna (otkazan čas) i dve koje student može da isključi. */
 const ZVONO: StavkaZvona[] = [
-  { id: 3, vrsta: 'OTKAZAN_CAS', naslov: 'Čas je otkazan', tekst: 'Osnove računarstva, pet 30.10. u 10:15.', putanja: 'nalog',
+  { id: 3, vrsta: 'OTKAZAN_CAS', naslov: 'Čas je otkazan', tekst: 'Osnove računarstva, pet 30.10. u 10:15.', putanja: 'student',
     kreirano: '2026-10-29T17:05:00' },
   { id: 2, vrsta: 'OCENE', naslov: 'Ocene su objavljene', tekst: 'Osnove računarstva: pogledaj predlog ocene.',
     putanja: `nalog/predmet/${PREDMET}`, kreirano: '2026-10-28T12:00:00' },
   { id: 1, vrsta: 'POSLE_CASA', naslov: 'Posle časa', tekst: 'Prezentacija i tvoji zadaci su u predmetu.',
-    putanja: `nalog/predmet/${PREDMET}`, kreirano: '2026-10-27T13:40:00' },
+    putanja: `student/predmet/${PREDMET}`, kreirano: '2026-10-27T13:40:00' },
 ];
 
 export class MockPortal {

@@ -127,7 +127,7 @@ describe('PredavanjeProjektor', () => {
     f.detectChanges();
     await vi.advanceTimersByTimeAsync(0);
     const link = linkCekiranja('5.AAAAAAAAAAAAAAAAAAAAAA');
-    expect(link).toMatch(/\/nalog\/cas\/5\.A{22}$/);
+    expect(link).toMatch(/\/student\/cas\/5\.A{22}$/);
     expect(qrTekst(f)).toBe('QR kod: ' + link);
     expect(el(f).querySelector('[data-adresa-cekiranja]')?.textContent?.trim()).toBe(link);
     expect(el(f).querySelector('[data-cekirano]')?.textContent?.trim()).toBe('Čekirano: 2');

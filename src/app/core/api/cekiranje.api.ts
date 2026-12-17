@@ -30,9 +30,9 @@ export interface CekiranjeInfo {
   cekirani: CekiranStudent[];
 }
 
-/** Adresa iz QR-a za čekiranje (javna ruta `nalog/cas/:token`), relativno na `<base href>`. Deli je i Uživo. */
+/** Adresa iz QR-a za čekiranje (javna ruta `student/cas/:token`), relativno na `<base href>`. Deli je i Uživo. */
 export function linkCekiranja(token: string, baseUri: string = document.baseURI): string {
-  return new URL('nalog/cas/' + token, baseUri).href;
+  return new URL('student/cas/' + token, baseUri).href;
 }
 
 const tiho = new HttpContext().set(LOCAL_ERRORS, true);

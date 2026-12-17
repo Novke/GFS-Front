@@ -20,7 +20,7 @@ import { FajloviTelefonComponent } from './fajlovi-telefon.component';
 import { ZadatakEkranComponent } from './zadatak-ekran.component';
 import { porukaUtisanja } from './utisanje';
 
-/** Posle kraja izvođenja (ili izbacivanja) telefon sa `?sa=cas` se ovoliko zadrži, pa se vrati na `/nalog/cas`. */
+/** Posle kraja izvođenja (ili izbacivanja) telefon sa `?sa=cas` se ovoliko zadrži, pa se vrati na `/student/cas`. */
 export const POVRATAK_NA_CAS_MS = 3_000;
 
 /**
@@ -45,7 +45,7 @@ export function tacnostUcesnika(l: LicnoStanje | null | undefined): string | nul
  * ostaje samo ulaz u blok (budžet statičkog zatvorenja, `e2e/lenji-formule.spec.ts`). Isto za ekran posle "Tačno"
  * (`app-ishod-ekran`: naslov ishoda, kod više tačnih spisak opcija sa stanjem, inače tačan odgovor; mesto); njegov chunk se
  * učita unapred u mirovanju čim je student u izvođenju (`@defer (on idle)` koji ništa ne crta), pa telefoni ne vuku chunk tek na "Tačno".
- * Sa `?sa=cas` (student je došao sa `/nalog/cas`): posle kraja ili izbacivanja se za {@link POVRATAK_NA_CAS_MS} vraća na
+ * Sa `?sa=cas` (student je došao sa `/student/cas`): posle kraja ili izbacivanja se za {@link POVRATAK_NA_CAS_MS} vraća na
  * čas (`replaceUrl`, završeno izvođenje ne ostaje u istoriji), gde čeka sledeću prezentaciju. Bodovano izvođenje bez
  * čekiranja (faza `cekiranje`) pokazuje samo poruku servera.
  * **Izađi** (zaglavlje) vodi na tab Čas (došao sa časa), Početnu naloga (prijavljen student) ili unos koda (gost). Kad
@@ -103,7 +103,7 @@ export function tacnostUcesnika(l: LicnoStanje | null | undefined): string | nul
         <div class="uz-st-sredina">
           <h1 class="uz-st-naslov">{{ s.info()?.naziv ?? 'Uživo' }}</h1>
           <p class="uz-st-tekst" role="alert" data-cekiranje>{{ s.greska() }}</p>
-          <a class="uz-st-dugme" routerLink="/nalog">Moj nalog</a>
+          <a class="uz-st-dugme" routerLink="/student">Moj nalog</a>
         </div>
       }
       @default {
@@ -298,7 +298,7 @@ export class UzivoStudentPage {
   private readonly zatvoriDetalje = viewChild<ElementRef<HTMLButtonElement>>('zatvoriDetalje');
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  /** `?sa=cas`: student je došao sa `/nalog/cas` (čekiranje), pa se tamo vraća posle kraja izvođenja. */
+  /** `?sa=cas`: student je došao sa `/student/cas` (čekiranje), pa se tamo vraća posle kraja izvođenja. */
   protected readonly saCasa = this.ruta.snapshot?.queryParamMap?.get('sa') === 'cas';
   protected readonly tacnost = computed(() => tacnostUcesnika(this.store.licno()));
   /** Red ispod imena: poeni (samo takmičenje) i tačnost, npr. `120 poena · Tačno 3 od 5`. */
@@ -312,7 +312,7 @@ export class UzivoStudentPage {
     effect(onCleanup => {
       const f = this.store.faza();
       if (!this.saCasa || (f !== 'kraj' && f !== 'izbacen')) return;
-      const t = setTimeout(() => void this.router.navigateByUrl('nalog/cas', { replaceUrl: true }), POVRATAK_NA_CAS_MS);
+      const t = setTimeout(() => void this.router.navigateByUrl('student/cas', { replaceUrl: true }), POVRATAK_NA_CAS_MS);
       onCleanup(() => clearTimeout(t));
     });
     this.ruta.paramMap.pipe(
@@ -336,9 +336,9 @@ export class UzivoStudentPage {
   /** Sa časa nazad na tab Čas (menja ovaj unos istorije), prijavljen student na Početnu, gost na unos koda. */
   protected izadji(): void {
     if (this.saCasa) {
-      void this.router.navigateByUrl('nalog/cas', { replaceUrl: true });
+      void this.router.navigateByUrl('student/cas', { replaceUrl: true });
     } else if (this.store.info()?.prijavljenStudent) {
-      void this.router.navigateByUrl('nalog/pocetna');
+      void this.router.navigateByUrl('student/pocetna');
     } else {
       void this.router.navigateByUrl(UzivoPutanje.uzivo);
     }

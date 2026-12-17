@@ -42,8 +42,8 @@ describe('TestPage na računaru', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
-          { path: 'nalog/test/:id', component: TestPage },
-          { path: 'nalog', component: Strana },
+          { path: 'student/test/:id', component: TestPage },
+          { path: 'student', component: Strana },
           { path: 'r', component: Strana },
         ], withComponentInputBinding()),
       ],
@@ -60,7 +60,7 @@ describe('TestPage na računaru', () => {
   });
 
   async function otvori(id: number, p: PolaganjeStudenta): Promise<void> {
-    await harness.navigateByUrl(`/nalog/test/${id}`);
+    await harness.navigateByUrl(`/student/test/${id}`);
     http.expectOne(`${K}/testovi/${id}`).flush(p);
     harness.detectChanges();
   }
@@ -101,7 +101,7 @@ describe('TestPage na računaru', () => {
     // i spisak otvorenih testova (ne oslanja se samo na `sledeci` servera)
     http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO'), naSpisku(12)]);
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/nalog/test/12');
+    expect(router.url).toBe('/student/test/12');
     http.expectOne(`${K}/testovi/12`).flush(polaganje({ testId: 12, naziv: 'Zadaci' }));
     harness.detectChanges();
     http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO'), naSpisku(12)]);
@@ -118,8 +118,8 @@ describe('TestPage na računaru', () => {
     // spisak ne nudi drugi test (ulaz zadataka još nije otvoren): strana ostaje
     http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO')]);
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/nalog/test/11');
-    await harness.navigateByUrl('/nalog/test/13');
+    expect(router.url).toBe('/student/test/11');
+    await harness.navigateByUrl('/student/test/13');
     http.expectOne(`${K}/testovi/13`).flush(polaganje({ testId: 13, faza: 'PREDATO', predato: '2026-12-09T11:00:00' }));
     harness.detectChanges();
     http.expectOne(`${K}/testovi`).flush([naSpisku(13, 'PREDATO')]);
@@ -144,7 +144,7 @@ describe('TestPage na računaru', () => {
 
   it('409 već na prvo čitanje (nova prijava računara = nov uređaj): „Nastavi na ovom računaru“ preuzima, strana nije prazna', async () => {
     localStorage.setItem('gfs-racunar', '1');
-    await harness.navigateByUrl('/nalog/test/17');
+    await harness.navigateByUrl('/student/test/17');
     http.expectOne(`${K}/testovi/17`).flush(drugiUredjaj, { status: 409, statusText: 'Conflict' });
     harness.detectChanges();
     const baner = document.querySelector('[data-drugi-uredjaj]');
@@ -169,7 +169,7 @@ describe('TestPage na računaru', () => {
     expect(document.querySelector('[data-sledeci]')?.textContent).toContain('Sledi: Teorija');
     http.expectOne(`${K}/testovi`).flush([naSpisku(15, 'PREDATO'), naSpisku(17, 'U_TOKU')]);
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/nalog/test/17');
+    expect(router.url).toBe('/student/test/17');
     http.expectOne(`${K}/testovi/17`).flush(drugiUredjaj, { status: 409, statusText: 'Conflict' });
     harness.detectChanges();
     // ništa od predatog testa 15 ne ostaje na ekranu; nudi se preuzimanje (polaganje 15 je imalo `racunar`)
@@ -213,7 +213,7 @@ describe('TestPage na računaru', () => {
     document.querySelector<HTMLButtonElement>('[data-odustani]')!.click();
     await vi.waitFor(() => expect(potvrde()).toHaveLength(0));
     http.expectNone(`${K}/odjava`);
-    expect(router.url).toBe('/nalog/test/11');
+    expect(router.url).toBe('/student/test/11');
     document.querySelector<HTMLButtonElement>('[data-odjavi]')!.click();
     await vi.waitFor(() => expect(potvrde()).toHaveLength(1));
     TestBed.tick();

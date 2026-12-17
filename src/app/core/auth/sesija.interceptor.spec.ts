@@ -33,7 +33,7 @@ describe('sesijaInterceptor', () => {
   let odgovorDijaloga: Subject<boolean>;
   let nesacuvano: number;
   let pustiNapustanje: boolean;
-  /** Čuvar rute `nalog` u ovom specu (da navigacija na javnu rutu može da traje dok stigne 401). */
+  /** Čuvar rute `student` u ovom specu (da navigacija na javnu rutu može da traje dok stigne 401). */
   let cuvarNaloga: () => boolean | Promise<boolean>;
 
   beforeEach(async () => {
@@ -54,7 +54,9 @@ describe('sesijaInterceptor', () => {
           { path: 'testovi', component: Prazna },
           { path: 'forma', component: Prazna, canDeactivate: [() => pustiNapustanje] },
           // javne rute (student na telefonu): nastavnički 401 ih nikad ne preusmerava
-          { path: 'nalog', component: Prazna, canActivate: [() => cuvarNaloga()] },
+          { path: 'student', component: Prazna, canActivate: [() => cuvarNaloga()] },
+          { path: 'student/uupr/ispiti', component: Prazna },
+          { path: 'nalog', component: Prazna },
           { path: 'upis/:token', component: Prazna },
           { path: 'uzivo', component: Prazna },
           { path: 'uzivo/:kod', component: Prazna },
@@ -120,7 +122,7 @@ describe('sesijaInterceptor', () => {
     expect(router.url).toBe('/studenti?q=ana');
   });
 
-  it.each(['/nalog', '/nalog?nazad=uzivo%2FABC123', '/upis/abc', '/uzivo', '/uzivo/123456'])(
+  it.each(['/student', '/student?nazad=uzivo%2FABC123', '/student/uupr/ispiti', '/nalog', '/upis/abc', '/uzivo', '/uzivo/123456'])(
     'zakasneli 401 nastavničkog API-ja na javnoj ruti %s: bez navigacije (sesija se samo poništi)',
     async url => {
       await router.navigateByUrl(url);
@@ -134,17 +136,17 @@ describe('sesijaInterceptor', () => {
     },
   );
 
-  it('401 stigne dok navigacija ka javnoj ruti (/nalog) još traje: navigacija se ne prekida', async () => {
+  it('401 stigne dok navigacija ka javnoj ruti (/student) još traje: navigacija se ne prekida', async () => {
     let pusti!: (v: boolean) => void;
     cuvarNaloga = () => new Promise<boolean>(r => (pusti = r));
-    const kaNalogu = router.navigateByUrl('/nalog');
+    const kaNalogu = router.navigateByUrl('/student');
     await smiri();
     odbij('api/obavestenja/broj');
     await smiri();
     pusti(true);
     expect(await kaNalogu).toBe(true);
     await smiri();
-    expect(router.url).toBe('/nalog');
+    expect(router.url).toBe('/student');
   });
 
   it('ostale greške (403, 500, mreža) i zahtevi van api/ ne preusmeravaju', async () => {

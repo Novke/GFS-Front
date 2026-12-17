@@ -1,7 +1,7 @@
 {
   "predmeti": [
-    { "id": 1, "naziv": "Programiranje u građevinarstvu" },
-    { "id": 2, "naziv": "Primenjena informatika" }
+    { "id": 1, "naziv": "Programiranje u građevinarstvu", "sifra": "PUG" },
+    { "id": 2, "naziv": "Primenjena informatika", "sifra": null }
   ],
   "tipoviTesta": [
     { "id": 1, "naziv": "Kolokvijum 1", "predmetId": 1, "aktivan": true },

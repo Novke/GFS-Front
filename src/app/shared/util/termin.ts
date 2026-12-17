@@ -1,6 +1,6 @@
 /**
  * Prikaz termina rasporeda (spec najave odsustva): dan u nedelji, kratak datum i vreme bloka. Bez uvoza (koristi ga i javna
- * ruta `/nalog`, preko allow-liste `gfs/javna-ruta-uvozi`), bez `Date` parsiranja kroz UTC: `2026-11-04` se čita ručno.
+ * ruta `/student`, preko allow-liste `gfs/javna-ruta-uvozi`), bez `Date` parsiranja kroz UTC: `2026-11-04` se čita ručno.
  */
 
 /** ISO dan u nedelji (1 = ponedeljak ... 7 = nedelja) -> naziv; indeks 0 je prazan. */

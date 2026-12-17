@@ -5,7 +5,7 @@ import { EMPTY, expand, Observable, reduce } from 'rxjs';
 import { LOCAL_ERRORS } from '../../../core/api/api-error';
 import { API_URL } from '../../../core/api/api-url';
 import { Strana } from '../../../shared/models/strana';
-import { CreatePredmetCmd, CreateTipTestaCmd, PredmetInfo, TipTestaInfo, UpdateTipTestaCmd } from './predmeti.models';
+import { CreatePredmetCmd, CreateTipTestaCmd, PredmetInfo, SifraPredmetaCmd, TipTestaInfo, UpdateTipTestaCmd } from './predmeti.models';
 import type { OpcijeZahteva } from '../../../core/api/opcije-zahteva';
 
 /** Najveća strana koju backend daje (`size` ≤ 100). */
@@ -49,6 +49,14 @@ export class PredmetiApi {
   /** `POST predmeti`. */
   create(cmd: CreatePredmetCmd, o: OpcijeZahteva = {}): Observable<PredmetInfo> {
     return this.http.post<PredmetInfo>(`${API_URL}/predmeti`, cmd, { context: this.kontekst(o) });
+  }
+
+  /**
+   * `PATCH predmeti/{id}/sifra`: dodaje ili menja šifru (studenti tada vide `/student/<šifra>`). 400 oblik ili rezervisana reč,
+   * 409 zauzeta (`reason` za polje).
+   */
+  sifra(id: number, cmd: SifraPredmetaCmd, o: OpcijeZahteva = {}): Observable<PredmetInfo> {
+    return this.http.patch<PredmetInfo>(`${API_URL}/predmeti/${id}/sifra`, cmd, { context: this.kontekst(o) });
   }
 
   /**

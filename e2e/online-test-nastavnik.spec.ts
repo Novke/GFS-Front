@@ -36,7 +36,21 @@ function bankaTesta(mock: MockApi): void {
   });
 }
 
+/**
+ * Ljuska skroluje `mat-sidenav-content`, ne prozor, pa `window.scrollTo` tu ne radi ništa. Posle skupljanja sadržaja
+ * skrol ostaje na kraju, a koliko je dugme ispod lepljive trake zavisi od visine sadržaja u tom trenutku; axe
+ * (`target-size`) tada broji traku kao zaklon. Zato se strana pre provere vraća na vrh i čeka da se skrol smiri.
+ */
+async function naVrh(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.querySelector('mat-sidenav-content')?.scrollTo(0, 0);
+  });
+  await expect.poll(() => page.evaluate(() => (document.querySelector('mat-sidenav-content')?.scrollTop ?? 0) + window.scrollY)).toBe(0);
+}
+
 async function bezOzbiljnihKrsenja(page: Page): Promise<void> {
+  await naVrh(page);
   await expect
     .poll(() => page.evaluate(() => document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).length), { timeout: 5_000 })
     .toBe(0);
@@ -200,7 +214,7 @@ test.describe('online test: nastavnik', () => {
     await expect(red.locator('[data-meni-reda]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // N5: spisak je prvi, „Potvrdi“ se vidi na prvom ekranu; podešavanja su ispod spiska i skupljena
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await naVrh(page);
     const potvrdi = await red.locator('[data-potvrdi-identitet]').boundingBox();
     expect(potvrdi!.y + potvrdi!.height).toBeLessThanOrEqual(740);
     const sklopljena = page.locator('[data-podesavanja-sklopljena]');

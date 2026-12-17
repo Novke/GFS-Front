@@ -13,6 +13,7 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { StudentJa } from '../data-access/nalog.models';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { putanjaPrijave, status } from '../data-access/portal.pravila';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 import { NalogPregled } from '../ui/nalog-pregled.component';
 import { InstalacijaKartica } from '../ui/instalacija-kartica.component';
@@ -23,8 +24,8 @@ import { StaGfsBelezi } from '../ui/sta-gfs-belezi.component';
 const uredjaja = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'uređaj' : 'uređaja'}`;
 
 /**
- * Tab **Ja** (`/nalog/ja`, spec studentskog dela 12.5): `GET api/public/nalog/ja` (ime, indeks, grupa i generacija, maska
- * mejla, uređaji, Moodle), "Odjavi se" i "Odjavi sve uređaje" (uz potvrdu). Posle odjave strana prijave (`/nalog`) sa
+ * Tab **Ja** (`/student/ja`, spec studentskog dela 12.5): `GET api/public/nalog/ja` (ime, indeks, grupa i generacija, maska
+ * mejla, uređaji, Moodle), "Odjavi se" i "Odjavi sve uređaje" (uz potvrdu). Posle odjave strana prijave (`/student`) sa
  * porukom kroz stanje istorije; polje indeksa je tamo prazno (zajednički računar). 401 vodi na prijavu sa povratkom ovde;
  * 401 na odjavi znači da sesije već nema (za odjavu uspeh). Ispod profila kartica "Obaveštenja" (push na ovom uređaju,
  * prekidači po vrsti i mejl o otkazanom času, `PodesavanjaObavestenja`, sama učitava i čuva) i "Aplikacija na telefonu"
@@ -73,6 +74,7 @@ export class JaPage {
 
   protected readonly ja = signal<StudentJa | null>(null);
   private readonly sesija = inject(SesijaStudenta);
+  private readonly predmeti = inject(PredmetiStudenta);
   protected readonly greskaUcitavanja = signal<string | null>(null);
   protected readonly greska = signal<string | null>(null);
   protected readonly salje = signal(false);
@@ -159,6 +161,7 @@ export class JaPage {
   private odjavljen(poruka: string): void {
     this.ja.set(null);
     this.sesija.ja.set(null);
-    void this.router.navigateByUrl('nalog', { replaceUrl: true, state: { info: poruka } });
+    this.predmeti.zaboravi();
+    void this.router.navigateByUrl('student', { replaceUrl: true, state: { info: poruka } });
   }
 }

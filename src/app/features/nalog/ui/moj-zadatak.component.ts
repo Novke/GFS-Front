@@ -60,8 +60,8 @@ import { DatumPipe } from '../../../shared/util/datum.pipe';
             {{ resenje() ? 'Sakrij rešenje' : 'Prikaži rešenje' }}
           </button>
         }
-        @if (z.vezbanjeOtvoreno && z.tipId !== null && predmetId() !== null) {
-          <a class="dugme" [routerLink]="['/nalog/predmet', predmetId(), 'vezbanje', z.tipId]" data-vezbaj>Vežbaj ovaj tip</a>
+        @if (z.vezbanjeOtvoreno && z.tipId !== null && predmet(); as adresa) {
+          <a class="dugme" [routerLink]="[adresa, 'vezbanje', z.tipId]" data-vezbaj>Vežbaj ovaj tip</a>
         }
       </div>
       @if (resenje() && z.resenjeSvgId; as r) {
@@ -95,7 +95,8 @@ import { DatumPipe } from '../../../shared/util/datum.pipe';
 export class MojZadatakKartica {
   readonly zadatak = input.required<MojZadatak>();
   /** Predmet za "Vežbaj ovaj tip" (`null` = bez dugmeta). */
-  readonly predmetId = input<number | null>(null);
+  /** Adresa predmeta na nalogu (`/student/uupr`) za „Vežbaj ovaj tip“; `null` = bez dugmeta. */
+  readonly predmet = input<string | null>(null);
   /** Prezentacija, slajd i datum iznad zadatka (Istorija); u pregledu prezentacije to već piše iznad. */
   readonly prikaziIzvor = input(true);
 

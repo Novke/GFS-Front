@@ -7,7 +7,7 @@ import { API_URL } from '../../../core/api/api-url';
 import { IndeksIGodina, KodOdgovor, OdjavaSvudaOdgovor, PomocOdgovor, PovezivanjeOdgovor, StanjeNaloga, StudentJa } from './nalog.models';
 
 /**
- * Jedini API javnih ruta `/nalog` i `/nalog/moodle` (student na telefonu, bez sesije nastavnika): samo `api/public/nalog/*` i
+ * Jedini API javnih ruta `/student` i `/student/moodle` (student na telefonu, bez sesije nastavnika): samo `api/public/nalog/*` i
  * `api/public/lti/povezi` i `api/public/lti/povezivanje`. Svaki drugi `/api/*` je zaključan (401 bi studentu otvorio dijalog za lozinku), zato ovde nema
  * ničeg drugog. Greške prikazuje sama stranica (`LOCAL_ERRORS`), nikad nastavnički snackbar.
  */

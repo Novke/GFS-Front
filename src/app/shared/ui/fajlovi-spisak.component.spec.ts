@@ -56,14 +56,14 @@ describe('FajloviSpisakComponent', () => {
     fixture = TestBed.createComponent(FajloviSpisakComponent);
     fixture.componentRef.setInput('fajlovi', [...FAJLOVI, { id: 7, naziv: 'Kako se radi.html', vrsta: 'HTML', velicina: 2048 }]);
     fixture.componentRef.setInput('hrefZa', (f: FajlKratko) => `api/public/nalog/fajlovi/${f.id}`);
-    fixture.componentRef.setInput('otvoriZa', (f: FajlKratko) => `/nalog/predmet/3/materijal/${f.id}`);
+    fixture.componentRef.setInput('otvoriZa', (f: FajlKratko) => `/student/predmet/3/materijal/${f.id}`);
     fixture.detectChanges();
 
     const html = el().querySelector('[data-fajl="7"]')!;
     expect(html.textContent).toContain('HTML · 2 KB');
     const otvori = html.querySelector<HTMLAnchorElement>('[data-otvori]')!;
     expect(otvori.textContent).toContain('Otvori');
-    expect(otvori.getAttribute('href')).toBe('/nalog/predmet/3/materijal/7');
+    expect(otvori.getAttribute('href')).toBe('/student/predmet/3/materijal/7');
     expect(otvori.hasAttribute('download')).toBe(false);
     expect(otvori.classList).toContain('fs-dugme--glavno');
     const preuzmi = html.querySelector<HTMLAnchorElement>('[data-preuzmi]')!;
@@ -88,6 +88,6 @@ describe('FajloviSpisakComponent', () => {
     expect(el().querySelector('[data-mejl]')).toBeNull();
     const a = el().querySelector('[data-fajl="5"] [data-prijava]')!;
     expect(a.textContent).toContain('Prijavi se da ti pošaljemo fajl');
-    expect(a.getAttribute('href')).toBe('/nalog?nazad=uzivo%2F123456');
+    expect(a.getAttribute('href')).toBe('/student?nazad=uzivo%2F123456');
   });
 });

@@ -4,12 +4,15 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { TemaVezbanja, ZadatakVezbanja } from '../data-access/portal.models';
+import type { PredmetStudenta, TemaVezbanja, ZadatakVezbanja } from '../data-access/portal.models';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { SazetakPosete, UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { VezbanjePage } from './vezbanje.page';
 
+const PREDMETI = 'api/public/nalog/predmeti';
 const STABLO = 'api/public/nalog/predmeti/3/vezbanje';
+const PREDMET: PredmetStudenta = { id: 3, naziv: 'Uvod', prisutan: 1, predavanja: 1, tipovaZaVezbanje: 1, ocenaObjavljena: false, sifra: 'UUPR' };
 const NOVI = 'api/public/nalog/vezbanje';
 
 const TEME: TemaVezbanja[] = [{
@@ -37,9 +40,12 @@ describe('VezbanjePage', () => {
     fixture.detectChanges();
   }
 
+  /** Strana kao iz rute `/student/uupr/vezbanje/:tipId`; spisak predmeta je već zapamćen (tab Predmeti ili strana predmeta). */
   async function otvori(tipId = '5', nivo: string | null = null): Promise<void> {
+    TestBed.inject(PredmetiStudenta).osvezi().subscribe();
+    http.expectOne(PREDMETI).flush([PREDMET]);
     fixture = TestBed.createComponent(VezbanjePage);
-    fixture.componentRef.setInput('id', '3');
+    fixture.componentRef.setInput('predmet', 'uupr');
     fixture.componentRef.setInput('tipId', tipId);
     fixture.componentRef.setInput('nivo', nivo);
     fixture.detectChanges();
@@ -57,6 +63,7 @@ describe('VezbanjePage', () => {
     });
     http = TestBed.inject(HttpTestingController);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -73,6 +80,9 @@ describe('VezbanjePage', () => {
     req.flush(ZADATAK);
     await stabilno();
     expect(el().querySelector('h2')?.textContent).toBe('Binarni u dekadni');
+    // povratak i kanonska adresa sa šifrom predmeta (spec šifre 4.1)
+    expect(el().querySelector('a.nazad')?.getAttribute('href')).toBe('/student/uupr');
+    expect(TestBed.inject(Router).navigateByUrl).toHaveBeenCalledWith(expect.anything(), { replaceUrl: true });
     expect(el().querySelector('[data-ucinak]')?.textContent).toContain('3 od 4 tačno');
     expect(el().querySelector<HTMLButtonElement>('[data-nivo="3"]')!.disabled).toBe(true);
     expect(el().querySelector('img[data-svg="zadatak"]')).not.toBeNull();

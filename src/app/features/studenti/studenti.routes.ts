@@ -6,7 +6,7 @@ import { putanjaSaId } from '../../core/route-matchers';
 /**
  * Rute studenata (deca rute `studenti` u `app.routes.ts`, koja daje naslov i mrvice "Ljudi > Studenti"): lista, profil sa
  * tabovima kao child rutama i student na predmetu. Id u putanji mora biti broj (`putanjaSaId`), inače 404; `/studenti/:id`
- * ide na tab Pregled. Stari linkovi `student/:id` i `student/:s/predmet/:p` se preusmeravaju u `legacy-redirects.ts`.
+ * ide na tab Pregled. Stari linkovi `student/:id` i `student/:s/predmet/:p` više ne postoje: `/student` je od 2026-12 studentski deo.
  */
 export const STUDENTI_RUTE: Route[] = [
   {

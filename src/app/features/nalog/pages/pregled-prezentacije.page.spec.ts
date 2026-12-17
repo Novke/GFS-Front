@@ -93,7 +93,7 @@ describe('PregledPrezentacijePage', () => {
     await stabilno();
     const odeljak = el().querySelector('[data-fajlovi]')!;
     expect(odeljak.textContent).toContain('Zadaci.docx');
-    expect(odeljak.querySelector('[data-fajl="9"] [data-otvori]')?.getAttribute('href')).toBe('/nalog/predmet/3/materijal/9');
+    expect(odeljak.querySelector('[data-fajl="9"] [data-otvori]')?.getAttribute('href')).toBe('/student/3/materijal/9');
     expect(odeljak.querySelector('[data-fajl="7"] [data-otvori]')).toBeNull();
     expect(odeljak.compareDocumentPosition(el().querySelector('li.slajd')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(odeljak.querySelector('[data-preuzmi]')?.getAttribute('href')).toBe('api/public/nalog/fajlovi/7');
@@ -151,7 +151,7 @@ describe('PregledPrezentacijePage', () => {
     const z = el().querySelector('[data-slajd="32"]')!;
     expect(z.textContent).toContain('Tip: Binarni u dekadni');
     expect(z.textContent).toContain('Na ovom slajdu nisi dobio zadatak.');
-    expect(z.querySelector('[data-vezbaj]')?.getAttribute('href')).toBe('/nalog/predmet/3/vezbanje/5');
+    expect(z.querySelector('[data-vezbaj]')?.getAttribute('href')).toBe('/student/3/vezbanje/5');
     expect(z.querySelector('app-zadatak-prikaz')).toBeNull();
   });
 

@@ -7,10 +7,10 @@ import { LOCAL_ERRORS } from './api-error';
 import { CekiranjeApi, linkCekiranja } from './cekiranje.api';
 
 describe('linkCekiranja', () => {
-  it('javna ruta nalog/cas/<token> relativno na <base href>', () => {
-    expect(linkCekiranja('5.AAAAAAAAAAAAAAAAAAAAAA', 'https://gfs.trif.rs/')).toBe('https://gfs.trif.rs/nalog/cas/5.AAAAAAAAAAAAAAAAAAAAAA');
-    expect(linkCekiranja('17.b-_cdefghijklmnopqrstu', 'https://gfs.dev.trif.rs/')).toBe('https://gfs.dev.trif.rs/nalog/cas/17.b-_cdefghijklmnopqrstu');
-    expect(linkCekiranja('5.x', 'http://novica-dev/gfs/')).toBe('http://novica-dev/gfs/nalog/cas/5.x');
+  it('javna ruta student/cas/<token> relativno na <base href>', () => {
+    expect(linkCekiranja('5.AAAAAAAAAAAAAAAAAAAAAA', 'https://gfs.trif.rs/')).toBe('https://gfs.trif.rs/student/cas/5.AAAAAAAAAAAAAAAAAAAAAA');
+    expect(linkCekiranja('17.b-_cdefghijklmnopqrstu', 'https://gfs.dev.trif.rs/')).toBe('https://gfs.dev.trif.rs/student/cas/17.b-_cdefghijklmnopqrstu');
+    expect(linkCekiranja('5.x', 'http://novica-dev/gfs/')).toBe('http://novica-dev/gfs/student/cas/5.x');
   });
 });
 

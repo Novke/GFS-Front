@@ -45,7 +45,7 @@ test.describe('brza anketa: student na telefonu', () => {
   test('tab Čas: list iskače, dodir glasa, promena glasa; pokazan rezultat je kartica', async ({ page, mock, javnaMreza }) => {
     naCasu(mock);
     const id = mock.ankete.otvori({ predavanjeId: 1 });
-    await page.goto('nalog/cas');
+    await page.goto('student/cas');
     await expect(page.locator('[data-na-casu]')).toContainText('Prisutan si');
 
     await expect(list(page).getByRole('heading', { level: 2 })).toHaveText('Da li vam treba pauza?');
@@ -93,7 +93,7 @@ test.describe('brza anketa: student na telefonu', () => {
     // anketa na času tuđeg predavanja (grupa AR-2025): nije za ovog studenta, pa je nema ni u listu ni u kartici
     mock.ankete.otvori({ predavanjeId: 4, grupaId: 2, pitanje: 'Tuđa anketa?' });
 
-    await page.goto('nalog/pocetna');
+    await page.goto('student/pocetna');
     await expect(list(page).getByRole('heading', { level: 2 })).toHaveText('Kolokvijum 1: koji datum vam odgovara?');
     await expect(list(page)).toContainText('cela grupa');
     await list(page).locator('[data-anketa-skloni]').tap();
@@ -146,7 +146,7 @@ test.describe('brza anketa: student na telefonu', () => {
       };
     }, url => javnaMreza.ws.push(new URL(url).pathname));
 
-    await page.goto('nalog/cas');
+    await page.goto('student/cas');
     await expect(page).toHaveURL(/\/uzivo\/123456\?sa=cas$/);
     await expect(page.getByText('Čekamo početak')).toBeVisible();
     await expect(list(page)).toHaveCount(0);

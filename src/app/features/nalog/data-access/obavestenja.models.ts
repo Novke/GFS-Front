@@ -1,6 +1,6 @@
 /**
  * Vrste u zvonu studenta (spec „Aplikacija i obaveštenja“ 6.8); podsetnik dan pre časa u zvono ne ide. `ANKETA`: brza
- * anketa za celu grupu ("Glasaj do ...", putanja `nalog/pocetna`); anketa na času ne ide u zvono.
+ * anketa za celu grupu ("Glasaj do ...", putanja `student/pocetna`); anketa na času ne ide u zvono.
  */
 export type VrstaObavestenjaStudenta = 'OTKAZAN_CAS' | 'ODRZAVA_SE' | 'OCENE' | 'POSLE_CASA' | 'ANKETA';
 
@@ -10,7 +10,7 @@ export interface StavkaZvona {
   vrsta: VrstaObavestenjaStudenta;
   naslov: string;
   tekst: string;
-  /** Relativna prema korenu aplikacije, kao u push poruci (`nalog/cas`, `nalog/predmet/7`...). */
+  /** Relativna prema korenu aplikacije, kao u push poruci (`student/cas`, `student/predmet/7`...). */
   putanja: string;
   /** ISO, lokalno vreme servera. */
   kreirano: string;

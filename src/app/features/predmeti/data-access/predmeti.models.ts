@@ -9,9 +9,15 @@ import type { TestListItem } from '../../../core/api/testovi.models';
 
 export type { GrupaInfo, PredmetInfo, TipTestaInfo } from '../../../core/api/reference.api';
 
-/** `CreatePredmetCmd` (`POST predmeti`). */
+/** `CreatePredmetCmd` (`POST predmeti`): šifra je obavezna (kanonski oblik, `shared/util/sifra-predmeta`). */
 export interface CreatePredmetCmd {
   naziv: string;
+  sifra: string;
+}
+
+/** `SifraPredmetaCmd` (`PATCH predmeti/{id}/sifra`): ključ obavezan, šifra se menja, ne briše. */
+export interface SifraPredmetaCmd {
+  sifra: string;
 }
 
 /** `CreateTipTestaCmd` (`POST test/tip`): naziv bar 2 znaka; nov tip je aktivan. */

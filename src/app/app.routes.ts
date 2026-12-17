@@ -1,4 +1,5 @@
-import { Route, Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { RedirectFunction, Route, Router, Routes } from '@angular/router';
 
 import { nastavnikGuard } from './core/auth/nastavnik.guard';
 import { Mrvica, MrviceFn } from './core/layout/breadcrumbs';
@@ -7,7 +8,7 @@ import { NotFound } from './core/layout/not-found';
 import { ProjectorLayout } from './core/layout/projector-layout';
 import { PublicLayout } from './core/layout/public-layout';
 import { Shell } from './core/layout/shell';
-import { neprazanParametar, putanjaSaId } from './core/route-matchers';
+import { neprazanParametar, prviSegment, putanjaSaId } from './core/route-matchers';
 import { DOMACI_RUTE } from './features/domaci/domaci.routes';
 import { GRUPE_RUTE } from './features/grupe/grupe.routes';
 import { legacyRedirects } from './features/legacy-redirects';
@@ -23,6 +24,15 @@ import { IZVODJENJA_RUTE, PREZENTACIJE_RUTE, UZIVO_JAVNE_RUTE } from './features
  * Svaka ruta ima `title` (TitleStrategy: "<naslov> · GFS") i `data.mrvice`; detalj sam postavlja svoju labelu
  * (`BreadcrumbService.postavi`). Id u putanji mora biti broj (`putanjaSaId`), inače 404.
  */
+
+/**
+ * Stari studentski deo `/nalog/...` (do 2026-12, spec šifre predmeta i adrese `/student`, 4.3): **zauvek** preusmerava na
+ * `/student/...` sa istim ostatkom putanje, upitom i hešom (`/nalog/cas` -> `/student/cas`, `/nalog?nazad=uzivo/AB12` ->
+ * `/student?nazad=uzivo/AB12`). Na stare adrese vode instalirane aplikacije sa keširanom ljuskom, poslata push obaveštenja, redovi
+ * zvona u bazi, mejlovi, odštampani i stari QR-ovi i obeleživači, pa se ovo nikad ne briše.
+ */
+export const naStudenta: RedirectFunction = ({ url, queryParams, fragment }) =>
+  inject(Router).createUrlTree(['/student', ...url.slice(1).map(s => s.path)], { queryParams, fragment: fragment ?? undefined });
 
 const mrvice = (fn: MrviceFn): Route['data'] => ({ mrvice: fn });
 const stalne = (...lista: Mrvica[]): Route['data'] => mrvice(() => lista);
@@ -171,10 +181,13 @@ export const routes: Routes = [
     children: UZIVO_JAVNE_RUTE,
   },
 
-  // Online test studenta (`nalog/test/:id`): ista pravila kao nalog (samo api/public/nalog/* i api/public/mediji/*), ali cela
+  // Stari `/nalog/...`: zauvek na `/student/...` (vidi `naStudenta`).
+  { matcher: prviSegment('nalog'), redirectTo: naStudenta },
+
+  // Online test studenta (`student/test/:id`): ista pravila kao nalog (samo api/public/nalog/* i api/public/mediji/*), ali cela
   // širina ekrana (spisak zadataka levo, zadatak desno), pa svoj `PublicLayout` sa `celaStrana`. Nebrojni id pada u nalog (404).
   {
-    matcher: putanjaSaId('nalog/test/:id'),
+    matcher: putanjaSaId('student/test/:id'),
     component: PublicLayout,
     data: { celaStrana: true },
     children: [{ path: '', title: 'Test', loadComponent: () => import('./features/nalog/pages/test.page').then(x => x.TestPage) }],
@@ -190,11 +203,12 @@ export const routes: Routes = [
     ],
   },
 
-  // Nalog studenta (telefon, bez sesije nastavnika i bez čuvara): samo assets/*, api/public/nalog/* i (nalog/moodle)
-  // api/public/lti/povezi i api/public/lti/povezivanje. Pogrešan link pod /nalog ostaje javni 404 u javnom layoutu (kao /upis).
-  // Tabela ruta je lenja (`loadChildren`, kao banka), da ne ide u početni paket (budžet 800 000 B, `e2e/lenji-editor.spec.ts`).
+  // Nalog studenta (`/student`, do 2026-12 `/nalog`; telefon, bez sesije nastavnika i bez čuvara): samo assets/*,
+  // api/public/nalog/* i (student/moodle) api/public/lti/povezi i api/public/lti/povezivanje. Pogrešan link pod /student
+  // ostaje javni 404 u javnom layoutu (kao /upis). Tabela ruta je lenja (`loadChildren`, kao banka), da ne ide u početni
+  // paket (budžet 800 000 B, `e2e/lenji-editor.spec.ts`). API putanje ostaju `api/public/nalog/*`.
   {
-    path: 'nalog',
+    path: 'student',
     component: PublicLayout,
     loadChildren: () => import('./features/nalog/nalog.routes').then(x => [
       ...x.NALOG_RUTE,
@@ -227,7 +241,7 @@ export const routes: Routes = [
   },
 
   // Nastavničke rute (ljuska i ProjectorLayout ispod) imaju `canMatch: [nastavnikGuard]`, svaka posebno: bez sesije vode na
-  // `/prijava?nazad=...`. Javne rute (`upis`, `uzivo`, `nalog`, `f`, `prijava`; kasnije `render/slajd`) su bez njega.
+  // `/prijava?nazad=...`. Javne rute (`upis`, `uzivo`, `student`, `f`, `prijava`; kasnije `render/slajd`) su bez njega.
 
   // Ekran predavanja (spec ekrana predavanja): jedan prozor na projektoru za ceo čas (naslov i QR za čekiranje, prezentacija
   // sa predavanja, tabla), bez ljuske, uvek svetao. `projekcija`: gleda se sa platna, bez trake novog izdanja (`IzdanjeTraka`).

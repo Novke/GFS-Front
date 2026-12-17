@@ -244,8 +244,8 @@ export interface LicnoStanje {
 }
 export interface PocetnoStanje { javno: JavnoStanje; licno: LicnoStanje; }
 export interface UcesnikInfo { ucesnikId: number; ime: string; izvodjenjeId: number; }
-/** `prijavaObavezna` (bodovan run): bez prijavljenog studenta telefon ide na `nalog?nazad=uzivo/<kod>`. */
-/** `godinaUpisa`: godina upisa grupe predavanja izvođenja (predlog godine na `/nalog`), `null` bez predavanja ili grupe. */
+/** `prijavaObavezna` (bodovan run): bez prijavljenog studenta telefon ide na `student?nazad=uzivo/<kod>`. */
+/** `godinaUpisa`: godina upisa grupe predavanja izvođenja (predlog godine na `/student`), `null` bez predavanja ili grupe. */
 export interface JavnoIzvodjenjeInfo {
   naziv: string; prijavaObavezna?: boolean; prijavljenStudent?: boolean; godinaUpisa?: number | null;
 }
