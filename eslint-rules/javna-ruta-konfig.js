@@ -82,6 +82,7 @@ const DOZVOLJENO_PO_FEATURE = {
     'shared/ui/confirm-dialog', // "Odjavi sve uređaje": uvozi samo @angular/core, @angular/material (button, dialog) i rxjs
     'shared/util/datum.pipe', // formatDatum (uređaji): uvozi samo @angular/core
     'shared/util/termin', // naredni časovi (dan, datum, vreme termina): bez ijednog uvoza
+    'shared/util/mnozina', // oblik reči uz broj (potvrda predaje online testa): bez ijednog uvoza
     // Šifra predmeta u adresi `/student/<šifra>` (spec šifre predmeta i adrese `/student`, 2026-12): pravilo, rezervisane reči i
     // `uAdresu`; bez ijednog uvoza (deli ga nastavnički dijalog predmeta).
     'shared/util/sifra-predmeta',

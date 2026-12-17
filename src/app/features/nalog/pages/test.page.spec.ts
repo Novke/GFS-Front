@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,6 +67,17 @@ describe('TestPage na računaru', () => {
     http.expectOne(`${K}/testovi/${id}`).flush(p);
     harness.detectChanges();
   }
+
+  it('„Predaj“ sa tri prazna polja: „Prazna su još 3 polja“', async () => {
+    const zadaci = [1, 2, 3].map(id => ({ zadatakId: id, rb: id, naziv: `Zadatak ${id}`, maxPoena: 2, svgId: null, rucno: false,
+      polja: [{ kljuc: 'a', oznaka: 'a', tip: 'BROJ', opcije: null, jedinica: null, poeniPolja: 2 }], uneto: null, rev: 0, sacuvano: null }));
+    await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: Date.now() + 600_000, zadaci } as never));
+    for (const r of http.match(() => true)) r.flush([naSpisku(11, 'U_TOKU')]);
+    document.querySelector<HTMLButtonElement>('[data-predaj]')!.click();
+    harness.detectChanges();
+    expect(document.querySelector('mat-dialog-container')!.textContent).toContain('Prazna su još 3 polja. Posle predaje');
+    TestBed.inject(MatDialog).closeAll();
+  });
 
   it('računar ulazi sam jednom, bez koda: konzola odmah vidi studenta', async () => {
     await otvori(11, polaganje());
@@ -233,11 +245,14 @@ describe('TestPage na računaru', () => {
     const PUT = (r: { method: string; url: string }) => r.method === 'PUT' && /zadaci\/1$/.test(r.url);
 
     /** Strana u toku testa (rok za `rokZa` ms), student upiše odgovor, a PUT visi 15 s: prekid. Vreme teče samo kroz `advanceTimersByTime`. */
-    async function doPrekida(rokZa: number): Promise<number> {
+    async function doPrekida(rokZa: number, svgId: string | null = null): Promise<number> {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
       const rok = Date.now() + rokZa;
-      await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: rok, serverVremeMs: Date.now(), zadaci: [z(1), z(2)] } as never));
-      for (const r of http.match(() => true)) r.flush(r.request.url.endsWith('/testovi') ? [naSpisku(11, 'U_TOKU')] : {});
+      await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: rok, serverVremeMs: Date.now(), zadaci: [{ ...z(1), svgId }, z(2)] } as never));
+      for (const r of http.match(() => true)) {
+        if (svgId && r.request.url.endsWith(svgId)) r.error(new ProgressEvent('error'));
+        else r.flush(r.request.url.endsWith('/testovi') ? [naSpisku(11, 'U_TOKU')] : {});
+      }
       harness.detectChanges();
       const unos = document.querySelector<HTMLInputElement>('input[data-polje="a"]')!;
       unos.value = '7';
@@ -281,6 +296,22 @@ describe('TestPage na računaru', () => {
       expect(document.querySelector('[data-bez-veze]')).toBeNull();
       expect(document.querySelector('[data-sat-stoji]')).toBeNull();
       expect(text('[data-sat]')).toBe(formatSata(rok + 300_000 - sada));
+    });
+
+    it('slika tekućeg zadatka: tokom prekida kaže da čeka vezu, a čim se veza vrati traži se odmah', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.999); // njen sopstveni ponovni pokušaj je tek za ~3 s
+      const rok = await doPrekida(600_000, 'svg-1');
+      const slika = (r: { url: string }) => r.url === 'api/public/mediji/svg-1';
+      expect(text('[data-slika-ceka]')).toBe('Slika zadatka će se učitati kad se veza vrati.');
+      expect(http.match(slika)).toEqual([]);
+      vi.advanceTimersByTime(25_000);
+      const citanje = http.match(r => r.method === 'GET' && r.url === `${K}/testovi/11`);
+      citanje[0].flush(polaganje({ faza: 'U_TOKU', rokMs: rok, serverVremeMs: Date.now(),
+        zadaci: [{ ...z(1), svgId: 'svg-1' }, z(2)] } as never));
+      harness.detectChanges();
+      expect(http.match(slika).length).toBe(1);
+      expect(text('[data-slika-ceka]')).toBe('Slika zadatka se učitava…');
+      vi.restoreAllMocks();
     });
 
     it('kad pravi rok istekne usred prekida, 0:00 i dalje čuva (logika roka je netaknuta), a prikaz ostaje zamrznut', async () => {

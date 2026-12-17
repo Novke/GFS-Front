@@ -408,6 +408,50 @@ test.describe('online test: student', () => {
     });
   }
 
+  for (const [sirina, visina] of [[1283, 643], [360, 740]] as const) {
+    test(`red o slanju (${sirina} px): vidi se bez skrolovanja dok student radi u polju, i kad je polje tik iznad trake`, async ({ page, mock }) => {
+      test.slow();
+      await page.route('**/api/public/mediji/svg-ot-1', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG(120) }));
+      await uTokuSaSatom(page, mock, sirina, visina);
+      // prozor tačno toliki da je polje celo iznad trake, a red ispod njega iza nje (proba u Chrome-u, 1283x643)
+      const doVisine = await page.evaluate(() => Math.ceil(document.querySelector('input[data-polje="a"]')!.getBoundingClientRect().bottom
+        + 14 + document.querySelector('footer.dno')!.getBoundingClientRect().height));
+      await page.setViewportSize({ width: sirina, height: doVisine });
+      const mere = () => page.evaluate(() => {
+        const r = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        const red = r('[data-cuvanje]');
+        const uTacki = document.elementFromPoint(red.left + 20, red.top + red.height / 2);
+        return {
+          vidiSe: !!uTacki?.closest('[data-cuvanje]'), red: { gore: red.top, dole: red.bottom }, traka: r('footer.dno').top,
+          polje: r('input[data-polje="a"]').bottom, poruka: r('.poruka-polja').bottom,
+        };
+      });
+      const sveSeVidi = async () => {
+        await expect.poll(async () => (await mere()).vidiSe, { message: 'red nije iza trake' }).toBe(true);
+        const m = await mere();
+        expect(m.red.dole, 'red je ceo iznad trake').toBeLessThanOrEqual(m.traka + 1);
+        expect(m.polje, 'red ne pokriva polje').toBeLessThanOrEqual(m.red.gore + 1);
+        expect(m.poruka, 'red ne pokriva „Unesi broj.“').toBeLessThanOrEqual(m.red.gore + 1);
+      };
+      const polje = page.locator('input[data-polje="a"]');
+      await polje.focus();
+      await polje.fill('abc');
+      await expect(page.locator('.poruka-polja')).toHaveText('Unesi broj.');
+      await sveSeVidi();
+      await polje.fill('7');
+      await page.clock.runFor(1_500);
+      await expect(page.locator('[data-cuvanje]')).toContainText(/Poslato \d\d:\d\d:\d\d/);
+      await sveSeVidi();
+
+      await page.route('**/api/public/nalog/testovi/**', r => r.abort('connectionrefused'));
+      await polje.fill('8');
+      await page.clock.runFor(1_500);
+      await expect(page.locator('[data-bez-veze]')).toBeVisible();
+      await expect(page.locator('[data-cuvanje]')).toContainText('šalje se kad se veza vrati');
+      await sveSeVidi();
+    });
+  }
+
   test('bez skoka: posle skrola do dna četiri prelaza između zadataka različite visine ne pomeraju spisak ni scrollY', async ({ page, mock }) => {
     test.slow();
     await page.route('**/api/public/mediji/svg-ot-1', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG(520) }));

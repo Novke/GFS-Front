@@ -137,6 +137,38 @@ describe('SlikeTesta', () => {
     nista();
   });
 
+  it('veza se vratila: trenutna odmah, bez čekanja odlaganja; i na zadatak na koji student pređe', () => {
+    vi.mocked(Math.random).mockReturnValue(0.999);
+    for (const id of ['a', 'b']) {
+      slike.trazi(id);
+      http.expectOne(M + id).error(new ProgressEvent('error'));
+    }
+    slike.vezaVracena('a');
+    http.expectOne(M + 'a').flush(svg());
+    slike.trazi('b');
+    http.expectOne(M + 'b').flush(svg());
+    vi.advanceTimersByTime(120_000);
+    nista();
+  });
+
+  it('veza se vratila: zahtev koji je visio kroz prekid se ponavlja, a red nastavlja istim razmakom', () => {
+    slike.ucitaj(['a', 'b', 'c']);
+    vi.advanceTimersByTime(2_000);
+    const visi = http.expectOne(M + 'a'); // zahtev iz reda, bez odgovora
+    slike.trazi('b');
+    const visiB = http.expectOne(M + 'b');
+    slike.vezaVracena('b');
+    expect(visi.cancelled).toBe(true);
+    expect(visiB.cancelled).toBe(true);
+    http.expectOne(M + 'b').flush(svg()); // samo slika koju student gleda ide odmah
+    vi.advanceTimersByTime(7_999);
+    nista();
+    vi.advanceTimersByTime(1);
+    http.expectOne(M + 'a').flush(svg());
+    vi.advanceTimersByTime(8_000);
+    http.expectOne(M + 'c').flush(svg());
+  });
+
   it('kad se strana zatvori: oslobodi adrese i prekini ponavljanje i red', () => {
     slike.trazi('a');
     slike.trazi('b');

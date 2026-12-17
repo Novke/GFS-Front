@@ -1,3 +1,4 @@
+import { oblik, sRecju } from '../../../shared/util/mnozina';
 import type {
   FazaTesta, PolaganjeStudenta, PoljeTesta, RezultatTestaKratko, TestNaNalogu, UnetoPolja, ZadatakTesta,
 } from './testovi-studenta.models';
@@ -306,6 +307,11 @@ export function zadataka(n: number): string {
   const d = n % 10;
   const s = n % 100;
   return `${n} ${d === 1 && s !== 11 ? 'zadatak' : d >= 2 && d <= 4 && (s < 12 || s > 14) ? 'zadatka' : 'zadataka'}`;
+}
+
+/** Potvrda predaje: „Prazno je još 1 polje.“, „Prazna su još 3 polja.“, „Prazno je još 5 polja.“. */
+export function praznaPoljaTekst(n: number): string {
+  return `${oblik(n, 'Prazno je', 'Prazna su', 'Prazno je')} još ${sRecju(n, 'polje', 'polja', 'polja')}.`;
 }
 
 /** Donja traka: tokom prekida samo ono što se zna (šta čeka slanje), nikad „Šaljem…“ ni „Sve je poslato.“. */
