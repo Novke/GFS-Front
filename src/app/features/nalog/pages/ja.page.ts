@@ -127,6 +127,7 @@ export class JaPage {
       tekst: 'Odjavićeš se na svim uređajima, i na ovom. Na svakom posle možeš ponovo da se prijaviš kodom sa mejla.',
       potvrdi: 'Odjavi sve',
       destruktivno: true,
+      dnevni: true,
     }).pipe(
       finalize(() => (this.potvrdaOtvorena = false)),
       takeUntilDestroyed(this.destroyRef),
