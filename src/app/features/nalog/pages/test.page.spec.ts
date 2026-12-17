@@ -7,6 +7,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FazaTesta, PolaganjeStudenta, TestNaNalogu } from '../data-access/testovi-studenta.models';
+import { formatSata } from '../data-access/testovi-studenta.pravila';
+import { PolaganjeStore } from '../data-access/polaganje.store';
 import { TestPage } from './test.page';
 
 const K = 'api/public/nalog';
@@ -220,5 +222,78 @@ describe('TestPage na računaru', () => {
     potvrde()[0].click();
     (await vi.waitFor(() => http.expectOne(r => r.method === 'POST' && r.url === `${K}/odjava`))).flush(null);
     await vi.waitFor(() => expect(router.url).toBe('/r'));
+  });
+
+  describe('prekid servera tokom testa', () => {
+    const polje = { kljuc: 'a', oznaka: 'a', tip: 'BROJ', odstupanje: null, odstupanjeTip: null, jedinica: null, zanemariVelicinu: null,
+      zanemariRazmake: null, opcije: null, poeniPolja: 2 };
+    const z = (id: number) => ({ zadatakId: id, rb: id, naziv: `Zadatak ${id}`, maxPoena: 2, svgId: null, rucno: false, polja: [polje],
+      uneto: null, rev: 0, sacuvano: null });
+    const text = (sel: string) => document.querySelector(sel)?.textContent?.trim().replace(/\s+/g, ' ') ?? null;
+    const PUT = (r: { method: string; url: string }) => r.method === 'PUT' && /zadaci\/1$/.test(r.url);
+
+    /** Strana u toku testa (rok za `rokZa` ms), student upiše odgovor, a PUT visi 15 s: prekid. Vreme teče samo kroz `advanceTimersByTime`. */
+    async function doPrekida(rokZa: number): Promise<number> {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      const rok = Date.now() + rokZa;
+      await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: rok, serverVremeMs: Date.now(), zadaci: [z(1), z(2)] } as never));
+      for (const r of http.match(() => true)) r.flush(r.request.url.endsWith('/testovi') ? [naSpisku(11, 'U_TOKU')] : {});
+      harness.detectChanges();
+      const unos = document.querySelector<HTMLInputElement>('input[data-polje="a"]')!;
+      unos.value = '7';
+      unos.dispatchEvent(new Event('input'));
+      await new Promise(r => setTimeout(r, 900)); // zadržavanje čuvanja je pravi setTimeout
+      expect(http.match(PUT).length).toBe(1);
+      vi.advanceTimersByTime(16_000);
+      harness.detectChanges();
+      return rok;
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+      for (const r of http.match(() => true)) r.flush({});
+    });
+
+    it('obaveštenje je u zaglavlju, sat stoji, „čeka slanje“ i traka; novo stanje sa pomerenim rokom pušta sat', async () => {
+      const rok = await doPrekida(600_000);
+      expect(document.querySelector('header.vrh [data-bez-veze]')).not.toBeNull();
+      expect(document.querySelector('.veza [data-bez-veze]')).toBeNull();
+      expect(document.querySelector('[data-obavestenje]')?.getAttribute('aria-live')).toBe('polite');
+      expect(text('[data-bez-veze]')).toContain('Server ne odgovara. Radi dalje: odgovori ostaju na ovom računaru');
+      expect(document.querySelector('[data-sat-stoji]')).not.toBeNull();
+      expect(document.querySelector('[data-sat]')?.getAttribute('aria-label')).toContain('sat stoji');
+      expect(text('[data-cuvanje]')).toBe('Sačuvano na ovom računaru; šalje se kad se veza vrati.');
+      expect(text('[data-stavka="1"] .sz')).toBe('čeka slanje');
+      expect(text('[data-stavka="2"] .sz')).toBe('prazan');
+      expect(text('footer.dno .tiho')).toBe('Čeka slanje: 1 zadatak.');
+
+      const zamrznut = text('[data-sat]');
+      vi.advanceTimersByTime(25_000); // ukupno ~41 s: stanje se čita na ~30-35 s od otvaranja, odgovora nema
+      harness.detectChanges();
+      expect(text('[data-sat]')).toBe(zamrznut);
+
+      // server je odgovorio sa rokom pomerenim za zastoj
+      const sada = Date.now();
+      const citanje = http.match(r => r.method === 'GET' && r.url === `${K}/testovi/11`);
+      expect(citanje.length).toBeGreaterThan(0);
+      citanje[0].flush(polaganje({ faza: 'U_TOKU', rokMs: rok + 300_000, serverVremeMs: sada, zadaci: [z(1), z(2)] } as never));
+      harness.detectChanges();
+      expect(document.querySelector('[data-bez-veze]')).toBeNull();
+      expect(document.querySelector('[data-sat-stoji]')).toBeNull();
+      expect(text('[data-sat]')).toBe(formatSata(rok + 300_000 - sada));
+    });
+
+    it('kad pravi rok istekne usred prekida, 0:00 i dalje čuva (logika roka je netaknuta), a prikaz ostaje zamrznut', async () => {
+      await doPrekida(18_000); // prekid je otkriven posle ~16 s; pravi rok ističe 2 s kasnije
+      const sacuvajSve = vi.spyOn(harness.routeDebugElement!.injector.get(PolaganjeStore), 'sacuvajSve');
+      expect(sacuvajSve).not.toHaveBeenCalled();
+      const zamrznut = text('[data-sat]');
+      expect(zamrznut).not.toBe('0:00');
+      vi.advanceTimersByTime(5_000);
+      harness.detectChanges();
+      expect(sacuvajSve, 'na 0:00 strana poziva sacuvajSve').toHaveBeenCalled();
+      expect(http.match(PUT).length, 'i šalje ponovo').toBeGreaterThan(0);
+      expect(text('[data-sat]')).toBe(zamrznut);
+    });
   });
 });

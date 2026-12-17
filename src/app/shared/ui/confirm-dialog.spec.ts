@@ -86,4 +86,18 @@ describe('ConfirmDialog', () => {
     expect([...opis.querySelectorAll('p')].map(p => p.textContent)).toEqual(['Prvi pasus.', 'Drugi pasus.']);
     dialog.closeAll();
   });
+
+  it('dnevni: panel dobija klasu rezim-dan', async () => {
+    ConfirmDialog.otvori(dialog, { ...CFG, dnevni: true }).subscribe();
+    await tick();
+    expect(overlay.querySelector('.cdk-overlay-pane')!.classList).toContain('rezim-dan');
+    dialog.closeAll();
+  });
+
+  it('bez dnevni: panel nema klasu rezim-dan', async () => {
+    ConfirmDialog.otvori(dialog, CFG).subscribe();
+    await tick();
+    expect(overlay.querySelector('.cdk-overlay-pane')!.classList).not.toContain('rezim-dan');
+    dialog.closeAll();
+  });
 });

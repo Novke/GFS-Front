@@ -16,6 +16,11 @@ export interface ConfirmDialogCfg {
   potvrdi: string;
   /** Crveno dugme; tekst treba da opiše šta se briše. */
   destruktivno?: boolean;
+  /**
+   * Uvek dnevni izgled (`rezim-dan` na panelu): dijalog se crta u overlay-u u `<body>`, van hosta `PublicLayout` koji forsira
+   * dan, pa bi inače pratio `html[data-mode]` (tamni sistem = noć). Za javne strane studenta.
+   */
+  dnevni?: boolean;
 }
 
 /**
@@ -64,6 +69,7 @@ export class ConfirmDialog {
       .open<ConfirmDialog, ConfirmDialogCfg, boolean>(ConfirmDialog, {
         id, data: cfg, role: 'alertdialog', ariaDescribedBy: opisZa(id),
         autoFocus: cfg.destruktivno ? '[data-odustani]' : '[data-potvrdi]', width: '28rem', maxWidth: '92vw',
+        ...(cfg.dnevni ? { panelClass: 'rezim-dan' } : {}),
       })
       .afterClosed()
       .pipe(map(rez => rez === true));
