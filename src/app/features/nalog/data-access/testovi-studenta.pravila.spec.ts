@@ -4,7 +4,7 @@ import {
   ariaSata, oznakaSpiska, PORUKA_NIJE_SACUVANO, porukaBezVeze, tekstOznakeSpiska, tekstSlanja, tekstTrake, zadataka, zadatakCekaVezu,
   cekaJosRezultata, drugiTestZaUlaz, formatPoena, josTestNaslov, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, ostaliRezultatiDana, procenat, ukupnoDana, zbirSaProcentom, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
   preostaloMs, samaOdjavaKrece, serverNedostupan, testNaRacunaru, testZaUlazNaRacunaru, udjiSamNaRacunaru, upozoriPosleIzlaska,
-  UPOZORENJE_IZLASKA_MS, vremeIzIso,
+  UPOZORENJE_IZLASKA_MS, vremeIzIso, praznaPoljaTekst,
 } from './testovi-studenta.pravila';
 import type { FazaTesta, PolaganjeStudenta, SledeciTest } from './testovi-studenta.models';
 
@@ -270,4 +270,14 @@ describe('prekid servera: istinita stanja slanja', () => {
     expect(ariaSata('17:44', true)).toBe('Preostalo vreme 17:44, sat stoji dok server ne odgovara');
     expect(ariaSata('17:44', false)).toBe('Preostalo vreme 17:44');
   });
+});
+
+describe('praznaPoljaTekst („Predaj“)', () => {
+  it.each([
+    [1, 'Prazno je još 1 polje.'], [21, 'Prazno je još 21 polje.'], [31, 'Prazno je još 31 polje.'],
+    [2, 'Prazna su još 2 polja.'], [3, 'Prazna su još 3 polja.'], [4, 'Prazna su još 4 polja.'], [22, 'Prazna su još 22 polja.'],
+    [24, 'Prazna su još 24 polja.'],
+    [5, 'Prazno je još 5 polja.'], [11, 'Prazno je još 11 polja.'], [12, 'Prazno je još 12 polja.'], [14, 'Prazno je još 14 polja.'],
+    [20, 'Prazno je još 20 polja.'], [25, 'Prazno je još 25 polja.'], [30, 'Prazno je još 30 polja.'],
+  ])('%i', (n, tekst) => expect(praznaPoljaTekst(n)).toBe(tekst));
 });

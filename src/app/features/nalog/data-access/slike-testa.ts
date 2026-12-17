@@ -92,6 +92,28 @@ export class SlikeTesta {
     if (!s.uLetu && s.tajmer === undefined) this.preuzmi(svgId, s, false);
   }
 
+  /**
+   * Veza se vratila (kraj zastoja): slika koju student gleda odmah, ne posle odlaganja od ranijeg neuspeha. Zahtevi koji su
+   * visili kroz zastoj se prekidaju, a zakazani ponovni pokušaji brišu: ostale slike preuzima red istim razmakom kao i pre,
+   * ili {@link trazi} čim student pređe na taj zadatak.
+   */
+  vezaVracena(svgId: string | null | undefined): void {
+    for (const s of this.slike.values()) {
+      s.zahtev?.unsubscribe();
+      s.zahtev = undefined;
+      clearTimeout(s.tajmer);
+      s.tajmer = undefined;
+      s.uLetu = false;
+      s.hitno = false;
+      s.pokusaj = 0;
+    }
+    if (this.redULetu) {
+      this.redULetu = false; // prekinut zahtev iz reda
+      this.zakaziRed(izmedju(RAZMAK_REDA_MS));
+    }
+    this.trazi(svgId);
+  }
+
   /** Još nije preuzeta (ni konačno odbijena). */
   private ceka(id: string): boolean {
     const s = this.slike.get(id)!;

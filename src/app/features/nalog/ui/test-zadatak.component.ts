@@ -32,7 +32,9 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
     @if (slika(); as izvor) {
       <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" [izvor]="izvor" />
     } @else {
-      <p class="slika-ceka" role="status" data-slika-ceka>Slika zadatka se učitava…</p>
+      <p class="slika-ceka" role="status" data-slika-ceka>
+        {{ nedostupan() ? 'Slika zadatka će se učitati kad se veza vrati.' : 'Slika zadatka se učitava…' }}
+      </p>
     }
     @if (!z.polja.length || z.rucno) {
       <p class="napomena" data-papir>
@@ -111,7 +113,9 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
     .unos[aria-invalid='true'] { border-color: var(--danger); }
     .jedinica { flex: none; color: var(--ink-2); }
     .poruka-polja { min-height: 1.2em; margin: 0; color: var(--danger); font-size: 14px; }
-    .cuvanje { margin: 0; color: var(--ink-2); font-size: 14px; }
+    /* red o slanju se vidi i na niskom ekranu: kad bi ostao ispod donje trake strane, stoji tik iznad nje (visinu trake daje strana) */
+    .cuvanje { position: sticky; bottom: var(--visina-trake, 0px); margin: 0; background: var(--surface); color: var(--ink-2);
+      font-size: 14px; }
     .cuvanje.greska { color: var(--danger); font-weight: 600; }
     :host ::ng-deep .uz-formula--spremna { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
   `,
@@ -130,8 +134,8 @@ export class TestZadatak {
   /** Sesija je računar u učionici (tekst „na ovom računaru“), inače „na ovom uređaju“. */
   readonly naRacunaru = input(true);
   /**
-   * Slika zadatka iz `SlikeTesta` (`blob:`); `null` dok nije stigla: mirno „učitava se“, nikad slomljena slika ni poseban
-   * mrežni zahtev za istu sliku.
+   * Slika zadatka iz `SlikeTesta` (`blob:`); `null` dok nije stigla: mirno „učitava se“ (dok server ne odgovara: „učitaće se kad
+   * se veza vrati“), nikad slomljena slika ni poseban mrežni zahtev za istu sliku.
    */
   readonly slika = input<string | null>(null);
   readonly izmena = output<IzmenaPolja>();

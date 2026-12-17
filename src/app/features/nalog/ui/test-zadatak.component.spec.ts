@@ -55,4 +55,11 @@ describe('TestZadatak: pravilo „više tačnih“', () => {
     expect(el().querySelector('[data-slika-ceka]')).toBeNull();
     expect(el().querySelector('img[data-svg="zadatak"]')!.getAttribute('src')).toBe('blob:x');
   });
+
+  it('slika dok server ne odgovara: ne tvrdi da se učitava, nego da stiže kad se veza vrati', () => {
+    prikazi(zadatak([polje({ kljuc: 'a' })]));
+    fixture.componentRef.setInput('nedostupan', true);
+    fixture.detectChanges();
+    expect(el().querySelector('[data-slika-ceka]')!.textContent!.trim()).toBe('Slika zadatka će se učitati kad se veza vrati.');
+  });
 });

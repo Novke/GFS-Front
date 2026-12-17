@@ -2029,8 +2029,10 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `/api/public/mediji/` in `gfs_uzivo` and `gfs_api`: 60 clients make ~60 requests in the first 5 s, then ~6 r/s, and have all 13 images
     within ~2.5 min (arithmetic in the file). Failures (429, network, 5xx) back off 2/4/8/15 s with 0.5-1.5x jitter (the queue's gap grows,
     the current image retries); 401/403/404 fall back to the network URL. One request per image, never a separate `<img>` request:
-    `ui/test-zadatak` shows "Slika zadatka se učitava…" (`data-slika-ceka`) until the blob is there. `SlikaZadatka.izvor` is the blob
-    (other users of `SlikaZadatka` do not pass it).
+    `ui/test-zadatak` shows "Slika zadatka se učitava…" (`data-slika-ceka`) until the blob is there, and "Slika zadatka će se učitati kad
+    se veza vrati." while `nedostupan`. When the link returns (`nedostupan` true -> false) the page calls `SlikeTesta.vezaVracena`: the
+    current task's image is requested at once, requests that hung through the outage are cancelled and pending retry timers dropped (the
+    other images keep the queue's spacing). `SlikaZadatka.izvor` is the blob (other users of `SlikaZadatka` do not pass it).
   - `PolaganjeStore.nedostupan` (network error, 5xx, or a save/read with no answer within `ZAHTEV_ISTICE_MS` = 15 s: rxjs `timeout`,
     treated as status 0) shows the notice (`porukaBezVeze(naRacunaru)` in `testovi-studenta.pravila`, `data-bez-veze`); a 429 does not.
     A late duplicate of a timed-out save is harmless: the server locks the primerak and rejects the second one with the same `rev` as
@@ -2051,6 +2053,9 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     or `greska` with `PORUKA_NIJE_SACUVANO` (`zadatakCekaVezu`, `PolaganjeStore.cekaVezu`; the local text says "na ovom računaru" or "na ovom uređaju" like the notice; a 409 "drugi uređaj" clears `satStojiOd`, and a failed read while the clock is frozen is retried); all these rules are pure functions in
     `testovi-studenta.pravila.ts`. The notice promises the clock back only for a server stall longer than a minute (`NadoknadaZastoja`
     compensates from 45 s); a network break in the classroom is not covered.
+  - **Sending-state row stays visible:** `data-cuvanje` is `position: sticky; bottom: var(--visina-trake)` (the page measures the bottom bar
+    and sets the variable on `.zadatak`), so on a short screen it sits just above the bar without scrolling; `poljeIznadTrake` counts the
+    row's height (and, for a text input, the "Unesi broj." line under it), so the row covers neither.
   - **No jump between tasks:** `.zadatak` gets `min-height` = the tallest card seen on this test (`TestPage.najvisiZadatak`, `ResizeObserver`,
     growth only, capped at 1.5 x window height, reset on a test change and on a window width change). Measured cause: after "Sledeći" the
     document momentarily got shorter (the new card's image was not decoded yet, even though the next task was taller) and the browser lowered

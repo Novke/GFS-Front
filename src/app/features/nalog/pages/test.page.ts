@@ -17,7 +17,7 @@ import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
   ariaSata, CEKAONICA_MS, drugiTestZaUlaz, formatPoena, formatSata, JOS_TEST_TEKST, josTestNaslov, OSVEZAVANJE_TESTA_MS, popunjenost,
-  PORUKA_IZLASKA, porukaBezVeze, POSLE_ROKA_MS, preostaloMs, RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS,
+  PORUKA_IZLASKA, porukaBezVeze, POSLE_ROKA_MS, praznaPoljaTekst, preostaloMs, RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS,
   oznakaSpiska, tekstOznakeSpiska, tekstTrake, udjiSamNaRacunaru, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
   zadatakCekaVezu,
 } from '../data-access/testovi-studenta.pravila';
@@ -152,7 +152,8 @@ const RAZMAK_IZNAD_TRAKE = 12;
                   </button>
                 }
               </nav>
-              <main class="zadatak" #zadatakEl [style.min-height.px]="najvisiZadatak() || null" (focusin)="iznadTrake($event)">
+              <main class="zadatak" #zadatakEl [style.min-height.px]="najvisiZadatak() || null" [style.--visina-trake]="visinaTrake() + 'px'"
+                    (focusin)="iznadTrake($event)">
                 @if (trenutni(); as z) {
                   @let s = store.zadaci()[z.zadatakId];
                   <app-test-zadatak [zadatak]="z" [uneto]="s?.uneto ?? {}" [status]="s?.status ?? 'cisto'" [poruka]="s?.poruka ?? null"
@@ -343,6 +344,8 @@ export class TestPage {
   private sirinaProzora = this.dokument.defaultView?.innerWidth ?? 0;
   private ponovoIzmeri: (() => void) | null = null;
   private readonly dno = viewChild<ElementRef<HTMLElement>>('dno');
+  /** Visina donje trake (px): iznad nje stoji lepljivi red o slanju ispod zadatka. */
+  protected readonly visinaTrake = signal(0);
   private readonly zadatakEl = viewChild<ElementRef<HTMLElement>>('zadatakEl');
   protected readonly kod = signal('');
   protected readonly salje = signal(false);
@@ -451,6 +454,13 @@ export class TestPage {
         this.ponovoIzmeri = null;
       });
     });
+    effect(onCleanup => {
+      const el = this.dno()?.nativeElement;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(() => this.visinaTrake.set(el.offsetHeight));
+      ro.observe(el);
+      onCleanup(() => ro.disconnect());
+    });
     // obaveštenje o prekidu menja visinu zaglavlja (telefon): polje u fokusu ostaje iznad donje trake
     effect(() => {
       this.bezVeze();
@@ -531,6 +541,15 @@ export class TestPage {
           this.slike.ucitaj(ids);
         });
       }
+    });
+    // kraj zastoja: slika zadatka koji student gleda ide odmah, zajedno sa nestankom obaveštenja
+    let bioNedostupan = false;
+    effect(() => {
+      const nedostupan = this.store.nedostupan();
+      untracked(() => {
+        if (bioNedostupan && !nedostupan) this.slike.vezaVracena(this.trenutni()?.svgId);
+        bioNedostupan = nedostupan;
+      });
     });
     const tik = setInterval(() => this.otkucaj(), 1_000);
     const cekaonica = setInterval(() => {
@@ -638,8 +657,9 @@ export class TestPage {
   }
 
   /**
-   * N6: polje u fokusu (klik, Tab) nikad ne ostaje ispod lepljive trake „Predaj test“: ako je donja ivica polja ispod gornje
-   * ivice trake, strana se pomeri tačno toliko (plus mali razmak).
+   * N6: polje u fokusu (klik, Tab) nikad ne ostaje ispod lepljive trake „Predaj test“ ni ispod reda o slanju koji stoji na
+   * njoj: ako je donja ivica polja (kod unosa i poruke „Unesi broj.“ ispod njega) niže, strana se pomeri tačno toliko (plus
+   * mali razmak).
    */
   protected iznadTrake(e: FocusEvent): void {
     this.poljeIznadTrake(e.target as HTMLElement | null);
@@ -648,7 +668,10 @@ export class TestPage {
   private poljeIznadTrake(polje: HTMLElement | null): void {
     const traka = this.dno()?.nativeElement;
     if (!polje || !traka || typeof polje.getBoundingClientRect !== 'function') return;
-    const visak = polje.getBoundingClientRect().bottom + RAZMAK_IZNAD_TRAKE - traka.getBoundingClientRect().top;
+    const red = this.zadatakEl()?.nativeElement.querySelector<HTMLElement>('[data-cuvanje]');
+    const granica = traka.getBoundingClientRect().top - (red?.getBoundingClientRect().height ?? 0);
+    const celo = (polje.matches('input') && polje.closest('.polje')) || polje;
+    const visak = celo.getBoundingClientRect().bottom + RAZMAK_IZNAD_TRAKE - granica;
     if (visak > 0) this.dokument.defaultView?.scrollBy({ top: visak });
   }
 
@@ -690,7 +713,7 @@ export class TestPage {
       naslov: 'Predati test?',
       tekst: n === 0
         ? 'Sva polja su popunjena. Posle predaje odgovori ne mogu da se menjaju.'
-        : `Prazno je još ${n} ${n === 1 ? 'polje' : 'polja'}. Posle predaje odgovori ne mogu da se menjaju.`,
+        : `${praznaPoljaTekst(n)} Posle predaje odgovori ne mogu da se menjaju.`,
       potvrdi: 'Predaj',
       dnevni: true,
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(async da => {
