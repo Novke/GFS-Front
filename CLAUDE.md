@@ -2037,8 +2037,9 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `Zastarela izmena.`. "Predaj" has no timeout (a repeated submit is 409 `Test je predat.`, not success); while it hangs for 15 s the
     notice is shown.
   - **Notice and clock during an outage (17.12.2026, branch `feature/prekid-obavestenje`; spec `.work/2026-12-17-prekid-obavestenje-spec.md`):**
-    the notice sits in the dark header (`.vrh`, middle column, yellow box; a full-width row at <= 720 px), inside a permanent empty live region
-    (`[data-obavestenje]`, `role="status"`), so it never pushes the task down; on a phone the focused field is re-applied above the bottom
+    the notice sits in the dark header (`.vrh`, `flex-wrap` with 16 px gap: title `flex 1 1 360px`, notice `flex 1 1 420px`; it is the middle column from
+    about 1000 px up, below that it wraps to its own full-width row, so the title is never squeezed; yellow box), inside a permanent live region
+    (`[data-obavestenje]`, `role="status"`, out of the flex flow while empty), so at 1283 px it never pushes the task down; on a phone the focused field is re-applied above the bottom
     bar (`poljeIznadTrake`) when it appears or goes. The clock **display** freezes when the notice appears (`PolaganjeStore.satStojiOd`,
     label `data-sat-stoji` "sat stoji", `aria-label` says so) and is released only by the next state from the server (`primi`), not by the
     first successful `PUT` (it carries no deadline): the 0:00 logic (`otkucaj`) still runs on the real remaining time. The words are
@@ -2046,7 +2047,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     šalje se kad se veza vrati." during an outage (never "Šaljem…"), "Poslato HH:MM:SS" after; the task list shows "čeka slanje"
     (`data-popunjenost="ceka"`) instead of urađen/započet; the bottom bar says "Čeka slanje: N zadatak/zadatka/zadataka." or "Ništa ne čeka
     slanje." (never "Sve je poslato." while the notice is up). A task "waits for the link" when `nedostupan` and its status is `ceka`/`cuva`
-    or `greska` with `PORUKA_NIJE_SACUVANO` (`zadatakCekaVezu`, `PolaganjeStore.cekaVezu`); all these rules are pure functions in
+    or `greska` with `PORUKA_NIJE_SACUVANO` (`zadatakCekaVezu`, `PolaganjeStore.cekaVezu`; the local text says "na ovom računaru" or "na ovom uređaju" like the notice; a 409 "drugi uređaj" clears `satStojiOd`, and a failed read while the clock is frozen is retried); all these rules are pure functions in
     `testovi-studenta.pravila.ts`. The notice promises the clock back only for a server stall longer than a minute (`NadoknadaZastoja`
     compensates from 45 s); a network break in the classroom is not covered.
   - **No jump between tasks:** `.zadatak` gets `min-height` = the tallest card seen on this test (`TestPage.najvisiZadatak`, `ResizeObserver`,

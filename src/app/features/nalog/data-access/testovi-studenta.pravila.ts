@@ -268,11 +268,12 @@ export function zadatakCekaVezu(nedostupan: boolean, z: Pick<StanjeSlanja, 'stat
   return z.status === 'ceka' || z.status === 'cuva' || (z.status === 'greska' && z.poruka === PORUKA_NIJE_SACUVANO);
 }
 
-export const TEKST_CEKA_VEZU = 'Sačuvano na ovom računaru; šalje se kad se veza vrati.';
+export const tekstCekaVezu = (naRacunaru: boolean) =>
+  `Sačuvano ${naRacunaru ? 'na ovom računaru' : 'na ovom uređaju'}; šalje se kad se veza vrati.`;
 
 /** Tekst ispod zadatka (`data-cuvanje`); `greska` je crvena, ostalo tiho. */
-export function tekstSlanja(nedostupan: boolean, z: StanjeSlanja): { tekst: string; greska: boolean } {
-  if (zadatakCekaVezu(nedostupan, z)) return { tekst: TEKST_CEKA_VEZU, greska: false };
+export function tekstSlanja(nedostupan: boolean, z: StanjeSlanja, naRacunaru = true): { tekst: string; greska: boolean } {
+  if (zadatakCekaVezu(nedostupan, z)) return { tekst: tekstCekaVezu(naRacunaru), greska: false };
   switch (z.status) {
     case 'ceka':
     case 'cuva':

@@ -205,6 +205,8 @@ describe('prekid servera: istinita stanja slanja', () => {
       expect(tekstSlanja(false, stanje(st))).toEqual({ tekst: 'Šaljem…', greska: false });
     }
     expect(tekstSlanja(true, stanje('greska', PORUKA_NIJE_SACUVANO))).toEqual(lokalno);
+    // telefon: isto kao obaveštenje, „na ovom uređaju“
+    expect(tekstSlanja(true, stanje('ceka'), false).tekst).toBe('Sačuvano na ovom uređaju; šalje se kad se veza vrati.');
     expect(tekstSlanja(false, stanje('greska', PORUKA_NIJE_SACUVANO))).toEqual({ tekst: PORUKA_NIJE_SACUVANO, greska: true });
     // ostale greške se prikazuju kao i pre, i dok je server nedostupan
     expect(tekstSlanja(true, stanje('greska', 'Unesi broj.'))).toEqual({ tekst: 'Unesi broj.', greska: true });

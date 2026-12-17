@@ -127,6 +127,8 @@ export class TestZadatak {
   readonly zakljucano = input(false);
   /** Server ne odgovara: odgovor je samo lokalan, pa tekst ispod zadatka ne sme da kaže „Šaljem…“. */
   readonly nedostupan = input(false);
+  /** Sesija je računar u učionici (tekst „na ovom računaru“), inače „na ovom uređaju“. */
+  readonly naRacunaru = input(true);
   /**
    * Slika zadatka iz `SlikeTesta` (`blob:`); `null` dok nije stigla: mirno „učitava se“, nikad slomljena slika ni poseban
    * mrežni zahtev za istu sliku.
@@ -138,7 +140,7 @@ export class TestZadatak {
   protected readonly citac = tekstZaCitac;
   protected readonly slanje = computed(() => tekstSlanja(this.nedostupan(), {
     status: this.status(), poruka: this.poruka(), sacuvano: this.sacuvano(),
-  }));
+  }, this.naRacunaru()));
 
   protected poeni(p: number): string {
     return `${formatPoena(p)} ${p === 1 ? 'poen' : 'poena'}`;

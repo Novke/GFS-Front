@@ -430,6 +430,42 @@ describe('PolaganjeStore', () => {
       http.expectOne('api/public/nalog/testovi/8').flush(polaganje({ testId: 8 }));
     });
 
+    it('povratak preko PUT-a, pa GET vrati 429: čitanje se ponavlja dok sat ne dobije novo stanje', () => {
+      ucitaj();
+      prekid();
+      vi.advanceTimersByTime(2_000);
+      http.expectOne(`${URL}/zadaci/1`).flush({ rev: 1, sacuvano: '2026-12-09T10:50:00' });
+      http.expectOne(URL).flush({ reason: 'Previše zahteva' }, { status: 429, statusText: 'Too Many Requests' });
+      expect(store.satStojiOd()).not.toBeNull();
+      vi.advanceTimersByTime(2_000); // citajPonovo: prvi razmak 2 s
+      http.expectOne(URL).flush(polaganje({ rokMs: Date.now() + 120_000 }));
+      expect(store.satStojiOd()).toBeNull();
+    });
+
+    it('predaja odbijena sa 403 dok sat stoji: stanje se čita ponovo', async () => {
+      ucitaj();
+      prekid();
+      vi.advanceTimersByTime(2_000);
+      http.expectOne(`${URL}/zadaci/1`).flush({ rev: 1, sacuvano: '2026-12-09T10:50:00' });
+      http.expectOne(URL).flush({ reason: 'x' }, { status: 429, statusText: 'x' });
+      const p = store.predaj();
+      await Promise.resolve();
+      http.expectOne(`${URL}/predaj`).flush({ reason: 'Nema pristupa.' }, { status: 403, statusText: 'Forbidden' });
+      expect(await p).toBe('Nema pristupa.');
+      http.match(URL).forEach(r => r.flush(polaganje({ rokMs: Date.now() + 120_000 })));
+      expect(store.satStojiOd()).toBeNull();
+    });
+
+    it('409 „drugi uređaj“ briše zamrzavanje sata (nema „sat stoji“ bez obaveštenja)', () => {
+      ucitaj();
+      prekid();
+      expect(store.satStojiOd()).not.toBeNull();
+      vi.advanceTimersByTime(2_000);
+      http.expectOne(`${URL}/zadaci/1`).flush({ reason: 'Test je otvoren na drugom uređaju.' }, { status: 409, statusText: 'Conflict' });
+      expect(store.zakljucano()).toBe(true);
+      expect(store.satStojiOd()).toBeNull();
+    });
+
     it('greška koja nije prekid (400) ne čeka vezu', () => {
       ucitaj();
       store.unesi(1, 'a', 'x');

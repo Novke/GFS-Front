@@ -288,7 +288,7 @@ test.describe('online test: student', () => {
     // dalje: ni „Šaljem…“ ni „Čuvam…“, sat ne mrdne
     for (let k = 0; k < 6; k++) {
       await page.clock.runFor(10_000);
-      expect(await tekst(page, '[data-cuvanje]')).toBe('Sačuvano na ovom računaru; šalje se kad se veza vrati.');
+      expect(await tekst(page, '[data-cuvanje]')).toBe('Sačuvano na ovom uređaju; šalje se kad se veza vrati.'); // sesija mok-studenta je telefon
       expect(await tekst(page, '[data-sat]')).toBe(sat);
       expect(await tekst(page, 'footer.dno .tiho')).toBe('Čeka slanje: 1 zadatak.');
     }
@@ -359,6 +359,32 @@ test.describe('online test: student', () => {
     await expect.poll(async () => { const m = await mere(); return m.polje <= m.traka; }).toBe(true);
     expect(await polje.evaluate(el => el === document.activeElement)).toBe(true);
   });
+
+  for (const [sirina, visina] of [[820, 1180], [900, 400], [1000, 700]] as const) {
+    test(`raspored ${sirina}x${visina}: naslov se ne lomi, zaglavlje raste najviše za obaveštenje i razmak, polje u fokusu iznad trake`, async ({ page, mock }) => {
+      test.slow();
+      await uTokuSaSatom(page, mock, sirina, visina);
+      const mere = () => page.evaluate(() => {
+        const gore = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        const ob = document.querySelector('[data-bez-veze]');
+        return {
+          vrh: gore('header.vrh').height, naslov: gore('.naslov').width, polje: gore('input[data-polje="a"]').bottom,
+          traka: gore('footer.dno').top, obavestenje: ob ? ob.getBoundingClientRect().height : 0,
+        };
+      });
+      const pre = await mere();
+      await page.route('**/api/public/nalog/testovi/**', r => r.abort('connectionrefused'));
+      const polje = page.locator('input[data-polje="a"]');
+      await polje.fill('7');
+      await polje.focus();
+      await expect(page.locator('[data-bez-veze]')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(async () => { const m = await mere(); return m.polje <= m.traka; }).toBe(true);
+      const posle = await mere();
+      expect(posle.naslov, 'naslov ostaje čitljiv').toBeGreaterThanOrEqual(300);
+      expect(posle.vrh - pre.vrh, 'zaglavlje raste najviše za obaveštenje').toBeLessThanOrEqual(posle.obavestenje + 16 + 2);
+      expect(await polje.evaluate(el => el === document.activeElement)).toBe(true);
+    });
+  }
 
   test('bez skoka: posle skrola do dna četiri prelaza između zadataka različite visine ne pomeraju spisak ni scrollY', async ({ page, mock }) => {
     test.slow();

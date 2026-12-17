@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FazaTesta, PolaganjeStudenta, TestNaNalogu } from '../data-access/testovi-studenta.models';
 import { formatSata } from '../data-access/testovi-studenta.pravila';
+import { PolaganjeStore } from '../data-access/polaganje.store';
 import { TestPage } from './test.page';
 
 const K = 'api/public/nalog';
@@ -284,11 +285,14 @@ describe('TestPage na računaru', () => {
 
     it('kad pravi rok istekne usred prekida, 0:00 i dalje čuva (logika roka je netaknuta), a prikaz ostaje zamrznut', async () => {
       await doPrekida(18_000); // prekid je otkriven posle ~16 s; pravi rok ističe 2 s kasnije
+      const sacuvajSve = vi.spyOn(harness.routeDebugElement!.injector.get(PolaganjeStore), 'sacuvajSve');
+      expect(sacuvajSve).not.toHaveBeenCalled();
       const zamrznut = text('[data-sat]');
       expect(zamrznut).not.toBe('0:00');
       vi.advanceTimersByTime(5_000);
       harness.detectChanges();
-      expect(http.match(PUT).length, 'sacuvajSve na 0:00 šalje ponovo').toBeGreaterThan(0);
+      expect(sacuvajSve, 'na 0:00 strana poziva sacuvajSve').toHaveBeenCalled();
+      expect(http.match(PUT).length, 'i šalje ponovo').toBeGreaterThan(0);
       expect(text('[data-sat]')).toBe(zamrznut);
     });
   });

@@ -146,6 +146,8 @@ export const PolaganjeStore = signalStore(
   withMethods(store => {
     const i = store._i;
 
+    /** 409 „drugi uređaj“: strana nudi „Nastavi ovde“; sat ne sme da ostane zamrznut bez obaveštenja. */
+    const zakljucaj = () => patchState(store, { zakljucano: true, satStojiOd: null });
     const zadatak = (id: number) => store.zadaci()[id];
     const postavi = (id: number, z: Partial<StanjeZadatka>) =>
       patchState(store, { zadaci: { ...store.zadaci(), [id]: { ...store.zadaci()[id], ...z } } });
@@ -262,9 +264,12 @@ export const PolaganjeStore = signalStore(
           const s = statusGreske(e);
           if (s === 401) patchState(store, { odjavljen: true });
           // primerak je preuzeo drugi uređaj (ili nova prijava ovog računara): strana nudi „Nastavi na ovom računaru“
-          if (s === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) patchState(store, { zakljucano: true });
+          if (s === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) zakljucaj();
           if (serverNedostupan(s)) {
             vezaPrekinuta();
+            citajPonovo();
+          } else if (store.satStojiOd() !== null && s !== 401 && !store.zakljucano()) {
+            // sat stoji do prvog novog stanja: 429 ili 4xx na čitanju ne sme da ga ostavi zamrznutim bez ponovnog čitanja
             citajPonovo();
           }
           posle?.();
@@ -345,7 +350,7 @@ export const PolaganjeStore = signalStore(
         return;
       }
       if (s === 409 && razlog === PORUKA_DRUGI_UREDJAJ) {
-        patchState(store, { zakljucano: true });
+        zakljucaj();
         postavi(id, { status: 'greska', poruka: PORUKA_DRUGI_UREDJAJ });
         javiPraznjenje();
         return;
@@ -401,7 +406,8 @@ export const PolaganjeStore = signalStore(
           error: (e: unknown) => {
             if (statusGreske(e) === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) {
               // test je u toku na drugom uređaju (druga prijava, drugi računar): bez greške, strana nudi „Nastavi na ovom računaru“
-              patchState(store, { ucitava: false, greska: null, zakljucano: true });
+              patchState(store, { ucitava: false, greska: null });
+              zakljucaj();
               return;
             }
             patchState(store, { ucitava: false, greska: razlogServera(e) ?? 'Test nije učitan.', odjavljen: statusGreske(e) === 401 });
@@ -443,7 +449,7 @@ export const PolaganjeStore = signalStore(
               resolve(null);
             },
             error: (e: unknown) => {
-              if (statusGreske(e) === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) patchState(store, { zakljucano: true });
+              if (statusGreske(e) === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) zakljucaj();
               if (statusGreske(e) === 401) patchState(store, { odjavljen: true });
               resolve(razlogServera(e) ?? 'Ulaz nije uspeo. Pokušaj ponovo.');
             },
@@ -509,6 +515,7 @@ export const PolaganjeStore = signalStore(
               if (serverNedostupan(statusGreske(e))) vezaPrekinuta();
               else vezaVracena(false);
               if (statusGreske(e) === 409) ucitajTiho();
+              else if (store.satStojiOd() !== null && !serverNedostupan(statusGreske(e)) && statusGreske(e) !== 401) ucitajTiho();
               resolve(razlogServera(e) ?? 'Predaja nije uspela. Proveri internet i pokušaj ponovo.');
             },
           }));

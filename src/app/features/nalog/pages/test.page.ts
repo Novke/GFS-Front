@@ -156,7 +156,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 @if (trenutni(); as z) {
                   @let s = store.zadaci()[z.zadatakId];
                   <app-test-zadatak [zadatak]="z" [uneto]="s?.uneto ?? {}" [status]="s?.status ?? 'cisto'" [poruka]="s?.poruka ?? null"
-                                    [sacuvano]="s?.sacuvano ?? null" [zakljucano]="store.zakljucano()" [nedostupan]="store.nedostupan()" [slika]="slike.adresa(z.svgId)"
+                                    [sacuvano]="s?.sacuvano ?? null" [zakljucano]="store.zakljucano()" [nedostupan]="store.nedostupan()" [naRacunaru]="naRacunaru()" [slika]="slike.adresa(z.svgId)"
                                     (izmena)="unesi(z.zadatakId, $event)" />
                 }
               </main>
@@ -230,12 +230,13 @@ const RAZMAK_IZNAD_TRAKE = 12;
   styles: `
     :host { display: block; }
     .strana { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; margin: 0 auto; padding: 16px; }
-    .vrh { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 20px;
-      border-radius: var(--radius); background: var(--hero-bg); color: var(--hero-ink); }
-    .naslov { flex: 1 1 0; min-width: 0; }
-    /* obaveštenje o prekidu je u zaglavlju (ne gura zadatak): srednja kolona, najviše ~3-4 reda; prazno nema širinu */
-    .obavestenje { flex: 0 1 540px; margin: 0 16px; min-width: 0; }
-    .obavestenje:empty { flex: 0 0 0; margin: 0; }
+    .vrh { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px;
+      padding: 16px 20px; border-radius: var(--radius); background: var(--hero-bg); color: var(--hero-ink); }
+    .naslov { flex: 1 1 360px; min-width: 0; }
+    /* obaveštenje o prekidu je u zaglavlju: srednja kolona kad staje, inače svoj red celom širinom (zaglavlje ne guta naslov);
+       prazan živi region je van toka (nema razmaka), ali ostaje u stablu */
+    .obavestenje { flex: 1 1 420px; min-width: 0; }
+    .obavestenje:empty { position: absolute; width: 0; height: 0; }
     .bez-veze { margin: 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 8px; background: var(--warn-soft);
       color: var(--ink); font-size: 14px; line-height: 1.3; }
     .bez-veze strong { font-weight: 700; }
@@ -294,9 +295,8 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .dugme:disabled { opacity: 0.6; cursor: default; }
     @media (max-width: 720px) {
       .strana { padding: 8px; }
-      .vrh { flex-wrap: wrap; row-gap: 8px; }
-      .obavestenje { flex: 1 1 100%; order: 3; margin: 0; }
-      .obavestenje:empty { flex: 0 0 0; }
+      .vrh { row-gap: 8px; }
+      .obavestenje { flex: 1 1 100%; order: 3; }
       .sat-stoji { font-size: 11px; }
       .rad { grid-template-columns: minmax(0, 1fr); }
       .spisak { flex-direction: row; overflow-x: auto; position: static; padding-bottom: 4px; }
