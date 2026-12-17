@@ -81,6 +81,13 @@ export interface PrezentacijaInfo {
   ispit?: string | null;
   /** Datum ispita `2026-12-09`, samo uz `ispit`; nije obavezan. */
   ispitDatum?: string | null;
+  /**
+   * Tip testa pripreme (zakazivanje ispita, `T14`): sa njim se priprema studentu vidi tek kad postoji najavljen ispit tog predmeta
+   * sa testom tog tipa, i ostaje vidljiva. `null` = bez tipa (vidi se odmah). Stariji backend ga ne šalje.
+   */
+  ispitTipTesta?: { id: number; naziv: string } | null;
+  /** Da li bi se priprema danas videla studentima (bez tipa `true`). Stariji backend ga ne šalje. */
+  ispitVidljiv?: boolean;
 }
 export interface PrezentacijaDetails extends PrezentacijaInfo { slajdovi: SlajdDetails[]; }
 export interface CreatePrezentacijaCmd { predmetId: number; naziv: string; opis?: string | null; tema?: Tema | null; vezba?: number | null; }
