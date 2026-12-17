@@ -2032,9 +2032,29 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `ui/test-zadatak` shows "Slika zadatka se učitava…" (`data-slika-ceka`) until the blob is there. `SlikaZadatka.izvor` is the blob
     (other users of `SlikaZadatka` do not pass it).
   - `PolaganjeStore.nedostupan` (network error, 5xx, or a save/read with no answer within `ZAHTEV_ISTICE_MS` = 15 s: rxjs `timeout`,
-    treated as status 0) shows the notice `PORUKA_BEZ_VEZE` (`data-bez-veze`, `aria-live="polite"`); a 429 does not. A late duplicate of
-    a timed-out save is harmless: the server locks the primerak and rejects the second one with the same `rev` as `Zastarela izmena.`.
-    "Predaj" has no timeout (a repeated submit is 409 `Test je predat.`, not success); while it hangs for 15 s the notice is shown.
+    treated as status 0) shows the notice (`porukaBezVeze(naRacunaru)` in `testovi-studenta.pravila`, `data-bez-veze`); a 429 does not.
+    A late duplicate of a timed-out save is harmless: the server locks the primerak and rejects the second one with the same `rev` as
+    `Zastarela izmena.`. "Predaj" has no timeout (a repeated submit is 409 `Test je predat.`, not success); while it hangs for 15 s the
+    notice is shown.
+  - **Notice and clock during an outage (17.12.2026, branch `feature/prekid-obavestenje`; spec `.work/2026-12-17-prekid-obavestenje-spec.md`):**
+    the notice sits in the dark header (`.vrh`, middle column, yellow box; a full-width row at <= 720 px), inside a permanent empty live region
+    (`[data-obavestenje]`, `role="status"`), so it never pushes the task down; on a phone the focused field is re-applied above the bottom
+    bar (`poljeIznadTrake`) when it appears or goes. The clock **display** freezes when the notice appears (`PolaganjeStore.satStojiOd`,
+    label `data-sat-stoji` "sat stoji", `aria-label` says so) and is released only by the next state from the server (`primi`), not by the
+    first successful `PUT` (it carries no deadline): the 0:00 logic (`otkucaj`) still runs on the real remaining time. The words are
+    "sačuvano na ovom računaru" = local only, "poslato" = the server confirmed: under the task (`data-cuvanje`) "Sačuvano na ovom računaru;
+    šalje se kad se veza vrati." during an outage (never "Šaljem…"), "Poslato HH:MM:SS" after; the task list shows "čeka slanje"
+    (`data-popunjenost="ceka"`) instead of urađen/započet; the bottom bar says "Čeka slanje: N zadatak/zadatka/zadataka." or "Ništa ne čeka
+    slanje." (never "Sve je poslato." while the notice is up). A task "waits for the link" when `nedostupan` and its status is `ceka`/`cuva`
+    or `greska` with `PORUKA_NIJE_SACUVANO` (`zadatakCekaVezu`, `PolaganjeStore.cekaVezu`); all these rules are pure functions in
+    `testovi-studenta.pravila.ts`. The notice promises the clock back only for a server stall longer than a minute (`NadoknadaZastoja`
+    compensates from 45 s); a network break in the classroom is not covered.
+  - **No jump between tasks:** `.zadatak` gets `min-height` = the tallest card seen on this test (`TestPage.najvisiZadatak`, `ResizeObserver`,
+    growth only, capped at 1.5 x window height, reset on a test change and on a window width change). Measured cause: after "Sledeći" the
+    document momentarily got shorter (the new card's image was not decoded yet, even though the next task was taller) and the browser lowered
+    `scrollY` (113 -> 21) and the task list jumped; with the minimum height the document never shrinks.
+  - **Light dialogs on public pages:** `ConfirmDialogCfg.dnevni` adds `panelClass: 'rezim-dan'` (the dialog is drawn in the CDK overlay under
+    `<body>`, outside `PublicLayout`'s forced day look, so it followed `html[data-mode]` = dark system). Used by the test page and `ja.page`.
   - The first successful answer after an outage sends every waiting save at once and re-reads state (moved deadline). During the test the
     page reads state every 30 s + 0-5 s jitter while visible; at 0:00 it keeps reading until the server answers.
 - **Allow-list:** nothing new. The new public files import only `core/api/api-error`, `core/api/api-url`, `shared/ui/confirm-dialog`,
@@ -2155,7 +2175,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `drugiTestZaUlaz` (another test: entered first, then open entry, smallest id; phone sessions skip `samoRacunar`). So a server `sledeci`
     that points at a test without an entry (older backend ordered by id) never hides an entered or open test.
   - „Odjavi se" while `sledeci` exists asks first (`ConfirmDialog` „Imaš još test: <naziv>", `JOS_TEST_TEKST`, „Ipak se odjavi").
-  - Bottom bar (`.dno`, grid): „Sve je sačuvano." left, „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
+  - Bottom bar (`.dno`, grid): „Sve je poslato." left (during an outage see "Server outage during a test"), „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
     a line (`.zavrsi`); on the last task „Sledeći" is disabled, not removed. Up to 720 px the status takes the first row.
   - `ui/test-kartica`: all `samoRacunar` tests that are not PREDATO, on a phone session, are one card `data-test-racunar-kartica`
     („Testovi na računaru", names joined, `li[data-test-stavka]` per test) with one scanner; other tests keep their own cards.

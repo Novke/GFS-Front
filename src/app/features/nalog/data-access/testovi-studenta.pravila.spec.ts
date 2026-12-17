@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ariaSata, oznakaSpiska, PORUKA_NIJE_SACUVANO, porukaBezVeze, tekstOznakeSpiska, tekstSlanja, tekstTrake, zadataka, zadatakCekaVezu,
   cekaJosRezultata, drugiTestZaUlaz, formatPoena, josTestNaslov, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, ostaliRezultatiDana, procenat, ukupnoDana, zbirSaProcentom, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
   preostaloMs, samaOdjavaKrece, serverNedostupan, testNaRacunaru, testZaUlazNaRacunaru, udjiSamNaRacunaru, upozoriPosleIzlaska,
   UPOZORENJE_IZLASKA_MS, vremeIzIso,
@@ -190,5 +191,81 @@ describe('računar u učionici: samo test (9.12.2026)', () => {
       expect(samaOdjavaKrece(p({ faza }), false, false)).toBe(false);
     }
     expect(samaOdjavaKrece(null, false, false)).toBe(false);
+  });
+});
+
+describe('prekid servera: istinita stanja slanja', () => {
+  type St = 'cisto' | 'ceka' | 'cuva' | 'greska';
+  const stanje = (status: St, poruka: string | null = null, sacuvano: string | null = null) => ({ status, poruka, sacuvano });
+
+  it('ispod zadatka: tabela iz specifikacije', () => {
+    const lokalno = { tekst: 'Sačuvano na ovom računaru; šalje se kad se veza vrati.', greska: false };
+    for (const st of ['ceka', 'cuva'] as const) {
+      expect(tekstSlanja(true, stanje(st))).toEqual(lokalno);
+      expect(tekstSlanja(false, stanje(st))).toEqual({ tekst: 'Šaljem…', greska: false });
+    }
+    expect(tekstSlanja(true, stanje('greska', PORUKA_NIJE_SACUVANO))).toEqual(lokalno);
+    expect(tekstSlanja(false, stanje('greska', PORUKA_NIJE_SACUVANO))).toEqual({ tekst: PORUKA_NIJE_SACUVANO, greska: true });
+    // ostale greške se prikazuju kao i pre, i dok je server nedostupan
+    expect(tekstSlanja(true, stanje('greska', 'Unesi broj.'))).toEqual({ tekst: 'Unesi broj.', greska: true });
+    expect(tekstSlanja(false, stanje('cisto', null, '2026-12-16T19:45:40.123'))).toEqual({ tekst: 'Poslato 19:45:40', greska: false });
+    expect(tekstSlanja(false, stanje('cisto'))).toEqual({ tekst: 'Još ništa nije uneto.', greska: false });
+  });
+
+  it('nijedna kombinacija sa nedostupnim serverom ne daje „Šaljem…“ ni „Sve je poslato.“', () => {
+    for (const status of ['cisto', 'ceka', 'cuva', 'greska'] as const) {
+      for (const poruka of [null, PORUKA_NIJE_SACUVANO, 'Unesi broj.']) {
+        expect(tekstSlanja(true, stanje(status, poruka, '2026-12-16T19:45:40')).tekst).not.toContain('Šaljem');
+      }
+    }
+    for (const n of [0, 1, 2, 5]) {
+      for (const cuvaSe of [false, true]) {
+        for (const imaGresku of [false, true]) {
+          const t = tekstTrake(true, n, cuvaSe, imaGresku);
+          expect(t).not.toContain('Šaljem');
+          expect(t).not.toContain('Sve je poslato');
+        }
+      }
+    }
+  });
+
+  it('čeka vezu samo dok server ne odgovara', () => {
+    expect(zadatakCekaVezu(false, stanje('ceka'))).toBe(false);
+    expect(zadatakCekaVezu(true, stanje('cisto'))).toBe(false);
+    expect(zadatakCekaVezu(true, stanje('greska', 'Unesi broj.'))).toBe(false);
+    expect(zadatakCekaVezu(true, undefined)).toBe(false);
+    expect(zadatakCekaVezu(true, stanje('greska', PORUKA_NIJE_SACUVANO))).toBe(true);
+  });
+
+  it('spisak: „čeka slanje“ ima prednost nad urađen i započet', () => {
+    expect(tekstOznakeSpiska(oznakaSpiska('popunjeno', true))).toBe('čeka slanje');
+    expect(tekstOznakeSpiska(oznakaSpiska('zapoceto', true))).toBe('čeka slanje');
+    expect(tekstOznakeSpiska(oznakaSpiska('popunjeno', false))).toBe('urađen');
+    expect(tekstOznakeSpiska(oznakaSpiska('zapoceto', false))).toBe('započet');
+    expect(tekstOznakeSpiska(oznakaSpiska('prazno', false))).toBe('prazan');
+  });
+
+  it('donja traka i množina', () => {
+    expect(tekstTrake(true, 0, false, false)).toBe('Ništa ne čeka slanje.');
+    expect(tekstTrake(true, 1, true, true)).toBe('Čeka slanje: 1 zadatak.');
+    expect(tekstTrake(false, 0, true, false)).toBe('Šaljem…');
+    expect(tekstTrake(false, 0, false, true)).toBe('Nije sve poslato.');
+    expect(tekstTrake(false, 0, false, false)).toBe('Sve je poslato.');
+    expect([1, 2, 5, 11, 12, 21, 22, 25].map(zadataka)).toEqual([
+      '1 zadatak', '2 zadatka', '5 zadataka', '11 zadataka', '12 zadataka', '21 zadatak', '22 zadatka', '25 zadataka',
+    ]);
+  });
+
+  it('obaveštenje: računar i uređaj, sat stoji, obećanje samo za zastoj servera duži od minuta', () => {
+    const racunar = porukaBezVeze(true);
+    expect(racunar.naslov).toBe('Server ne odgovara.');
+    expect(`${racunar.naslov} ${racunar.tekst}`).toBe(
+      'Server ne odgovara. Radi dalje: odgovori ostaju na ovom računaru i šalju se sami čim se veza vrati. '
+      + 'Ne zatvaraj i ne osvežavaj stranicu. Sat stoji; zastoj servera duži od minuta ti se ne računa u vreme.',
+    );
+    expect(porukaBezVeze(false).tekst).toContain('odgovori ostaju na ovom uređaju');
+    expect(porukaBezVeze(false).tekst).not.toContain('računaru');
+    expect(ariaSata('17:44', true)).toBe('Preostalo vreme 17:44, sat stoji dok server ne odgovara');
+    expect(ariaSata('17:44', false)).toBe('Preostalo vreme 17:44');
   });
 });
