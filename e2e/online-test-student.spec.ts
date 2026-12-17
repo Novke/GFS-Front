@@ -386,6 +386,28 @@ test.describe('online test: student', () => {
     });
   }
 
+  for (const [sirina, visina, saObavestenjem] of [
+    [412, 915, false], [900, 700, false], [1283, 643, false], [900, 700, true], [820, 1180, true], [412, 915, true],
+  ] as const) {
+    test(`zaglavlje ${sirina}x${visina} ${saObavestenjem ? 'sa obaveštenjem' : 'bez prekida'}: sat je desno od naslova u istom redu${saObavestenjem ? ', obaveštenje ispod' : ''}`, async ({ page, mock }) => {
+      test.slow();
+      await uTokuSaSatom(page, mock, sirina, visina);
+      if (saObavestenjem) {
+        await page.route('**/api/public/nalog/testovi/**', r => r.abort('connectionrefused'));
+        await page.locator('input[data-polje="a"]').fill('7');
+        await expect(page.locator('[data-bez-veze]')).toBeVisible({ timeout: 15_000 });
+      }
+      const m = await page.evaluate(() => {
+        const r = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        const ob = document.querySelector('[data-bez-veze]');
+        return { naslov: r('.naslov'), sat: r('.satblok'), ob: ob ? ob.getBoundingClientRect() : null };
+      });
+      expect(Math.abs(m.sat.top - m.naslov.top), 'sat je u istom redu sa naslovom').toBeLessThanOrEqual(4);
+      expect(m.sat.left, 'sat je desno od naslova').toBeGreaterThanOrEqual(m.naslov.right - 1);
+      if (saObavestenjem && sirina < 1084) expect(m.ob!.top, 'obaveštenje je ispod naslova i sata').toBeGreaterThanOrEqual(m.naslov.bottom - 1);
+    });
+  }
+
   test('bez skoka: posle skrola do dna četiri prelaza između zadataka različite visine ne pomeraju spisak ni scrollY', async ({ page, mock }) => {
     test.slow();
     await page.route('**/api/public/mediji/svg-ot-1', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG(520) }));

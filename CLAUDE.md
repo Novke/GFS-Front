@@ -2037,8 +2037,9 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `Zastarela izmena.`. "Predaj" has no timeout (a repeated submit is 409 `Test je predat.`, not success); while it hangs for 15 s the
     notice is shown.
   - **Notice and clock during an outage (17.12.2026, branch `feature/prekid-obavestenje`; spec `.work/2026-12-17-prekid-obavestenje-spec.md`):**
-    the notice sits in the dark header (`.vrh`, `flex-wrap` with 16 px gap: title `flex 1 1 360px`, notice `flex 1 1 420px`; it is the middle column from
-    about 1000 px up, below that it wraps to its own full-width row, so the title is never squeezed; yellow box), inside a permanent live region
+    the notice sits in the dark header (`.vrh`, a 2-column grid: title left, clock right, ALWAYS in the same row; the notice is the middle column
+    (540 px) only from a 1084 px viewport up, class `s-obavestenjem` + `@media`, otherwise its own full-width row below title and clock, as on a phone; yellow box),
+    inside a permanent live region
     (`[data-obavestenje]`, `role="status"`, out of the flex flow while empty), so at 1283 px it never pushes the task down; on a phone the focused field is re-applied above the bottom
     bar (`poljeIznadTrake`) when it appears or goes. The clock **display** freezes when the notice appears (`PolaganjeStore.satStojiOd`,
     label `data-sat-stoji` "sat stoji", `aria-label` says so) and is released only by the next state from the server (`primi`), not by the
