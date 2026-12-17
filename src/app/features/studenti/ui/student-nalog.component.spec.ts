@@ -147,6 +147,33 @@ describe('StudentNalogComponent', () => {
     expect(poruke).toEqual([]);
   });
 
+  it('"Pošalji dobrodošlicu": POST, poruka sa maskom mejla i rokom', async () => {
+    await otvori();
+    dugme('posalji-dobrodoslicu').click();
+    const z = http.expectOne('api/studenti/5/nalog/dobrodoslica');
+    expect(z.request.method).toBe('POST');
+    z.flush({ mejl: 'a•••@gmail.com', istice: '2026-12-23T10:15:00' });
+    await stani();
+    expect(poruke.at(-1)?.tekst).toBe('Mejl dobrodošlice je poslat na a•••@gmail.com. Link važi do 23. 12.');
+    expect(dugme('posalji-dobrodoslicu').disabled).toBe(false);
+  });
+
+  it('"Pošalji dobrodošlicu": bez mejla je onemogućeno kao "Pošalji kod"', async () => {
+    await otvori(BEZ_NALOGA, null);
+    expect(dugme('posalji-dobrodoslicu').disabled).toBe(true);
+    expect(dugme('posalji-dobrodoslicu').getAttribute('aria-describedby')).toBe(el().querySelector('[data-bez-mejla]')!.id);
+  });
+
+  it('"Pošalji dobrodošlicu": 409 ne prikazuje uspeh (razlog prikazuje interceptor), nalog se učitava ponovo', async () => {
+    await otvori();
+    dugme('posalji-dobrodoslicu').click();
+    http.expectOne('api/studenti/5/nalog/dobrodoslica').flush({ reason: 'Student nema mejl.' }, { status: 409, statusText: 'Conflict' });
+    expect(poruke.map(p => p.tekst).some(t => t.startsWith('Mejl dobrodošlice'))).toBe(false);
+    nalog().flush(BEZ_NALOGA);
+    await stani();
+    expect(dugme('posalji-dobrodoslicu').disabled).toBe(true);
+  });
+
   it('"Pošalji kod" tokom slanja ne može dvaput', async () => {
     await otvori();
     dugme('posalji-kod').click();

@@ -131,7 +131,7 @@ without it.
 
 ## Public routes
 
-`upis/:token`, `uzivo`, `uzivo/:kod`, `student`, `student/moodle`, `student/cas`, `student/cas/:token` and the account tabs (`student/pocetna`, `student/predmeti`,
+`upis/:token`, `uzivo`, `uzivo/:kod`, `student`, `student/moodle`, `student/dobrodoslica` (link from the welcome mail, `#<token>` in the URL fragment; opening it spends nothing, only the button sends `POST api/public/nalog/poziv`; `NalogApi` only, no allow-list change); the student's vocative (`vokativ`, optional field in both student dialogs) greets on Početna as `ja.vokativ || ja.ime`, so an older backend keeps working), `student/cas`, `student/cas/:token` and the account tabs (`student/pocetna`, `student/predmeti`,
 `student/<sifra>[/ispiti|vezbanje|istorija|ocena|testovi]`, `student/<sifra>/vezbanje/:tipId`, `student/<sifra>/materijal/:fajlId`, `student/prezentacija/:id`,
 `student/ja`; plus the online-test pages `student/test...`, `student/racunar/:token` and `r`) are opened by students on a phone **without basic-auth**
 (since "Šifra predmeta i `/student`" every old `nalog/...` URL redirects to the same `student/...` URL; most text below still says `nalog/...`

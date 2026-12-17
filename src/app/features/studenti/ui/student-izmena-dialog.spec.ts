@@ -13,7 +13,7 @@ import { NotificationStore, Poruka } from '../../../core/state/notification.stor
 import { StudentIzmenaDialog } from './student-izmena-dialog';
 
 const ana: StudentPregledDetails = {
-  id: 5, ime: 'Ana', prezime: 'Radić', godina: 2025, indeks: 'GD12', brojTelefona: '064 123 456', email: 'ana@gf.uns.ac.rs',
+  id: 5, ime: 'Ana', vokativ: 'Ano', prezime: 'Radić', godina: 2025, indeks: 'GD12', brojTelefona: '064 123 456', email: 'ana@gf.uns.ac.rs',
   datumRodjenja: '2006-03-04', opstina: 'Subotica', grupa: 'GD-2025', grupaId: 4, aktivnosti: [], uradjeniDomaci: [], polaganja: [],
 };
 const odgovor = (s: StudentPregledDetails): StudentInfo => ({
@@ -78,17 +78,28 @@ describe('StudentIzmenaDialog', () => {
     expect(polje('ime').value).toBe('Ana');
     expect(polje('datum').value).toBe('2006-03-04');
     upisi('prezime', 'Radić-Kovač');
+    expect(polje('vokativ').value).toBe('Ano');
     upisi('telefon', '');
     await sacuvaj();
     const z = http.expectOne('api/studenti/5');
     expect(z.request.method).toBe('PUT');
     expect(z.request.body).toEqual({
-      grupaId: 4, ime: 'Ana', prezime: 'Radić-Kovač', indeks: 'GD12', godina: 2025, email: 'ana@gf.uns.ac.rs', brojTelefona: null,
+      grupaId: 4, ime: 'Ana', vokativ: 'Ano', prezime: 'Radić-Kovač', indeks: 'GD12', godina: 2025, email: 'ana@gf.uns.ac.rs', brojTelefona: null,
       datumRodjenja: '2006-03-04', opstina: 'Subotica',
     });
     z.flush({ ...odgovor(ana), prezime: 'Radić-Kovač' });
     await vi.waitFor(() => expect(rezultat).toHaveBeenCalledWith(true));
     expect(poruke.map(p => p.tekst)).toContain('Podaci studenta su sačuvani.');
+  });
+
+  it('izmena: obrisan vokativ se šalje kao prazan string (server ga briše)', async () => {
+    await otvori('izmena');
+    upisi('vokativ', '  ');
+    await sacuvaj();
+    const z = http.expectOne('api/studenti/5');
+    expect((z.request.body as { vokativ: string }).vokativ).toBe('');
+    z.flush(odgovor(ana));
+    await vi.waitFor(() => expect(rezultat).toHaveBeenCalledWith(true));
   });
 
   it('premeštanje šalje novu grupu, a ostale podatke nepromenjene', async () => {
