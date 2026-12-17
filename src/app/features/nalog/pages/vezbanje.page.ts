@@ -5,11 +5,12 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { VrednostPolja } from '../../uzivo/ui/polja-zadatka';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import { ProveraVezbanja, RazlogIzvlacenja, ResenjeVezbanja, TipVezbanja, ZadatakVezbanja } from '../data-access/portal.models';
 import { adresaPredmeta, jeSegmentPredmeta } from '../data-access/adresa-predmeta';
-import { idIzRute, nivoIzUpita, nivoZaCitac, putanjaPrijave, status, ucinak, zvezdice } from '../data-access/portal.pravila';
+import { idIzRute, nivoIzUpita, nivoZaCitac, status, trebaPrijava, ucinak, zvezdice } from '../data-access/portal.pravila';
 import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
@@ -298,8 +299,8 @@ export class VezbanjePage implements OnInit {
   private neuspeh(e: unknown): void {
     this.salje.set(false);
     const s = status(e);
-    if (s === 401) {
-      void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+    if (trebaPrijava(e)) {
+      void naPrijavu(this.router, e);
     } else if (s === 404) {
       this.tip.set(null);
       this.zadatak.set(null);

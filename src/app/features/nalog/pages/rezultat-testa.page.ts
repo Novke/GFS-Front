@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, 
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
-import { putanjaPrijave, status } from '../data-access/portal.pravila';
+import { status, trebaPrijava } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
@@ -69,8 +70,8 @@ export class RezultatTestaPage {
             this.merac = new PracenjePosete({ vrsta: 'REZULTAT_TESTA', objekatId: id }, this.ucenjeApi, this.destroyRef);
           },
           error: (e: unknown) => {
-            if (status(e) === 401) {
-              void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+            if (trebaPrijava(e)) {
+              void naPrijavu(this.router, e);
             } else {
               this.greska.set(status(e) === 404 ? 'Rezultat još nije objavljen.' : porukaGreske(e));
             }

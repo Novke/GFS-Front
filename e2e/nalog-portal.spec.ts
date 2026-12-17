@@ -303,6 +303,40 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     ocekuj(mock.zahteviZa('public/nalog/predmeti', 'GET')).toHaveLength(2);
   });
 
+  test('nastavnik u pregledaču (403 „Nemaš pristup.”): prijava to kaže umesto forme, a posle odjave prijava vraća na predmet', async ({ page, mock }) => {
+    // server nastavničku sesiju uzima pre studentske: svaka studentska putanja je 403, a prijava studenta 409
+    let nastavnik = true;
+    const nemas = { status: 403, telo: { reason: 'Nemaš pristup.', time: '' } };
+    for (const putanja of ['public/nalog/predmeti', 'public/nalog/cas', 'public/nalog/obavestenja']) {
+      mock.na('GET', putanja, (_z, _p, dalje) => (nastavnik ? nemas : dalje()));
+    }
+    mock.na('POST', 'public/nalog/kod', (_z, _p, dalje) =>
+      nastavnik ? { status: 409, telo: { reason: 'Odjavi se kao nastavnik.', time: '' } } : dalje());
+
+    await page.goto('student/pug');
+    await ocekuj(page).toHaveURL(/\/student\?nazad=student%2Fpug$/);
+    await ocekuj(page.getByRole('heading', { name: 'Prijavljen si kao nastavnik' })).toBeVisible();
+    await ocekuj(page.locator('[data-sesija-nastavnika]')).toContainText('prijavljen kao nastavnik');
+    await ocekuj(page.getByLabel('Broj indeksa')).toHaveCount(0);
+    await ocekuj(page.getByRole('link', { name: 'Nastavnički deo' })).toHaveAttribute('href', '/');
+    await bezOzbiljnihKrsenja(page);
+
+    // „Nastavi” dok je nastavnik još prijavljen: forma, pa kod vraća isto objašnjenje
+    await page.getByRole('button', { name: 'Nastavi' }).click();
+    await page.getByLabel('Broj indeksa').fill('01');
+    await page.getByRole('button', { name: 'Pošalji kod' }).click();
+    await ocekuj(page.locator('[data-sesija-nastavnika]')).toBeVisible();
+
+    // nastavnik se odjavio (npr. u drugoj kartici): forma, kod, pa nazad na predmet
+    nastavnik = false;
+    await page.getByRole('button', { name: 'Nastavi' }).click();
+    await page.getByLabel('Broj indeksa').fill('01');
+    await page.getByRole('button', { name: 'Pošalji kod' }).click();
+    await page.getByLabel('Kod iz mejla').fill(MockApi.KOD_NALOGA);
+    await page.getByRole('button', { name: 'Prijavi se' }).click();
+    await ocekuj(page).toHaveURL(/\/student\/pug$/);
+  });
+
   test('stari linkovi (spec šifre predmeta 4.3-4.4): /nalog/predmet/<id>?deo=… i ?k=… vode na šifru, predmet bez šifre na broj; Nazad ne vraća na staru adresu', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
     // svaka nova strana tek posle mirne mreže: javna mreža čita telo svakog JS-a, a prekinut dokument ga ne može proveriti

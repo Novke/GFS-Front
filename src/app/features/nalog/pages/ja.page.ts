@@ -8,11 +8,12 @@ import { finalize, Subscription } from 'rxjs';
 
 import { FormErrorBanner } from '../../../shared/forms/form-error-banner';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { NalogApi } from '../data-access/nalog.api';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { StudentJa } from '../data-access/nalog.models';
 import { porukaGreske } from '../data-access/nalog.pravila';
-import { putanjaPrijave, status } from '../data-access/portal.pravila';
+import { status, trebaPrijava } from '../data-access/portal.pravila';
 import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 import { NalogPregled } from '../ui/nalog-pregled.component';
@@ -96,8 +97,8 @@ export class JaPage {
         this.sesija.ja.set(ja);
       },
       error: (e: unknown) => {
-        if (status(e) === 401) {
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+        if (trebaPrijava(e)) {
+          void naPrijavu(this.router, e);
         } else {
           this.greskaUcitavanja.set(porukaGreske(e));
         }

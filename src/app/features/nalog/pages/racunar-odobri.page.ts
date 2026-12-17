@@ -3,8 +3,9 @@ import { MatButton } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
-import { putanjaPrijave, status } from '../data-access/portal.pravila';
+import { status, trebaPrijava } from '../data-access/portal.pravila';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { PORUKA_ZAHTEV_ISTEKAO, RacunarZaOdobrenje } from '../data-access/testovi-studenta.models';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
@@ -88,8 +89,8 @@ export class RacunarOdobriPage {
 
   private neuspeh(e: unknown): void {
     const s = status(e);
-    if (s === 401) {
-      void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+    if (trebaPrijava(e)) {
+      void naPrijavu(this.router, e);
     } else if (s === 410) {
       this.greska.set(PORUKA_ZAHTEV_ISTEKAO);
     } else {

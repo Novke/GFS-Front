@@ -5,10 +5,11 @@ import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { waLinkZaPrikaz } from '../../../shared/util/wa-link';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { NalogApi } from '../data-access/nalog.api';
 import { StudentJa } from '../data-access/nalog.models';
 import { porukaGreske } from '../data-access/nalog.pravila';
-import { putanjaPrijave, status } from '../data-access/portal.pravila';
+import { trebaPrijava } from '../data-access/portal.pravila';
 import { AnketeKarticeComponent } from '../ui/ankete-kartice.component';
 import { InstalacijaKartica } from '../ui/instalacija-kartica.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
@@ -133,8 +134,8 @@ export class PocetnaPage {
         this.sesija.ja.set(ja);
       },
       error: (e: unknown) => {
-        if (status(e) === 401) {
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+        if (trebaPrijava(e)) {
+          void naPrijavu(this.router, e);
         } else {
           this.greska.set(porukaGreske(e));
         }

@@ -13,10 +13,11 @@ import { MejlFajlova } from '../../../shared/util/fajlovi-mejl';
 import { decimalni, tacanBroj } from '../../uzivo/ui/format';
 import { SlajdPrikazComponent } from '../../uzivo/ui/slajd-prikaz.component';
 import type { PitanjeDetails, SlajdZaPrikaz } from '../../uzivo/ui/slajd-za-prikaz';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import { PregledPrezentacije, SlajdPregleda } from '../data-access/portal.models';
-import { idIzRute, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { idIzRute, status, trebaPrijava } from '../data-access/portal.pravila';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { MojZadatakKartica } from '../ui/moj-zadatak.component';
@@ -234,8 +235,8 @@ export class PregledPrezentacijePage {
       },
       error: (e: unknown) => {
         const s = status(e);
-        if (s === 401) {
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+        if (trebaPrijava(e)) {
+          void naPrijavu(this.router, e);
         } else if (s === 404) {
           this.nema.set(true);
         } else {

@@ -192,6 +192,13 @@ describe('NalogTabovi', () => {
     expect(navigacija).toHaveBeenCalledExactlyOnceWith('student?nazad=student/uupr/ocena');
   });
 
+  it('403 „Nemaš pristup.” (u pregledaču je nastavnik): prijava sa povratkom i oznakom za stranu prijave', async () => {
+    await harness.navigateByUrl('/student/uupr/ocena');
+    const navigacija = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    http.expectOne(CAS).flush({ reason: 'Nemaš pristup.' }, { status: 403, statusText: 'Forbidden' });
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student?nazad=student/uupr/ocena', { state: { nastavnik: true } });
+  });
+
   it('ankete iz stanja časa: otvorena bez glasa iskače kao prozor na svakom tabu', async () => {
     await harness.navigateByUrl('/student/predmeti');
     const anketa = {

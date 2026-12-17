@@ -21,7 +21,27 @@ export const SAMO_TEST_NA_RACUNARU = 'Na računaru je dostupan samo test.';
 
 /** 403 „Na računaru je dostupan samo test.“: ovaj pregledač je računar u učionici, pa nazad na test. */
 export function odbijenoNaRacunaru(e: unknown): boolean {
-  return e instanceof HttpErrorResponse && e.status === 403 && (e.error as { reason?: unknown } | null)?.reason === SAMO_TEST_NA_RACUNARU;
+  return odbijeno403(e, SAMO_TEST_NA_RACUNARU);
+}
+
+/** 403 sa tačno ovim razlogom servera. */
+const odbijeno403 = (e: unknown, razlog: string) =>
+  e instanceof HttpErrorResponse && e.status === 403 && (e.error as { reason?: unknown } | null)?.reason === razlog;
+
+/** Odgovor servera na studentsku putanju kad zahtev nosi sesiju nastavnika (GFSSystem `SecurityConfig.NEMAS_PRISTUP`). */
+export const NEMAS_PRISTUP = 'Nemaš pristup.';
+
+/**
+ * 403 „Nemaš pristup.“ na studentskoj putanji: u ovom pregledaču je prijavljen nastavnik. Server njegovu sesiju uvek uzima pre
+ * studentske, pa studentski nalog ovde ne radi dok se nastavnik ne odjavi (ili dok se ne otvori privatni prozor).
+ */
+export function sesijaNastavnika(e: unknown): boolean {
+  return odbijeno403(e, NEMAS_PRISTUP);
+}
+
+/** Strana naloga ide na prijavu studenta: nema studentske sesije (401) ili pregledač nosi sesiju nastavnika. */
+export function trebaPrijava(e: unknown): boolean {
+  return status(e) === 401 || sesijaNastavnika(e);
 }
 
 /**

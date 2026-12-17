@@ -11,13 +11,14 @@ import { DatumPipe } from '../../../shared/util/datum.pipe';
 import { isoDatum } from '../../../shared/util/termin';
 import { adresaPredmeta, jeSegmentPredmeta, odeljakPolozaja, polozajIzOdeljka } from '../data-access/adresa-predmeta';
 import { DeoMaterijala, brojTipova, casovi, karticeIspita, spojiMaterijale } from '../data-access/materijali.pravila';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import {
   MojZadatak, OcenaStudenta, PredmetStudenta, PrezentacijaStudenta, PrisustvoStudenta, TemaVezbanja,
 } from '../data-access/portal.models';
 import {
-  KarticaPredmeta, opisAktivnosti, poeni, predlogOcene, putanjaPrijave, status, ucinak, zvezdice,
+  KarticaPredmeta, opisAktivnosti, poeni, predlogOcene, status, trebaPrijava, ucinak, zvezdice,
 } from '../data-access/portal.pravila';
 import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
@@ -455,8 +456,8 @@ export class PredmetPage {
       case 'materijali':
         this.ucitaj(forkJoin({
           prezentacije: this.api.prezentacije(id),
-          // fajlovi su dodatak: sve osim 401 (prijava) samo sakriva odeljak, ne kvari Materijale
-          fajlovi: this.api.fajlovi(id).pipe(catchError((e: unknown) => (status(e) === 401 ? throwError(() => e) : of([])))),
+          // fajlovi su dodatak: sve osim 401 i sesije nastavnika (prijava) samo sakriva odeljak, ne kvari Materijale
+          fajlovi: this.api.fajlovi(id).pipe(catchError((e: unknown) => (trebaPrijava(e) ? throwError(() => e) : of([])))),
           teme: this.api.vezbanje(id),
         }), this.materijali);
         break;
@@ -479,11 +480,11 @@ export class PredmetPage {
     }));
   }
 
-  /** 401: prijava; 404: predmet nije (više) dostupan; ostalo poruka u kartici. */
+  /** 401 ili sesija nastavnika: prijava; 404: predmet nije (više) dostupan; ostalo poruka u kartici. */
   private neuspeh(e: unknown, prikazi: (g: string) => void): void {
     const s = status(e);
-    if (s === 401) {
-      void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+    if (trebaPrijava(e)) {
+      void naPrijavu(this.router, e);
     } else if (s === 404) {
       this.predmetStudenta.set(null);
       this.nemaPredmeta.set(true);

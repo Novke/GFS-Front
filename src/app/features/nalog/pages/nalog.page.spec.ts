@@ -150,6 +150,46 @@ describe('NalogPage', () => {
     });
   });
 
+  describe('sesija nastavnika u pregledaču', () => {
+    const NASTAVNIK = '[data-sesija-nastavnika]';
+
+    it('strana naloga poslala `{ nastavnik: true }`: umesto forme objašnjenje, „Nastavi” posle odjave vraća formu', async () => {
+      vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ nastavnik: true });
+      await otvoriStranu('student/uupr');
+      expect(el().querySelector('h2')?.textContent).toBe('Prijavljen si kao nastavnik');
+      expect(el().querySelector(NASTAVNIK)?.textContent).toContain('prijavljen kao nastavnik');
+      expect(el().querySelector('input[name="broj-indeksa"]')).toBeNull();
+      dugme('Nastavi')!.click();
+      http.expectOne(STANJE).flush({ prijavljen: false });
+      await stabilno();
+      expect(el().querySelector(NASTAVNIK)).toBeNull();
+      expect(polje('broj-indeksa')).not.toBeNull();
+    });
+
+    it('„Pošalji kod” 409 „Odjavi se kao nastavnik.”: isti korak umesto banera', async () => {
+      await otvoriStranu('student/uupr');
+      upisi('broj-indeksa', '12');
+      dugme('Pošalji kod')!.click();
+      http.expectOne(KOD).flush({ reason: 'Odjavi se kao nastavnik.' }, greska(409, 'Conflict'));
+      await stabilno();
+      expect(el().querySelector(NASTAVNIK)).not.toBeNull();
+      expect(banner()).toBeNull();
+    });
+
+    it('posle odjave nastavnika prijava vodi na `nazad`', async () => {
+      vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ nastavnik: true });
+      await otvoriStranu('student/uupr');
+      dugme('Nastavi')!.click();
+      http.expectOne(STANJE).flush({ prijavljen: false });
+      await stabilno();
+      await doKoda();
+      await prijaviKodom();
+      http.expectOne(PRIJAVA).flush(null);
+      await stabilno();
+      expect(navigacija).toHaveBeenCalledExactlyOnceWith('student/uupr');
+    });
+  });
+
   describe('indeks', () => {
     it('prazno: poruka ispod polja, bez zahteva', async () => {
       await otvoriStranu();

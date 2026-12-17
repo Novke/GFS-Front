@@ -117,6 +117,14 @@ describe('CasPage', () => {
     expect(navigacija).toHaveBeenCalledWith('student?nazad=student/cas');
   });
 
+  it('sesija nastavnika (403 „Nemaš pristup.” na stanju) ide na prijavu, koja to kaže', async () => {
+    await otvori();
+    const g = greska(403, 'Nemaš pristup.');
+    http.expectOne(CAS).flush(g.body, g.opts);
+    await osvezi();
+    expect(navigacija).toHaveBeenCalledWith('student?nazad=student/cas', { state: { nastavnik: true } });
+  });
+
   it('potvrdaPoslePrijave: ključ iz sessionStorage ide na potvrdu i briše se', async () => {
     sessionStorage.setItem(KLJUC_CEKANJA, KLJUC);
     localStorage.setItem(SKENIRANO_U, String(Date.now()));
