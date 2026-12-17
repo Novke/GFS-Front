@@ -86,6 +86,8 @@ export interface SacuvajIspitCmd {
   rokPrijave: string | null;
   testovi: IspitTestCmd[];
   smene: IspitSmenaCmd[];
+  /** Samo kad izmena najavljenog ispita menja datum ili mesto (obaveštava spisak); izostavljeno = server šalje mejl. */
+  posaljiMejl?: boolean;
 }
 
 export interface PrimerakNaSpisku { testId: number; stanje: string }
@@ -106,7 +108,7 @@ export interface IspitStudent {
 
 export interface SpisakIspita {
   ispitId: number;
-  rasporedObjavljen: string | null;
+  rasporedObjavljen: boolean;
   smene: IspitSmena[];
   studenti: IspitStudent[];
   obavesteno: number | null;

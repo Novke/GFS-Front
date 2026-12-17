@@ -130,20 +130,22 @@ export class IspitPage implements NemaNesacuvanih {
   protected sacuvaj(cmd: SacuvajIspitCmd): void {
     const i = this.store.ispit();
     if (!i || this.store.radi() !== null) return;
-    const posle = () => this.store.sacuvaj(cmd).subscribe({
+    const posalji = (c: SacuvajIspitCmd) => this.store.sacuvaj(c).subscribe({
       next: () => this.forma()?.oznaciSacuvano(),
       error: () => undefined,
     });
-    // Posle najave promena datuma ili mesta javlja svima sa spiska (spec 3.3): pitaj pre slanja.
+    // Posle najave promena datuma ili mesta javlja svima sa spiska (spec 3.3): pitaj pre slanja, sa kućicom za mejl.
     const promenaZaStudente = !!i.najavljen && !i.otkazan && ((cmd.datum ?? null) !== i.datum || (cmd.mesto ?? null) !== i.mesto);
     if (!promenaZaStudente) {
-      posle();
+      posalji(cmd);
       return;
     }
-    ConfirmDialog.otvori(this.dialog, {
+    PotvrdaMejlaDialog.otvori(this.dialog, {
       naslov: 'Sačuvati promenu?', potvrdi: 'Sačuvaj',
-      tekst: 'Ispit je najavljen: svi sa spiska dobijaju mejl, zvono i obaveštenje na telefonu sa novim datumom i mestom.',
-    }).pipe(filter(Boolean)).subscribe(() => posle());
+      tekst: ['Ispit je najavljen: svi sa spiska dobijaju obaveštenje sa novim datumom i mestom.'],
+    }).subscribe(izbor => {
+      if (izbor) posalji({ ...cmd, posaljiMejl: izbor.posaljiMejl });
+    });
   }
 
   protected najavi(): void {

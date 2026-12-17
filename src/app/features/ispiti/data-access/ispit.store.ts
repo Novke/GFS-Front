@@ -82,7 +82,7 @@ export const IspitStore = signalStore(
         return store._api.izmeni(id(), cmd, { tiho: true }).pipe(tap({
           next: d => {
             patchState(store, { ispit: d, radi: null, spisak: null, dan: null });
-            if (d.obavesteno !== null) javiObavestavanje(d, true, 'Ispit je sačuvan; studenti su obavešteni.');
+            if (d.obavesteno !== null || cmd.posaljiMejl === false) javiObavestavanje(d, cmd.posaljiMejl !== false, 'Ispit je sačuvan.');
             else store._poruke.uspeh('Ispit je sačuvan.');
           },
           error: () => patchState(store, { radi: null }),
@@ -128,7 +128,7 @@ export const IspitStore = signalStore(
       objaviRaspored(posaljiMejl: boolean): void {
         radnja('objava', store._api.objaviRaspored(id(), posaljiMejl, { tiho: true }), s => {
           const ispit = store.ispit();
-          patchState(store, { spisak: s, ispit: ispit ? { ...ispit, rasporedObjavljen: s.rasporedObjavljen, stanje: 'RASPORED_OBJAVLJEN' } : ispit });
+          patchState(store, { spisak: s, ispit: ispit ? { ...ispit, stanje: 'RASPORED_OBJAVLJEN' } : ispit });
           javiObavestavanje(s, posaljiMejl, 'Raspored je objavljen.');
           store._veze.add(store._api.detalj(id(), { tiho: true }).subscribe({ next: d => patchState(store, { ispit: d }), error: () => undefined }));
         });

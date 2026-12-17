@@ -44,10 +44,23 @@ export interface TerminKratkoInfo {
   predavanjeId: number | null;
 }
 
+/** Ogleda `dto/pregled/IspitTablaInfo`: najavljen ispit u narednih 7 dana (vremena smena `10:10`). */
+export interface IspitTablaInfo {
+  id: number;
+  naziv: string;
+  predmet: string;
+  grupa: string;
+  datum: string;
+  smene: readonly string[];
+  stanje: string;
+}
+
 /** Ogleda `dto/pregled/RasporedTablaInfo`: termini od danas do danas + 6 i da li neki raspored pokriva danas. */
 export interface RasporedTablaInfo {
   pokrivaDanas: boolean;
   naredni: readonly TerminKratkoInfo[];
+  /** Najavljeni ispiti narednih 7 dana (zakazivanje ispita); stariji backend ga ne šalje. */
+  ispiti?: readonly IspitTablaInfo[];
 }
 
 /** Ogleda `dto/pregled/CekaStavkaInfo`: onboarding sesija sa prijavama na čekanju. */

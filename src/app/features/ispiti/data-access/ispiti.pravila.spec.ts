@@ -50,8 +50,8 @@ describe('ispiti.pravila', () => {
   });
 
   it('rasporediti i objaviti', () => {
-    expect(mozeRasporediti({ rasporedObjavljen: null, studenti: [student(1)], smene: ispit().smene })).toBe(true);
-    expect(mozeRasporediti({ rasporedObjavljen: 'x', studenti: [student(1)], smene: ispit().smene })).toBe(false);
+    expect(mozeRasporediti({ rasporedObjavljen: false, studenti: [student(1)], smene: ispit().smene })).toBe(true);
+    expect(mozeRasporediti({ rasporedObjavljen: true, studenti: [student(1)], smene: ispit().smene })).toBe(false);
     expect(razlogBezObjave(ispit({ najavljen: null }), { studenti: [] })).toBe('Prvo najavi ispit.');
     expect(razlogBezObjave(ispit({ datum: null }), { studenti: [student(1, { smenaId: 7 })] })).toBe('Ispit nema datum.');
     expect(razlogBezObjave(ispit(), { studenti: [student(1)] })).toBe('1 student nema smenu.');

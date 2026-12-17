@@ -17,7 +17,7 @@ function ispit(d: Partial<IspitDetails> = {}): IspitDetails {
 }
 
 const spisak = (d: Partial<SpisakIspita> = {}): SpisakIspita =>
-  ({ ispitId: 3, rasporedObjavljen: null, smene: [], studenti: [], obavesteno: null, neposlato: null, ...d });
+  ({ ispitId: 3, rasporedObjavljen: false, smene: [], studenti: [], obavesteno: null, neposlato: null, ...d });
 
 describe('IspitStore', () => {
   let http: HttpTestingController;

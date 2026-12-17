@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { RasporedTablaInfo, TerminKratkoInfo } from '../../../core/api/pregled.api';
+import { IspitTablaInfo, RasporedTablaInfo, TerminKratkoInfo } from '../../../core/api/pregled.api';
 import { blokVremena, danIDatum, isoDatum } from '../../../shared/util/termin';
 
 /**
  * "Raspored, narednih 7 dana" na Početnoj (spec najave odsustva, odeljak 8): termini od danas sa brojem najava odsustva
  * (bez imena; imena su na stranici termina), otkazani i predavanje tog dana; veza "Svi termini". Prikazuje se kad ima
- * termina ili kad neki raspored pokriva danas. Bez HTTP-a (podaci su deo kontrolne table).
+ * termina ili kad neki raspored pokriva danas. Najavljeni ispiti istih 7 dana su posebni redovi na vrhu (okvir u boji naglaska,
+ * link na ekran ispita). Bez HTTP-a (podaci su deo kontrolne table).
  */
 @Component({
   selector: 'app-raspored-kartica',
@@ -19,6 +20,20 @@ import { blokVremena, danIDatum, isoDatum } from '../../../shared/util/termin';
         <h2 id="raspored-naslov">Raspored, narednih 7 dana</h2>
         <a class="ide" routerLink="/raspored/termini">Svi termini</a>
       </div>
+      @if (ispiti().length > 0) {
+        <ul class="termini">
+          @for (i of ispiti(); track i.id) {
+            <li class="ispit" [attr.data-ispit-tabla]="i.id">
+              <div class="kad">{{ danIspita(i) }}<span class="vreme">{{ i.smene.join(' · ') || '—' }}</span></div>
+              <div class="sta">
+                <a class="naziv" [routerLink]="['/ispiti', i.id]">{{ i.naziv }}</a>
+                <span>{{ i.predmet }} · {{ i.grupa }}</span>
+                <span class="oznaka ispit-oznaka">ispit</span>
+              </div>
+            </li>
+          }
+        </ul>
+      }
       @if (raspored().naredni.length === 0) {
         <p class="prazno">Narednih 7 dana nema časova po rasporedu.</p>
       } @else {
@@ -63,6 +78,9 @@ import { blokVremena, danIDatum, isoDatum } from '../../../shared/util/termin';
     .oznaka { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; text-decoration: none; }
     .opasnost { background: var(--danger-soft); color: var(--danger); }
     .upozorenje { background: var(--warn-soft); color: var(--warn); }
+    .ispit { border-left: 3px solid var(--accent); padding-left: 10px; }
+    .ispit a.naziv { color: var(--ink); }
+    .ispit-oznaka { border: 1px solid var(--accent); color: var(--ink); }
     .ide { color: var(--primary); font-size: 13px; font-weight: 600; text-decoration: none; }
     .ide:hover, a.oznaka:hover { text-decoration: underline; }
   `,
@@ -73,6 +91,11 @@ export class RasporedKartica {
   readonly sada = input.required<Date>();
 
   private readonly danas = computed(() => isoDatum(this.sada()));
+  protected readonly ispiti = computed<readonly IspitTablaInfo[]>(() => this.raspored().ispiti ?? []);
+
+  protected danIspita(i: IspitTablaInfo): string {
+    return i.datum === this.danas() ? `danas, ${danIDatum(i.datum)}` : danIDatum(i.datum);
+  }
 
   protected dan(t: TerminKratkoInfo): string {
     return t.datum === this.danas() ? `danas, ${danIDatum(t.datum)}` : danIDatum(t.datum);
