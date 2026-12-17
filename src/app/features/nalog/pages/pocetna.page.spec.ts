@@ -119,7 +119,7 @@ describe('PocetnaPage', () => {
     fixture = TestBed.createComponent(PocetnaPage);
     fixture.detectChanges();
     http.expectOne(JA).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'x' });
-    expect(navigacija).toHaveBeenCalledExactlyOnceWith('nalog');
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student');
   });
 
   it('greška servera: poruka i "Pokušaj ponovo" učitava ponovo', async () => {

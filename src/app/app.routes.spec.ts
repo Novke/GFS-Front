@@ -81,8 +81,8 @@ describe('rute i sesija nastavnika', () => {
     http.expectNone(() => true);
   });
 
-  it.each(['/upis/abc', '/uzivo', '/uzivo/123456', '/prijava', '/prijava?nazad=studenti', '/nalog', '/nalog?nazad=uzivo%2FABC123',
-    '/nalog/moodle', '/nalog/moodle?greska=bez-kolacica', '/nalog/moodle?uloga=nastavnik'])(
+  it.each(['/upis/abc', '/uzivo', '/uzivo/123456', '/prijava', '/prijava?nazad=studenti', '/student', '/student?nazad=uzivo%2FABC123',
+    '/student/moodle', '/student/moodle?greska=bez-kolacica', '/student/moodle?uloga=nastavnik'])(
     'javna ruta %s ne pita za sesiju',
     async url => {
       await router.navigateByUrl(url);
@@ -92,7 +92,25 @@ describe('rute i sesija nastavnika', () => {
     },
   );
 
-  it.each(['/nalog/nepostoji', '/nalog/a/b', '/nalog/moodle/x'])('pogrešan link pod /nalog (%s) ostaje javni 404 u PublicLayout-u', async url => {
+  it.each([
+    ['/nalog', '/student'],
+    ['/nalog?nazad=uzivo%2FABC123', '/student?nazad=uzivo%2FABC123'],
+    ['/nalog/moodle?greska=bez-kolacica#vrh', '/student/moodle?greska=bez-kolacica#vrh'],
+    ['/nalog/moodle?uloga=nastavnik', '/student/moodle?uloga=nastavnik'],
+    ['/nalog/nepostoji?x=1', '/student/nepostoji?x=1'],
+  ])('stara adresa %s zauvek vodi na %s (ostatak putanje, upit i heš ostaju), bez sesije nastavnika', async (stara, nova) => {
+    await router.navigateByUrl(stara);
+    expect(router.url).toBe(nova);
+    expect(layout(router)).toBe(PublicLayout);
+    http.expectNone('api/auth/ja');
+  });
+
+  it('/nalogx nije stara adresa naloga (preusmerava se samo ceo prvi segment)', async () => {
+    await idiBezSesije('/nalogx');
+    expect(router.url).toBe('/prijava?nazad=nalogx');
+  });
+
+  it.each(['/student/nepostoji', '/student/a/b', '/student/moodle/x', '/student/uupr/kolokvijum', '/student/ja1234567'])('pogrešan link pod /student (%s) ostaje javni 404 u PublicLayout-u', async url => {
     await router.navigateByUrl(url);
     expect(router.url).toBe(url);
     expect(layout(router)).toBe(PublicLayout);

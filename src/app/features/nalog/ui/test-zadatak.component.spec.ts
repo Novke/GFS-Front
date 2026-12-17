@@ -45,4 +45,14 @@ describe('TestZadatak: pravilo „više tačnih“', () => {
     prikazi(zadatak([polje({ kljuc: 'j', tip: 'JEDAN_TACAN', opcije: OPCIJE }), polje({ kljuc: 'b' })]));
     expect(el().querySelector('[data-pravilo-vise]')).toBeNull();
   });
+
+  it('slika: dok nije stigla mirno „učitava se“ bez <img> (nijedan mrežni zahtev), posle samo blob', () => {
+    prikazi(zadatak([polje({ kljuc: 'a' })]));
+    expect(el().querySelector('img')).toBeNull();
+    expect(el().querySelector('[data-slika-ceka]')!.textContent!.trim()).toBe('Slika zadatka se učitava…');
+    fixture.componentRef.setInput('slika', 'blob:x');
+    fixture.detectChanges();
+    expect(el().querySelector('[data-slika-ceka]')).toBeNull();
+    expect(el().querySelector('img[data-svg="zadatak"]')!.getAttribute('src')).toBe('blob:x');
+  });
 });

@@ -47,31 +47,31 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     mock.studentPrijavljen = true;
     mock.cekiranje.predavanjeId = 1;
     mock.cekiranje.izvodjenje = { kod: '123456', naziv: 'Petlje' };
-    await page.goto('nalog/predmeti');
+    await page.goto('student/predmeti');
     await ocekuj(tab(page, 'Predmeti')).toHaveAttribute('aria-current', 'page');
     // traka: na svakom tabu osim Časa, sa ulazom u izvođenje (ulazi sam samo tab Čas)
     const traka = page.locator('[data-traka]');
     await ocekuj(traka).toContainText('Prezentacija je počela · Petlje');
     await ocekuj(traka.getByRole('link', { name: 'Uđi' })).toHaveAttribute('href', /\/uzivo\/123456\?sa=cas$/);
-    await ocekuj(page).toHaveURL(/\/nalog\/predmeti$/);
+    await ocekuj(page).toHaveURL(/\/student\/predmeti$/);
 
     const stavke = page.locator('[data-predmet]');
     await ocekuj(stavke).toHaveCount(2);
     await ocekuj(page.locator(`[data-predmet="${PREDMET_OCENA}"]`)).toContainText('Ocena objavljena');
     await page.locator(`[data-predmet="${PREDMET}"]`).click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug$`));
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Materijali' })).toBeVisible();
     // Materijali: Časovi (podrazumevano, najnoviji čas otvoren), Ispiti, Vežbanje (spec materijala 2026-12-07)
     await ocekuj(page.locator(`[data-cas="${PREZENTACIJA}"]`)).toContainText('Konverzije – vežbe');
     await ocekuj(page.locator(`[data-cas="${PREZENTACIJA}"] [data-prezentacija="${PREZENTACIJA}"]`)).toBeVisible();
     await page.locator('[data-deo="vezbanje"]').click();
-    await ocekuj(page).toHaveURL(/\?deo=vezbanje$/);
+    await ocekuj(page).toHaveURL(/\/student\/pug\/vezbanje$/);
     await ocekuj(page.locator(`[data-tip="${TIP}"]`)).toContainText('2 → 10');
     // reč "banka" se studentu nikad ne pokazuje
     await ocekuj(page.locator('main, app-root').first()).not.toContainText(/bank/i);
 
     await page.locator('[data-kartica="istorija"]').click();
-    await ocekuj(page).toHaveURL(/\?k=istorija$/);
+    await ocekuj(page).toHaveURL(/\/student\/pug\/istorija$/);
     await ocekuj(page.locator('[data-prisustvo]')).toHaveText('Prisutan na 2 od 3');
     await ocekuj(page.locator('[data-predavanje]')).toHaveCount(3);
     const moj = page.locator('[data-moj-zadatak]').first();
@@ -85,7 +85,10 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
     await tab(page, 'Predmeti').click();
     await page.locator(`[data-predmet="${PREDMET_OCENA}"]`).click();
+    // predmet bez šifre: adresa sa brojem
+    await ocekuj(page).toHaveURL(new RegExp(`/student/${PREDMET_OCENA}$`));
     await page.locator('[data-kartica="ocena"]').click();
+    await ocekuj(page).toHaveURL(new RegExp(`/student/${PREDMET_OCENA}/ocena$`));
     await ocekuj(page.locator('[data-ocena]')).toContainText('Predlog ocene: 8');
 
     // svaki zahtev je javni API naloga (dozvoljeniApi), bez 401 osim dozvoljenih
@@ -95,9 +98,9 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
   test('vežbanje: zadatak bez tačnog odgovora, provera, rešenje i sledeći; nivo bez zadataka je onemogućen', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
-    await page.goto(`nalog/predmet/${PREDMET}?deo=vezbanje`);
+    await page.goto(`student/pug/vezbanje`);
     await page.locator(`[data-tip="${TIP}"]`).click();
-    await ocekuj(page).toHaveURL(new RegExp(`/nalog/predmet/${PREDMET}/vezbanje/${TIP}$`));
+    await ocekuj(page).toHaveURL(new RegExp(`/student/pug/vezbanje/${TIP}$`));
     await ocekuj(page.getByRole('heading', { level: 2, name: '2 → 10' })).toBeVisible();
     await ocekuj(page.locator('[data-ucinak]')).toHaveText('Tvoj učinak: 1 od 1 tačno');
     await ocekuj(page.locator('[data-nivo="3"]')).toBeDisabled();
@@ -141,7 +144,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
       mock.studentPrijavljen = true;
       mock.portal.delimicnoTacno = true;
       await page.emulateMedia({ colorScheme: rezim === 'noć' ? 'dark' : 'light' });
-      await page.goto(`nalog/prezentacija/${PREZENTACIJA}`);
+      await page.goto(`student/prezentacija/${PREZENTACIJA}`);
       await ocekuj(page.locator('[data-moj-odgovor]')).toContainText('Delimično tačno 0,5');
       await ocekuj(page.locator('[data-moj-odgovor]')).not.toContainText('netačno');
       await bezOzbiljnihKrsenja(page);
@@ -150,7 +153,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
   test('pregled održane prezentacije: slajdovi, moj odgovor i tačan na dodir, Zadatak sa "Vežbaj"; nepoznata je 404', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
-    await page.goto(`nalog/prezentacija/${PREZENTACIJA}`);
+    await page.goto(`student/prezentacija/${PREZENTACIJA}`);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Slajdovi sa časa' })).toBeVisible();
     const slajdovi = page.locator('[data-slajd]');
     await ocekuj(slajdovi).toHaveCount(3);
@@ -160,9 +163,10 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     await ocekuj(page.locator('[data-tacan]')).toHaveAttribute('aria-pressed', 'true');
     await ocekuj(slajdovi.nth(2).locator('[data-moj-zadatak]')).toBeVisible();
     const vezbaj = slajdovi.nth(2).locator('[data-vezbaj]').first();
-    await ocekuj(vezbaj).toHaveAttribute('href', new RegExp(`/nalog/predmet/${PREDMET}/vezbanje/${TIP}$`));
+    // pregled ne zna šifru (lenji chunk bez spiska predmeta): broj, a strana vežbanja ispravi adresu na šifru
+    await ocekuj(vezbaj).toHaveAttribute('href', new RegExp(`/student/${PREDMET}/vezbanje/${TIP}$`));
 
-    await page.goto('nalog/prezentacija/999');
+    await page.goto('student/prezentacija/999');
     await ocekuj(page.locator('[data-nema]')).toHaveText('Prezentacija nije pronađena.');
 
     // javna ruta: samo API naloga, bez 401; pregled crta samo renderer slajda, nikad editor platna ni MathLive
@@ -177,7 +181,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
   test('Ja: "Javi mi mejlom kad je čas otkazan" se čuva (PUT), bez ozbiljnih a11y kršenja', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog/ja');
+    await page.goto('student/ja');
     const izbor = page.getByRole('checkbox', { name: 'Javi mi mejlom kad je čas otkazan' });
     await ocekuj(izbor).toBeChecked();
     await izbor.uncheck();
@@ -196,7 +200,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
   test('zvono: tačka do otvaranja, spisak od najnovijeg, stavka vodi gde i push; bez ozbiljnih a11y kršenja', async ({ page, mock, javnaMreza }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog/predmeti');
+    await page.goto('student/predmeti');
     const zvono = page.getByRole('button', { name: 'Obaveštenja, ima novih' });
     await ocekuj(zvono).toBeVisible();
     await ocekuj(page.locator('[data-tacka]')).toBeVisible();
@@ -207,8 +211,9 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     await ocekuj(page.locator('[data-tacka]')).toHaveCount(0);
     ocekuj(mock.zahteviZa('public/nalog/obavestenja/otvoreno', 'POST')).toHaveLength(1);
     await bezOzbiljnihKrsenja(page, '[data-zvono-spisak]');
+    // stavka sa servera nosi stabilnu putanju sa brojem (ovde još stari prefiks `nalog/predmet/1`); aplikacija je prevodi u šifru
     await spisak.locator('[data-vrsta="OCENE"]').click();
-    await ocekuj(page).toHaveURL(/\/nalog\/predmet\/1$/);
+    await ocekuj(page).toHaveURL(/\/student\/pug$/);
     await ocekuj(spisak).toHaveCount(0);
     // posle osvežavanja: viđeno ostaje viđeno (server), tačke nema
     await page.reload();
@@ -221,7 +226,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
   test('aplikacija: studentski manifest (ikonica otvara nalog) i service worker sa opsegom korena', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog/predmeti');
+    await page.goto('student/predmeti');
     await ocekuj(page.getByRole('button', { name: /^Obaveštenja/ })).toBeVisible();
     const manifest = await page.locator('link[rel=manifest]').getAttribute('href');
     ocekuj(manifest).toBe('assets/pwa/manifest-student.webmanifest');
@@ -232,7 +237,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
       return { tip: odgovor.headers.get('content-type'), start: new URL(json.start_url, url).pathname,
         opseg: new URL(json.scope, url).pathname, prikaz: json.display };
     }, manifest!);
-    ocekuj(m).toEqual({ tip: 'application/manifest+json', start: '/nalog', opseg: '/', prikaz: 'standalone' });
+    ocekuj(m).toEqual({ tip: 'application/manifest+json', start: '/student', opseg: '/', prikaz: 'standalone' });
     const opseg = await page.evaluate(() => navigator.serviceWorker.ready.then(r => new URL(r.scope).pathname));
     ocekuj(opseg).toBe('/');
   });
@@ -252,7 +257,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
           : izvorni(upit));
       });
       mock.studentPrijavljen = true;
-      await page.goto('nalog/pocetna');
+      await page.goto('student/pocetna');
       await ocekuj(page.getByRole('button', { name: /^Obaveštenja/ })).toBeVisible();
       await ocekuj.poll(() => mock.portal.dogadjaji).toEqual([{ vrsta: 'APLIKACIJA' }]);
       ocekuj(await page.evaluate(() => localStorage.getItem('gfs-aplikacija-dan'))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -268,7 +273,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
 
   test('Ja: prekidači telefona i zvona po vrsti; otkazan čas je u zvonu uvek, podsetnik nikad', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog/ja');
+    await page.goto('student/ja');
     // headless Chromium unapred odbija dozvolu za obaveštenja (blokirano); stanje servera se svejedno pročita
     await ocekuj(page.locator('[data-push]')).toHaveAttribute('data-stanje', /^(iskljuceno|blokirano|nepodrzano)$/);
     await ocekuj(page.getByRole('checkbox', { name: 'Zvono: Podsetnik dan pre časa' })).toHaveCount(0);
@@ -287,15 +292,94 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
   });
 
   test('bez prijave: tab vodi na prijavu sa nazad, pa posle koda nazad na tab', async ({ page, mock }) => {
-    await page.goto('nalog/predmeti');
-    await ocekuj(page).toHaveURL(/\/nalog\?nazad=nalog%2Fpredmeti$/);
+    await page.goto('student/predmeti');
+    await ocekuj(page).toHaveURL(/\/student\?nazad=student%2Fpredmeti$/);
     await page.getByLabel('Broj indeksa').fill('01');
     await page.getByRole('button', { name: 'Pošalji kod' }).click();
     await page.getByLabel('Kod iz mejla').fill(MockApi.KOD_NALOGA);
     await page.getByRole('button', { name: 'Prijavi se' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog\/predmeti$/);
+    await ocekuj(page).toHaveURL(/\/student\/predmeti$/);
     await ocekuj(page.locator('[data-predmet]')).toHaveCount(2);
     ocekuj(mock.zahteviZa('public/nalog/predmeti', 'GET')).toHaveLength(2);
+  });
+
+  test('nastavnik u pregledaču (403 „Nemaš pristup.”): prijava to kaže umesto forme, a posle odjave prijava vraća na predmet', async ({ page, mock }) => {
+    // server nastavničku sesiju uzima pre studentske: svaka studentska putanja je 403, a prijava studenta 409
+    let nastavnik = true;
+    const nemas = { status: 403, telo: { reason: 'Nemaš pristup.', time: '' } };
+    for (const putanja of ['public/nalog/predmeti', 'public/nalog/cas', 'public/nalog/obavestenja']) {
+      mock.na('GET', putanja, (_z, _p, dalje) => (nastavnik ? nemas : dalje()));
+    }
+    mock.na('POST', 'public/nalog/kod', (_z, _p, dalje) =>
+      nastavnik ? { status: 409, telo: { reason: 'Odjavi se kao nastavnik.', time: '' } } : dalje());
+
+    await page.goto('student/pug');
+    await ocekuj(page).toHaveURL(/\/student\?nazad=student%2Fpug$/);
+    await ocekuj(page.getByRole('heading', { name: 'Prijavljen si kao nastavnik' })).toBeVisible();
+    await ocekuj(page.locator('[data-sesija-nastavnika]')).toContainText('prijavljen kao nastavnik');
+    await ocekuj(page.getByLabel('Broj indeksa')).toHaveCount(0);
+    await ocekuj(page.getByRole('link', { name: 'Nastavnički deo' })).toHaveAttribute('href', '/');
+    await bezOzbiljnihKrsenja(page);
+
+    // „Nastavi” dok je nastavnik još prijavljen: forma, pa kod vraća isto objašnjenje
+    await page.getByRole('button', { name: 'Nastavi' }).click();
+    await page.getByLabel('Broj indeksa').fill('01');
+    await page.getByRole('button', { name: 'Pošalji kod' }).click();
+    await ocekuj(page.locator('[data-sesija-nastavnika]')).toBeVisible();
+
+    // nastavnik se odjavio (npr. u drugoj kartici): forma, kod, pa nazad na predmet
+    nastavnik = false;
+    await page.getByRole('button', { name: 'Nastavi' }).click();
+    await page.getByLabel('Broj indeksa').fill('01');
+    await page.getByRole('button', { name: 'Pošalji kod' }).click();
+    await page.getByLabel('Kod iz mejla').fill(MockApi.KOD_NALOGA);
+    await page.getByRole('button', { name: 'Prijavi se' }).click();
+    await ocekuj(page).toHaveURL(/\/student\/pug$/);
+  });
+
+  test('stari linkovi (spec šifre predmeta 4.3-4.4): /nalog/predmet/<id>?deo=… i ?k=… vode na šifru, predmet bez šifre na broj; Nazad ne vraća na staru adresu', async ({ page, mock, javnaMreza }) => {
+    mock.studentPrijavljen = true;
+    // svaka nova strana tek posle mirne mreže: javna mreža čita telo svakog JS-a, a prekinut dokument ga ne može proveriti
+    await page.goto('student/predmeti');
+    await ocekuj(page.locator('[data-predmet]')).toHaveCount(2);
+    await page.waitForLoadState('networkidle');
+
+    await page.goto(`nalog/predmet/${PREDMET}?deo=ispiti`);
+    await ocekuj(page).toHaveURL(/\/student\/pug\/ispiti$/);
+    await ocekuj(page.locator('[data-deo="ispiti"]')).toHaveAttribute('aria-current', 'page');
+    await page.waitForLoadState('networkidle');
+    // zamena u istoriji: Nazad preskače i /nalog/... i /student/predmet/...
+    await page.goBack();
+    await ocekuj(page).toHaveURL(/\/student\/predmeti$/);
+    await ocekuj(page.locator('[data-predmet]')).toHaveCount(2);
+    await page.waitForLoadState('networkidle');
+
+    for (const [stara, nova] of [
+      [`nalog/predmet/${PREDMET}?k=istorija`, /\/student\/pug\/istorija$/],
+      [`student/predmet/${PREDMET}/vezbanje/${TIP}?nivo=2`, new RegExp(`/student/pug/vezbanje/${TIP}\\?nivo=2$`)],
+      [`nalog/predmet/${PREDMET_OCENA}?deo=ispiti`, new RegExp(`/student/${PREDMET_OCENA}/ispiti$`)],
+      [`nalog/predmet/${PREDMET_OCENA}`, new RegExp(`/student/${PREDMET_OCENA}$`)],
+      // šifra u adresi se čita bez obzira na veličinu slova; adresa se ispravlja na mala slova
+      ['student/PUG/ocena', /\/student\/pug\/ocena$/],
+      // broj predmeta koji ima šifru postaje šifra
+      [`student/${PREDMET}`, /\/student\/pug$/],
+    ] as const) {
+      await page.goto(stara);
+      await ocekuj(page).toHaveURL(nova);
+      await ocekuj(page.locator('app-nalog-okvir h1, app-nalog-okvir h2').first()).toBeVisible();
+      await page.waitForLoadState('networkidle');
+    }
+
+    // nepoznata šifra i tuđ broj: isto „nije pronađen“
+    await page.goto('student/fizi');
+    await ocekuj(page.locator('[data-nema]')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.goto('nalog/predmet/99');
+    await ocekuj(page.locator('[data-nema]')).toHaveText('Predmet nije pronađen.');
+    await page.waitForLoadState('networkidle');
+
+    ocekuj(javnaMreza.api.filter(z => !API_PORTALA.test(z))).toEqual([]);
+    ocekuj(javnaMreza.odgovori401).toEqual([]);
   });
 
   for (const rezim of ['dan', 'noc'] as const) {
@@ -307,22 +391,22 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
       mock.studentPrijavljen = true;
       mock.cekiranje.predavanjeId = 1;
       mock.cekiranje.izvodjenje = { kod: '123456', naziv: 'Petlje' };
-      await page.goto('nalog/predmeti');
+      await page.goto('student/predmeti');
       await ocekuj(page.locator('[data-traka]')).toBeVisible();
       await ocekuj(page.locator('[data-predmet]')).toHaveCount(2);
       await bezOzbiljnihKrsenja(page);
       for (const [k, znak] of [['materijali', '[data-prezentacija]'], ['istorija', '[data-prisustvo]'], ['ocena', '[data-nije-objavljeno]']]) {
-        await page.goto(`nalog/predmet/${PREDMET}?k=${k}`);
+        await page.goto(k === 'materijali' ? 'student/pug' : `student/pug/${k}`);
         await ocekuj(page.locator(`[data-kartica="${k}"]`)).toHaveAttribute('aria-current', 'page');
         await ocekuj(page.locator(znak)).toBeVisible();
         await bezOzbiljnihKrsenja(page);
       }
-      await page.goto(`nalog/predmet/${PREDMET}/vezbanje/${TIP}`);
+      await page.goto(`student/pug/vezbanje/${TIP}`);
       await page.locator('input[data-polje="a"]').fill('11');
       await page.locator('[data-proveri]').click();
       await ocekuj(page.locator('[data-zbir]')).toBeVisible();
       await bezOzbiljnihKrsenja(page);
-      await page.goto(`nalog/prezentacija/${PREZENTACIJA}`);
+      await page.goto(`student/prezentacija/${PREZENTACIJA}`);
       await ocekuj(page.locator('[data-slajd]')).toHaveCount(3);
       await page.locator('[data-slajd]').last().scrollIntoViewIfNeeded();
       await bezOzbiljnihKrsenja(page);

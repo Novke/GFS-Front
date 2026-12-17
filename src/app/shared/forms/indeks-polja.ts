@@ -58,7 +58,7 @@ const CEO_INDEKS = /^\s*[A-Za-z]{0,4}\s*-?\s*0*(\d{1,3})\s*\/\s*(\d{4})\s*$/u;
  * Unos indeksa u tri dela: smer (stalan, `GD`, prikazan kao prefiks polja broja), broj (1-3 cifre, `inputmode=numeric`) i
  * godina upisa (četiri cifre, predložena, menja se). Greške su odmah ispod polja (posle dodira ili pokušaja slanja), a ispod
  * oba polja je ceo indeks kako ga server vidi (`GD5/2026`). Nalepljen ceo indeks (`GD05/2026`) popunjava oba polja.
- * Koriste ga javne forme `nalog` i `upis` (allow-lista `gfs/javna-ruta-uvozi`): uvozi samo Angular, Material i
+ * Koriste ga javne forme `student` i `upis` (allow-lista `gfs/javna-ruta-uvozi`): uvozi samo Angular, Material i
  * `shared/util/indeks`.
  */
 @Component({

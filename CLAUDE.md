@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 GFS-Front is the teacher tool of Građevinski fakultet Subotica (lectures, homework, tests, grade proposals, live
 presentations "uživo") plus three public student areas (the intake form `upis`, the live student pages `uzivo` and the student
-account `nalog`). Teachers sign in at `/prijava` (see "Prijava"). The backend is `Novke/GFSSystem` (Spring Boot); deploy, staging and branching rules live in the
+account under `/student`, code folder `features/nalog`; see "Šifra predmeta i `/student`"). Teachers sign in at `/prijava` (see "Prijava"). The backend is `Novke/GFSSystem` (Spring Boot); deploy, staging and branching rules live in the
 wrapper repo `Novke/GFS-deploy` (`CLAUDE.md`, `README.md`). This repo is **public**: no secrets, no real data.
 
 ## Stack
@@ -131,8 +131,11 @@ without it.
 
 ## Public routes
 
-`upis/:token`, `uzivo`, `uzivo/:kod`, `nalog`, `nalog/moodle`, `nalog/dobrodoslica` (link from the welcome mail, `#<token>` in the URL fragment; opening it spends nothing, only the button sends `POST api/public/nalog/poziv`; `NalogApi` only, no allow-list change); the student's vocative (`vokativ`, optional field in both student dialogs) greets on Početna as `ja.vokativ || ja.ime`, so an older backend keeps working), `nalog/cas`, `nalog/cas/:token` and the account tabs (`nalog/pocetna`, `nalog/predmeti`,
-`nalog/predmet/:id`, `nalog/predmet/:id/vezbanje/:tipId`, `nalog/predmet/:predmetId/materijal/:fajlId`, `nalog/prezentacija/:id`, `nalog/ja`) are opened by students on a phone **without basic-auth**
+`upis/:token`, `uzivo`, `uzivo/:kod`, `student`, `student/moodle`, `student/dobrodoslica` (link from the welcome mail, `#<token>` in the URL fragment; opening it spends nothing, only the button sends `POST api/public/nalog/poziv`; `NalogApi` only, no allow-list change); the student's vocative (`vokativ`, optional field in both student dialogs) greets on Početna as `ja.vokativ || ja.ime`, so an older backend keeps working), `student/cas`, `student/cas/:token` and the account tabs (`student/pocetna`, `student/predmeti`,
+`student/<sifra>[/ispiti|vezbanje|istorija|ocena|testovi]`, `student/<sifra>/vezbanje/:tipId`, `student/<sifra>/materijal/:fajlId`, `student/prezentacija/:id`,
+`student/ja`; plus the online-test pages `student/test...`, `student/racunar/:token` and `r`) are opened by students on a phone **without basic-auth**
+(since "Šifra predmeta i `/student`" every old `nalog/...` URL redirects to the same `student/...` URL; most text below still says `nalog/...`
+for these pages: read it as `student/...`)
 and without a teacher session, so they may only request `assets/*` and `api/public/*` (`upis`: `api/public/upis/*`; uživo:
 `api/public/uzivo/*`, `api/public/mediji/*` (for a Zadatak slide only the participant's own variant and, after `RESENJE`, its
 solution), `api/public/ws`; nalog: `api/public/nalog/*`, and `nalog/moodle` also `api/public/lti/povezi` and `api/public/lti/povezivanje`); any other `/api/*`
@@ -186,6 +189,55 @@ for Excel; a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`
 `+381...` stays text), JSON or XML, fields from `POLJA_IZVOZA` always in that order, then "Kopiraj u clipboard" (`kopirajTekst`) or
 "Sačuvaj fajl" (`studenti-<grupa>-<datum>.<ext>`). The last choice lives in `localStorage` `gfs.izvoz-studenata.v1` (outside
 `PreferencesStore`, like `gfs.rang-na-tabli.v1`, to stay out of the initial bundle).
+
+## Šifra predmeta i `/student` (subject code in the student URL)
+
+Branch `feature/sifra-predmeta-student` in GFSSystem and GFS-Front (plan `T15`). Spec `docs/superpowers/specs/2026-12-07-sifra-predmeta-student-design.md`
+in `Novke/GFS-deploy` (3.3 teacher side, 4.1-4.5 addresses, 6 tests), plan next to it. The backend API is unchanged for students
+(`api/public/nalog/*`, by subject **id**); only the browser addresses change.
+- **Rule** (`shared/util/sifra-predmeta.ts`, no imports, on the `features/nalog` allow-list): a code is 2-6 chars `A-Z0-9` with at least one
+  letter, canonical upper case (`kanonskaSifra`), not reserved (`REZERVISANE_SIFRE`: `CAS JA MOODLE NALOG UPIS UZIVO POMOC ODJAVA TEST`, the
+  same list as the server); `greskaSifre` gives the server's messages, `predlogSifre(naziv)` proposes initials ("Uvod u primenu računara" ->
+  `UUPR`, one word -> first 4 letters), `uAdresu(sifra, id)` = the URL segment (code lower case, else the id), `adresaZaStudente(baseUri, ...)`.
+- **Student routes** (`features/nalog/nalog.routes.ts`; the folder and class names stay `nalog`): `student/<predmet>[/<odeljak>]` (`predmetMatcher`),
+  `student/<predmet>/vezbanje/:tipId` (`vezbanjeMatcher`, inside the tabs shell) and `student/<predmet>/materijal/:fajlId` (`materijalMatcher`,
+  outside it), in `data-access/rute-predmeta.ts` (**no imports** besides router types: whatever the lazy route table imports lands in
+  its chunk, and a page importing that module would pull the whole table with its guards; so the segment check and the reserved list are
+  copies there, pinned equal by `adresa-predmeta.spec`). The pure address functions (`jeSegmentPredmeta`, `nadjiPredmet`, `adresaPredmeta`,
+  `novaAdresa`, ...) are in `data-access/adresa-predmeta.ts`. `<predmet>` is `[A-Za-z0-9]{1,6}` and not reserved, and the
+  matchers sit **after** the fixed routes (`pocetna`, `cas`, `predmeti`, `ja`, `test`, `moodle`, ...). `<odeljak>` is one of `ODELJCI_PREDMETA`
+  (`casovi`, `ispiti`, `vezbanje`, `istorija`, `ocena`, `testovi`); anything else is the public 404. `?k=` and `?deo=` of the old page became
+  these path segments; `casovi` is the default and is dropped from the canonical URL.
+- **Resolving** (`data-access/predmeti-studenta.ts`, `PredmetiStudenta`, root): keeps the list of `GET api/public/nalog/predmeti` in memory
+  (`PredmetStudenta.sifra`, optional: an older backend has no field) and turns a code (case-insensitive) or an id into the subject; when the
+  remembered list lacks it (a code just added or changed) it asks once more; still nothing = "Predmet nije pronađen." (same as a foreign id). The
+  tab Predmeti always refreshes it, logout (`JaPage`) forgets it. `kanonizuj(putanja)` replaces the URL (`replaceUrl`, query and fragment kept)
+  when it differs: lower case, id -> code, no `/casovi`. Pages reuse the same component after that navigation and reload nothing for the same id.
+- **Old subject URLs** (`student/predmet/:id`, `.../vezbanje/:tipId`, `.../materijal/:fajlId`, with `?k=`, `?deo=`, `?nivo=`; also what `/nalog/predmet/...`
+  redirects to and what the server sends in bell items, pushes and mails, because the id is stable when a code changes) go through
+  `pages/stara-adresa-predmeta.page.ts` (`novaAdresa`): resolves the subject and navigates with `replaceUrl`, so Back never returns there.
+- **Both prefixes, one output:** every place that recognises the account by path text accepts `student` and `nalog` and produces only
+  `student`: `shared/util/nazad` (`JAVNI_PREFIKSI`, `javnoNazad` rewrites `nalog...` to `student...` through `noviPrefiksNaloga`),
+  `core/auth/istek-sesije` (`jeJavnaRuta`, also `/r`), `obavestenja.pravila.adresaStavke`, `skener.pravila` (QR of an old projector), `portal.pravila.jeTabCas`,
+  `sw.js` (default `putanja` `student`, `OBAVESTENJE_DODIR` for both prefixes) and the student manifest (`start_url` `../../student`, `id` stays `/`).
+- **Presentation review links by id:** `pregled-prezentacije.page` links to `/student/<id>...` without `PredmetiStudenta` (its lazy chunk has
+  ~75 B gzip left, see "Podaci o učenju", "Budgets"); the target page canonicalises to the code. The HTML material page does use the store:
+  `e2e/lenji-pregled.spec.ts` adds `RAST_SIFRE_MATERIJALA` (3 800 B, 1 850 B gzip; measured 2026-12-16: 19 623 -> 23 385 B, 8 606 -> 10 376 B
+  gzip), again a measured growth, not a reserve. The initial bundle stays under 800 000 B (799.4 kB).
+- **Teacher side** (`features/predmeti`): `PredmetInfo.sifra` (optional, nested subjects in other DTOs lack it), `CreatePredmetCmd.sifra`
+  (required), `PredmetiApi.sifra` = `PATCH api/predmeti/{id}/sifra`. "Nov predmet" (`ui/predmet-dialog`) has the required field Šifra
+  (`data-sifra`, suggestion from the name until edited by hand, shown upper case, hint "Adresa za studente: …/student/uupr", errors under
+  the field incl. the server's 400/409 `Šifra …` texts via `data-access/sifra-forma.ts`). The hub header (`pages/predmet-hub`) shows
+  `[data-sifra-nema]` "Predmet nema šifru. Studenti vide adresu sa brojem (/student/<id>)." with "Dodaj šifru", or the code with "Promeni"
+  and the student link with a copy button; both open `ui/sifra-dialog` (`SifraDialog.otvori`, warning on change: "Linkovi sa starom šifrom
+  (/student/<stara>) prestaju da rade. Linkovi iz obaveštenja i mejlova rade i dalje."), and `PredmetStore.postaviPredmet` shows the result.
+- **Public regex:** `JAVNI_IZRAZ` (`e2e/javne-putanje.ts`) has `student(/|$)` right after `nalog(/|$)` (same as the wrapper templates and the
+  staging map; `/nalog/...` stays public because it only redirects).
+- **Tests:** unit `sifra-predmeta.spec`, `adresa-predmeta.spec` (matchers, translation table), `predmeti-studenta.spec`,
+  `stara-adresa-predmeta.page.spec`, `nazad.spec`, `istek-sesije.spec`, `app.routes.spec` (`/nalog` redirect with query and fragment),
+  `sifra-dialozi.spec`, the hub spec; e2e `nalog-portal.spec.ts` ("stari linkovi": `/nalog/predmet/1?deo=ispiti` -> `/student/pug/ispiti`,
+  a subject without code at `/student/2`). The mock (`e2e/mock-portal.ts`) gives `PREDMET` the code `PUG` (`SIFRA`, `ADRESA_PREDMETA`) and leaves
+  `PREDMET_OCENA` without one; one bell item still carries the old `nalog/predmet/1`.
 
 ## Prijava (teacher session and student account)
 
@@ -266,7 +318,12 @@ the front only routes and shows.
   runs, else "Predavanje je u toku · <predmet · tema> · Čekiraj se" (`[data-traka-u-toku]`, link to the tab Čas, warn colours) when
   `CasStanje.uToku` says today's lecture of his group runs and he is not checked in; either one also puts a red dot on the Čas tab
   (`[data-tacka]` plus a visually hidden "(čas je u toku)"). Only the Čas tab enters the run by itself. Any 401 of a tab page or the shell goes to
-  `putanjaPrijave(router.url)` = `nalog?nazad=<this tab>`. `data-access/portal.api.ts` calls only `api/public/nalog/{predmeti,
+  `putanjaPrijave(router.url)` = `nalog?nazad=<this tab>`. **Teacher session in the same browser:** the server always takes it before
+  the student cookie, so every student path answers 403 „Nemaš pristup.“ (`sesijaNastavnika`); pages treat it like a 401
+  (`trebaPrijava(e)`, then `naPrijavu(router, e)` in `data-access/na-prijavu.ts`), and the redirect carries the history state
+  `{ nastavnik: true }`. The login page then shows the step `nastavnik` ("Prijavljen si kao nastavnik", `[data-sesija-nastavnika]`: private
+  window or teacher logout, "Nastavi" back to the form, "Nastavnički deo" = `/`) instead of the form; a 409 „Odjavi se kao nastavnik.“ on
+  "Pošalji kod" or "Prijavi se" shows the same step. After the teacher logs out, the code login returns to `nazad` as usual. `data-access/portal.api.ts` calls only `api/public/nalog/{predmeti,
   predmeti/{id}/{prisustvo,vezbanje,moji-zadaci,prezentacije,ocena}, prezentacije/{id}, vezbanje, vezbanje/{id}/{provera,resenje},
   podesavanja}`, all
   `LOCAL_ERRORS`; `portal.models.ts` mirrors `dto/portal`; `portal.pravila.ts` holds the pure rules (`putanjaPrijave`, `jeTabCas`,
@@ -279,8 +336,8 @@ the front only routes and shows.
     "Aplikacija i obaveštenja"). 401 goes to the login with a return here; other errors show the text and "Pokušaj ponovo".
   - **Predmeti** (`pages/predmeti.page`): subjects from the student's groups (own group plus lectures attended with another group),
     "Prisutan na x od y · n tipova za vežbanje", chip "Ocena objavljena".
-  - **Predmet** (`pages/predmet.page`, `?k=materijali|istorija|ocena`, `replaceUrl`): Materijali has three parts Časovi · Ispiti · Vežbanje
-    (`?deo=`, see "Materijali studenta: Časovi, Ispiti, Vežbanje" below): presentations shown in finished runs (`[data-prezentacija]` -> review)
+  - **Predmet** (`pages/predmet.page`, `/student/<sifra>[/istorija|ocena|testovi]`, `replaceUrl`; until "Šifra predmeta" `?k=`): Materijali has three parts Časovi · Ispiti · Vežbanje
+    (`/student/<sifra>[/ispiti|vezbanje]`, until then `?deo=`, see "Materijali studenta: Časovi, Ispiti, Vežbanje" below): presentations shown in finished runs (`[data-prezentacija]` -> review)
     with their files, exam preparations, and the open practice types per topic (`[data-tip]`); Istorija = attendance list and "Moji zadaci sa
     časa" (`ui/moj-zadatak.component`: own variant, what was entered, "Prikaži rešenje" toggles the correct values and the solution
     image, "Vežbaj ovaj tip"); Ocena = "Ocena još nije objavljena." until the teacher publishes, then the published snapshot. Each card
@@ -1965,6 +2022,43 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
   every 3 s only while the QR is visible, "Imam kod" = `prijava` with `racunar: true`, "Odjavi i prijavi mene"), `pages/racunar-odobri.page`.
   `SesijaStudenta` (root) holds `ja` so the RACUNAR session hides the install card and push settings and shows the strip
   "Prijavljen: Ime · Nisi ti? Odjavi" (`data-racunar-traka`) in the tab shell.
+- **Server outage during a test (spot box hibernates 1-3 min or cold-starts ~20 min; backend gives the time back, `NadoknadaZastoja` V33):**
+  - Task images: `data-access/slike-testa.ts` (`SlikeTesta`, provided by `pages/test.page`) keeps every SVG as a `blob:` URL. The current
+    task's image is fetched at once (`trazi`, also on navigation, skipping the queue). The rest are fetched one at a time (`ucitaj`): the first
+    after a random 2-12 s, each next one 8-12 s after the previous one finished. The whole class is behind ONE NAT IP, and prod nginx counts
+    `/api/public/mediji/` in `gfs_uzivo` and `gfs_api`: 60 clients make ~60 requests in the first 5 s, then ~6 r/s, and have all 13 images
+    within ~2.5 min (arithmetic in the file). Failures (429, network, 5xx) back off 2/4/8/15 s with 0.5-1.5x jitter (the queue's gap grows,
+    the current image retries); 401/403/404 fall back to the network URL. One request per image, never a separate `<img>` request:
+    `ui/test-zadatak` shows "Slika zadatka se učitava…" (`data-slika-ceka`) until the blob is there. `SlikaZadatka.izvor` is the blob
+    (other users of `SlikaZadatka` do not pass it).
+  - `PolaganjeStore.nedostupan` (network error, 5xx, or a save/read with no answer within `ZAHTEV_ISTICE_MS` = 15 s: rxjs `timeout`,
+    treated as status 0) shows the notice (`porukaBezVeze(naRacunaru)` in `testovi-studenta.pravila`, `data-bez-veze`); a 429 does not.
+    A late duplicate of a timed-out save is harmless: the server locks the primerak and rejects the second one with the same `rev` as
+    `Zastarela izmena.`. "Predaj" has no timeout (a repeated submit is 409 `Test je predat.`, not success); while it hangs for 15 s the
+    notice is shown.
+  - **Notice and clock during an outage (17.12.2026, branch `feature/prekid-obavestenje`; spec `.work/2026-12-17-prekid-obavestenje-spec.md`):**
+    the notice sits in the dark header (`.vrh`, a 2-column grid: title left, clock right, ALWAYS in the same row; the notice is the middle column
+    (540 px) only from a 1084 px viewport up, class `s-obavestenjem` + `@media`, otherwise its own full-width row below title and clock, as on a phone; yellow box),
+    inside a permanent live region
+    (`[data-obavestenje]`, `role="status"`, out of the flex flow while empty), so at 1283 px it never pushes the task down; on a phone the focused field is re-applied above the bottom
+    bar (`poljeIznadTrake`) when it appears or goes. The clock **display** freezes when the notice appears (`PolaganjeStore.satStojiOd`,
+    label `data-sat-stoji` "sat stoji", `aria-label` says so) and is released only by the next state from the server (`primi`), not by the
+    first successful `PUT` (it carries no deadline): the 0:00 logic (`otkucaj`) still runs on the real remaining time. The words are
+    "sačuvano na ovom računaru" = local only, "poslato" = the server confirmed: under the task (`data-cuvanje`) "Sačuvano na ovom računaru;
+    šalje se kad se veza vrati." during an outage (never "Šaljem…"), "Poslato HH:MM:SS" after; the task list shows "čeka slanje"
+    (`data-popunjenost="ceka"`) instead of urađen/započet; the bottom bar says "Čeka slanje: N zadatak/zadatka/zadataka." or "Ništa ne čeka
+    slanje." (never "Sve je poslato." while the notice is up). A task "waits for the link" when `nedostupan` and its status is `ceka`/`cuva`
+    or `greska` with `PORUKA_NIJE_SACUVANO` (`zadatakCekaVezu`, `PolaganjeStore.cekaVezu`; the local text says "na ovom računaru" or "na ovom uređaju" like the notice; a 409 "drugi uređaj" clears `satStojiOd`, and a failed read while the clock is frozen is retried); all these rules are pure functions in
+    `testovi-studenta.pravila.ts`. The notice promises the clock back only for a server stall longer than a minute (`NadoknadaZastoja`
+    compensates from 45 s); a network break in the classroom is not covered.
+  - **No jump between tasks:** `.zadatak` gets `min-height` = the tallest card seen on this test (`TestPage.najvisiZadatak`, `ResizeObserver`,
+    growth only, capped at 1.5 x window height, reset on a test change and on a window width change). Measured cause: after "Sledeći" the
+    document momentarily got shorter (the new card's image was not decoded yet, even though the next task was taller) and the browser lowered
+    `scrollY` (113 -> 21) and the task list jumped; with the minimum height the document never shrinks.
+  - **Light dialogs on public pages:** `ConfirmDialogCfg.dnevni` adds `panelClass: 'rezim-dan'` (the dialog is drawn in the CDK overlay under
+    `<body>`, outside `PublicLayout`'s forced day look, so it followed `html[data-mode]` = dark system). Used by the test page and `ja.page`.
+  - The first successful answer after an outage sends every waiting save at once and re-reads state (moved deadline). During the test the
+    page reads state every 30 s + 0-5 s jitter while visible; at 0:00 it keeps reading until the server answers.
 - **Allow-list:** nothing new. The new public files import only `core/api/api-error`, `core/api/api-url`, `shared/ui/confirm-dialog`,
   `shared/util/{datum.pipe,indeks}`, `features/uzivo/ui/{polja-zadatka,tekst-formule,tekst-formule.component}`, all already allowed.
 - **Budgets:** the student Uživo page is unchanged (121 447 B, `e2e/lenji-formule.spec.ts`). The initial total grew by about 200 B
@@ -2083,7 +2177,7 @@ and `features/nalog/data-access/testovi-studenta.models.ts`.
     `drugiTestZaUlaz` (another test: entered first, then open entry, smallest id; phone sessions skip `samoRacunar`). So a server `sledeci`
     that points at a test without an entry (older backend ordered by id) never hides an entered or open test.
   - „Odjavi se" while `sledeci` exists asks first (`ConfirmDialog` „Imaš još test: <naziv>", `JOS_TEST_TEKST`, „Ipak se odjavi").
-  - Bottom bar (`.dno`, grid): „Sve je sačuvano." left, „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
+  - Bottom bar (`.dno`, grid): „Sve je poslato." left (during an outage see "Server outage during a test"), „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
     a line (`.zavrsi`); on the last task „Sledeći" is disabled, not removed. Up to 720 px the status takes the first row.
   - `ui/test-kartica`: all `samoRacunar` tests that are not PREDATO, on a phone session, are one card `data-test-racunar-kartica`
     („Testovi na računaru", names joined, `li[data-test-stavka]` per test) with one scanner; other tests keep their own cards.
@@ -2129,7 +2223,10 @@ empty presentation stayed behind. The fix is one mechanism, not a guard per call
 
 - Old routes (`predavanje/...`, `domaci/new`, `test/...`, ...) redirect to the new ones in
   `features/legacy-redirects.ts` until the end of the semester; printed QR codes and shared links use `upis/:token`
-  and `uzivo/:kod`, which never change (the uživo teacher paths kept their pre-redesign URLs too).
+  and `uzivo/:kod`, which never change (the uživo teacher paths kept their pre-redesign URLs too). The teacher's old
+  `student/:id` and `student/:s/predmet/:p` redirects are gone: `/student` is the student account now (teacher: `/studenti/:id`).
+- `/nalog/**` redirects to `/student/**` **forever** (`naStudenta` in `app.routes.ts`, rest of the path, query and fragment kept;
+  `prviSegment('nalog')` in `core/route-matchers.ts` matches only the whole first segment, so `/nalogx` is a teacher URL).
 - All URLs are **relative** (`api/...`, `assets/...`, `new URL('upis/' + token, document.baseURI)`): the app is built with
   a `BASE_HREF` (`/` on staging and prod, `/gfs/` historically), so never write root-relative `/api` or `/assets`.
 

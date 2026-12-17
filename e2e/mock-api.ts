@@ -30,7 +30,8 @@ import { MockRaspored } from './mock-raspored';
 type TipAktivnosti = 'PRISUSTVO' | 'ZADATAK' | 'SA_ZVEZDICOM';
 type StatusPrijave = 'NA_CEKANJU' | 'PRIHVACENA' | 'ODBIJENA';
 
-interface Predmet { id: number; naziv: string }
+/** Predmet (`PredmetInfo`); `sifra` od izdanja šifre predmeta (`null` = predmet bez šifre, adresa studenata sa brojem). */
+interface Predmet { id: number; naziv: string; sifra?: string | null }
 interface TipTesta { id: number; naziv: string; predmetId: number; aktivan: boolean }
 interface Grupa { id: number; naziv: string; godinaUpisa: number | null; waLink?: string | null }
 interface Student {
@@ -133,7 +134,7 @@ interface NalogStudenta {
   waLink?: string | null;
 }
 
-/** Početna godina tekuće školske godine (1. 10. Y do 30. 9. Y+1 = Y), kao predlog forme na `/nalog`. */
+/** Početna godina tekuće školske godine (1. 10. Y do 30. 9. Y+1 = Y), kao predlog forme na `/student`. */
 export function tekucaSkolskaGodina(sada = new Date()): number {
   return sada.getMonth() >= 9 ? sada.getFullYear() : sada.getFullYear() - 1;
 }
@@ -168,7 +169,7 @@ export interface Podaci extends BankaPodaci {
   obavestenja: Obavestenje[];
   /** Prijavljeni uređaji nastavnika (`trenutna` = ovaj pregledač). */
   sesijeNastavnika: SesijaNastavnika[];
-  /** Jedini student sa nalogom (javna ruta `/nalog`); uređaj ovog pregledača se dodaje prijavom kodom. */
+  /** Jedini student sa nalogom (javna ruta `/student`); uređaj ovog pregledača se dodaje prijavom kodom. */
   nalogStudenta: NalogStudenta;
   /** Uređaji i Moodle veza studenata na kartici (sekcija "Nalog"); student bez reda nema ništa. */
   naloziStudenata: NalogNaKartici[];
@@ -177,7 +178,7 @@ export interface Podaci extends BankaPodaci {
   ltiVrednosti: LtiVrednostiZaMoodle;
   /**
    * "Ime Prezime" prijavljenog studenta (kao kolačić `gfs_student`); `null` = student nije prijavljen. Isto stanje kao
-   * `MockApi.studentPrijavljen` (javna ruta `/nalog`).
+   * `MockApi.studentPrijavljen` (javna ruta `/student`).
    */
   prijavljenStudent: string | null;
   // banka zadataka (`bankaGrupe`, `bankaVarijante`, `preambule`, `iskljuceneTeme`): vidi `BankaPodaci` u `mock-banka.ts`
@@ -352,7 +353,7 @@ export class MockApi {
   /** Izmišljena lozinka koju mok prihvata za korisnika `nastavnik`. */
   static readonly LOZINKA = 'lozinka-za-e2e';
   /**
-   * Kolačić studenta `gfs_student` (javna ruta `/nalog`): `false` dok se student ne prijavi kodom {@link MockApi.KOD_NALOGA}
+   * Kolačić studenta `gfs_student` (javna ruta `/student`): `false` dok se student ne prijavi kodom {@link MockApi.KOD_NALOGA}
    * za indeks iz `podaci.nalogStudenta`. Nezavisan od sesije nastavnika. Isti kolačić kao `podaci.prijavljenStudent` (uživo,
    * bodovan run): prijava kodom upisuje ime studenta iz `nalogStudenta`, odjava `null`, pa se oba pogleda nikad ne razilaze.
    */
@@ -367,13 +368,13 @@ export class MockApi {
   pozivIskoriscen = false;
   /** Jedini kod koji mok prihvata pri prijavi studenta (kao da je stigao mejlom). */
   static readonly KOD_NALOGA = '246810';
-  /** Token iz mejla dobrodošlice (`nalog/dobrodoslica#<token>`): važi za jedan `POST public/nalog/poziv`, posle toga 410. */
+  /** Token iz mejla dobrodošlice (`student/dobrodoslica#<token>`): važi za jedan `POST public/nalog/poziv`, posle toga 410. */
   static readonly TOKEN_POZIVA = 'Poziv_Token-0123456789abcdefABCD';
   /** Kod koji vraća `kod-za-diktiranje` (izmišljen). */
   static readonly KOD_DIKTIRAN = '135790';
   /**
    * Kolačić `__Host-gfs_lti_par` (ulazak iz Moodle-a bez veze, 30 min): `POST public/lti/povezi` ga troši; bez njega 410 kao
-   * server. Podrazumevano postoji (stranica `/nalog/moodle` posle preusmerenja).
+   * server. Podrazumevano postoji (stranica `/student/moodle` posle preusmerenja).
    */
   moodlePar = true;
   /** Ime Moodle naloga iz ulaska (`GET public/lti/povezivanje`); `null` = Moodle ga nije podelio. Izmišljeno, nije stvaran nalog. */
@@ -395,7 +396,7 @@ export class MockApi {
     kljucevi: new Set<string>(),
   };
   /**
-   * Raspored časova i najave odsustva (`mock-raspored.ts`). Podrazumevano prazan (nijedan period), pa Početna i `/nalog`
+   * Raspored časova i najave odsustva (`mock-raspored.ts`). Podrazumevano prazan (nijedan period), pa Početna i `/student`
    * izgledaju kao ranije; spec ga puni sa `mock.raspored.primer()`. Obaveštenje `MNOGO_NAJAVA` ide u `podaci.obavestenja`
    * jednom po terminu (ključ kao na serveru, samo u moku), a otkazivanje termina ga rešava.
    */
@@ -1004,6 +1005,44 @@ export class MockApi {
     get('predmeti/:id', (_z, p) => {
       const x = nadji(d.predmeti, p['id'], 'Predmet');
       return jeOdgovor(x) ? x : ok(x);
+    });
+    // šifra predmeta (spec šifre predmeta 3.3): isti oblik, rezervisane reči i jedinstvenost kao server
+    const greskaSifre = (sifra: unknown, bez: number | null): Odgovor | null => {
+      const s = typeof sifra === 'string' ? sifra.trim().toUpperCase() : '';
+      if (!/^(?=.*[A-Z])[A-Z0-9]{2,6}$/u.test(s)) {
+        return greska(400, 'Šifra ima 2 do 6 znakova: slova A-Z i cifre, bar jedno slovo.');
+      }
+      if (['CAS', 'JA', 'MOODLE', 'NALOG', 'UPIS', 'UZIVO', 'POMOC', 'ODJAVA', 'TEST'].includes(s)) {
+        return greska(400, `Šifra ${s} je rezervisana.`);
+      }
+      return d.predmeti.some(x => x.id !== bez && x.sifra?.toUpperCase() === s) ? greska(409, `Šifra ${s} je zauzeta.`) : null;
+    };
+    post('predmeti', z => {
+      const cmd = (z.telo ?? {}) as { naziv?: string; sifra?: string };
+      const naziv = (cmd.naziv ?? '').trim();
+      if (!naziv) {
+        return greska(400, 'Naziv je obavezan.');
+      }
+      const g = greskaSifre(cmd.sifra, null);
+      if (g) {
+        return g;
+      }
+      const novi = { id: Math.max(0, ...d.predmeti.map(x => x.id)) + 1, naziv, sifra: cmd.sifra!.trim().toUpperCase() };
+      d.predmeti.push(novi);
+      return { status: 201, telo: novi };
+    });
+    patch('predmeti/:id/sifra', (z, p) => {
+      const x = nadji(d.predmeti, p['id'], 'Predmet');
+      if (jeOdgovor(x)) {
+        return x;
+      }
+      const sifra = (z.telo as { sifra?: string } | null)?.sifra;
+      const g = greskaSifre(sifra, x.id);
+      if (g) {
+        return g;
+      }
+      x.sifra = sifra!.trim().toUpperCase();
+      return ok(x);
     });
     get('predmeti/:id/tipovi', (z, p) =>
       ok(d.tipoviTesta.filter(t => t.predmetId === Number(p['id']) && (t.aktivan || z.query.get('svi') === 'true')).map(t => this.tipTesta(t.id))),
@@ -1730,7 +1769,7 @@ export class MockApi {
     get('public/nalog/casovi', () => (this.studentPrijavljen ? ok(rs.naredni()) : bezSesijeStudenta()));
     post('public/nalog/casovi/najavi', z => (this.studentPrijavljen ? rs.najavi(z.telo as NajavaCmd) : bezSesijeStudenta()));
     post('public/nalog/casovi/povuci', z => (this.studentPrijavljen ? rs.povuci(z.telo as NajavaCmd) : bezSesijeStudenta()));
-    // čekiranje studenta (`/nalog/cas`): token oblika `<id>.<22 znaka>` živog predavanja, inače 410 kao server
+    // čekiranje studenta (`/student/cas`): token oblika `<id>.<22 znaka>` živog predavanja, inače 410 kao server
     const casStanje = () => {
       const c = this.cekiranje;
       const x = c.predavanjeId === null ? undefined : d.predavanja.find(q => q.id === c.predavanjeId);

@@ -5,7 +5,7 @@ import { TekstFormuleComponent } from '../../uzivo/ui/tekst-formule.component';
 import { tekstZaCitac } from '../../uzivo/ui/tekst-formule';
 import type { StatusCuvanja } from '../data-access/polaganje.store';
 import { PoljeTesta, UnetoPolja, ZadatakTesta } from '../data-access/testovi-studenta.models';
-import { formatPoena, vremeIzIso } from '../data-access/testovi-studenta.pravila';
+import { formatPoena, tekstSlanja } from '../data-access/testovi-studenta.pravila';
 import { SlikaZadatka } from './slika-zadatka.component';
 
 /** Izmena jednog polja (`null` = obrisano). */
@@ -15,7 +15,7 @@ export interface IzmenaPolja { kljuc: string; vrednost: UnetoPolja | null; }
 export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran odgovor poništava jedan tačan.';
 
 /**
- * Jedan zadatak online testa (spec online testova 11): slika, polja sa poenima koje nose i stanje čuvanja („Sačuvano 10:41:07“).
+ * Jedan zadatak online testa (spec online testova 11): slika, polja sa poenima koje nose i stanje slanja („Poslato 10:41:07“).
  * **Bez ikakve povratne informacije tačno/netačno**: jedina provera je oblik broja („Unesi broj.“), ista kao na serveru.
  * Prezentaciona: vrednosti dolaze iz store-a polaganja, svaka izmena ide napolje (`izmena`).
  */
@@ -29,7 +29,11 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
       <h2>{{ z.rb }}. {{ z.naziv }}</h2>
       <span class="poeni">{{ poeni(z.maxPoena) }}</span>
     </header>
-    <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" [izvor]="slika()" />
+    @if (slika(); as izvor) {
+      <app-slika-zadatka [svgId]="z.svgId" oznaka="zadatak" [ograniceno]="true" [izvor]="izvor" />
+    } @else {
+      <p class="slika-ceka" role="status" data-slika-ceka>Slika zadatka se učitava…</p>
+    }
     @if (!z.polja.length || z.rucno) {
       <p class="napomena" data-papir>
         {{ z.polja.length ? 'Ovaj zadatak nastavnik pregleda ručno.' : 'Ovaj zadatak radiš na papiru; predaješ ga nastavniku.' }}
@@ -72,7 +76,7 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
           }
         }
       </div>
-      <p class="cuvanje" [class.greska]="status() === 'greska'" role="status" data-cuvanje>{{ tekstCuvanja() }}</p>
+      <p class="cuvanje" [class.greska]="slanje().greska" role="status" data-cuvanje>{{ slanje().tekst }}</p>
     }
   `,
   styles: `
@@ -81,6 +85,10 @@ export const PRAVILO_VISE_TACNIH = 'Može biti više tačnih. Pogrešno izabran 
     h2 { margin: 0; font-size: 20px; }
     .poeni { flex: none; color: var(--ink-2); font-family: var(--font-mono); }
     .napomena { margin: 0; color: var(--ink-2); }
+    .slika-ceka {
+      display: grid; place-items: center; min-height: 160px; margin: 0; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--surface); color: var(--ink-2);
+    }
     .polja { display: flex; flex-direction: column; gap: 12px; }
     .polje { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .oznaka { font-weight: 600; }
@@ -117,23 +125,22 @@ export class TestZadatak {
   readonly poruka = input<string | null>(null);
   readonly sacuvano = input<string | null>(null);
   readonly zakljucano = input(false);
-  /** Slika zadatka preuzeta unapred (`blob:`, `SlikeTesta`); `null` = mrežna adresa. */
+  /** Server ne odgovara: odgovor je samo lokalan, pa tekst ispod zadatka ne sme da kaže „Šaljem…“. */
+  readonly nedostupan = input(false);
+  /** Sesija je računar u učionici (tekst „na ovom računaru“), inače „na ovom uređaju“. */
+  readonly naRacunaru = input(true);
+  /**
+   * Slika zadatka iz `SlikeTesta` (`blob:`); `null` dok nije stigla: mirno „učitava se“, nikad slomljena slika ni poseban
+   * mrežni zahtev za istu sliku.
+   */
   readonly slika = input<string | null>(null);
   readonly izmena = output<IzmenaPolja>();
 
   protected readonly opcija = jeOpcija;
   protected readonly citac = tekstZaCitac;
-  protected readonly tekstCuvanja = computed(() => {
-    switch (this.status()) {
-      case 'ceka':
-      case 'cuva':
-        return 'Čuvam…';
-      case 'greska':
-        return this.poruka() ?? 'Nije sačuvano.';
-      default:
-        return this.sacuvano() ? `Sačuvano ${vremeIzIso(this.sacuvano())}` : 'Još ništa nije uneto.';
-    }
-  });
+  protected readonly slanje = computed(() => tekstSlanja(this.nedostupan(), {
+    status: this.status(), poruka: this.poruka(), sacuvano: this.sacuvano(),
+  }, this.naRacunaru()));
 
   protected poeni(p: number): string {
     return `${formatPoena(p)} ${p === 1 ? 'poen' : 'poena'}`;

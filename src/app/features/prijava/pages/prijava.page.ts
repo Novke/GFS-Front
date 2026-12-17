@@ -29,7 +29,7 @@ export function porukaPrijave(e: unknown): string {
  * ili apsolutni URL se nikad ne otvara. Već prijavljen nastavnik vidi "Već si prijavljen kao ..." i "Nastavi" umesto forme
  * (bez zahteva: `prijavljen` je keširano stanje). Greške (401, 429, 503, mreža) su u baneru forme, nikad u snackbar-u.
  * Strana jasno kaže da je za nastavnike (korisničko ime i lozinka), a studentima koji ovde zalutaju (i sa golog `/` bez
- * sesije) daje krupnu vezu "Student si? Prijavi se brojem indeksa" na `/nalog` (samo `routerLink`, bez uvoza iz
+ * sesije) daje krupnu vezu "Student si? Prijavi se brojem indeksa" na `/student` (samo `routerLink`, bez uvoza iz
  * `features/nalog`), uz `nazad` kad je javna putanja.
  */
 @Component({
@@ -58,7 +58,7 @@ export function porukaPrijave(e: unknown): string {
           <section class="studentu" aria-labelledby="studentu-naslov">
             <p id="studentu-naslov" class="studentu-naslov">Student si?</p>
             <p class="studentu-tekst">Ova stranica je samo za nastavnike. Studenti se prijavljuju brojem indeksa i kodom, bez lozinke.</p>
-            <a matButton="filled" class="dugme studentu-dugme" routerLink="/nalog" [queryParams]="upitZaStudenta()">
+            <a matButton="filled" class="dugme studentu-dugme" routerLink="/student" [queryParams]="upitZaStudenta()">
               Student si? Prijavi se brojem indeksa
             </a>
           </section>
@@ -173,7 +173,7 @@ export class PrijavaPage {
   });
   protected readonly salje = signal(false);
   protected readonly greska = signal<string | null>(null);
-  /** Veza za studente: `/nalog`, sa `nazad` samo kad je javna putanja (`uzivo/...`, `upis/...`, `nalog`). */
+  /** Veza za studente: `/student`, sa `nazad` samo kad je javna putanja (`uzivo/...`, `upis/...`, `student`). */
   protected readonly upitZaStudenta = computed(() => {
     const cilj = javnoNazad(this.nazad());
     return cilj === null ? {} : { nazad: cilj };

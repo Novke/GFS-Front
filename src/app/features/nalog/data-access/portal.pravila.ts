@@ -21,26 +21,48 @@ export const SAMO_TEST_NA_RACUNARU = 'Na računaru je dostupan samo test.';
 
 /** 403 „Na računaru je dostupan samo test.“: ovaj pregledač je računar u učionici, pa nazad na test. */
 export function odbijenoNaRacunaru(e: unknown): boolean {
-  return e instanceof HttpErrorResponse && e.status === 403 && (e.error as { reason?: unknown } | null)?.reason === SAMO_TEST_NA_RACUNARU;
+  return odbijeno403(e, SAMO_TEST_NA_RACUNARU);
+}
+
+/** 403 sa tačno ovim razlogom servera. */
+const odbijeno403 = (e: unknown, razlog: string) =>
+  e instanceof HttpErrorResponse && e.status === 403 && (e.error as { reason?: unknown } | null)?.reason === razlog;
+
+/** Odgovor servera na studentsku putanju kad zahtev nosi sesiju nastavnika (GFSSystem `SecurityConfig.NEMAS_PRISTUP`). */
+export const NEMAS_PRISTUP = 'Nemaš pristup.';
+
+/**
+ * 403 „Nemaš pristup.“ na studentskoj putanji: u ovom pregledaču je prijavljen nastavnik. Server njegovu sesiju uvek uzima pre
+ * studentske, pa studentski nalog ovde ne radi dok se nastavnik ne odjavi (ili dok se ne otvori privatni prozor).
+ */
+export function sesijaNastavnika(e: unknown): boolean {
+  return odbijeno403(e, NEMAS_PRISTUP);
+}
+
+/** Strana naloga ide na prijavu studenta: nema studentske sesije (401) ili pregledač nosi sesiju nastavnika. */
+export function trebaPrijava(e: unknown): boolean {
+  return status(e) === 401 || sesijaNastavnika(e);
 }
 
 /**
- * Prijava sa povratkom na trenutnu stranu naloga (`/nalog/predmet/3?k=istorija` -> `nalog?nazad=nalog/predmet/3?k=istorija`).
- * Putanja koju `javnoNazad` ne pušta (kodirani znaci, nepoznat prefiks) daje samo `nalog`: posle prijave tab Početna.
+ * Prijava sa povratkom na trenutnu stranu naloga (`/student/uupr/istorija` -> `student?nazad=student/uupr/istorija`).
+ * Putanja koju `javnoNazad` ne pušta (kodirani znaci, nepoznat prefiks) daje samo `student`: posle prijave tab Početna.
  */
 export function putanjaPrijave(url: string): string {
   const nazad = javnoNazad(nazadIzUrla(url));
-  return nazad ? `nalog?nazad=${nazad}` : 'nalog';
-}
-
-/** Tab Čas (`/nalog/cas`, i `/nalog/cas/<token>` iz QR-a): on sam prati čas, pa ljuska ne pita i ne crta traku. */
-export function jeTabCas(url: string): boolean {
-  const putanja = url.split(/[?#]/u, 1)[0];
-  return putanja === '/nalog/cas' || putanja.startsWith('/nalog/cas/');
+  return nazad ? `student?nazad=${nazad}` : 'student';
 }
 
 /**
- * Sledeći upit trake (spec 12.1): na času 10 s ± 2 s kao `/nalog/cas` (30 telefona iza jedne NAT adrese se ne poravna),
+ * Tab Čas (`/student/cas`, i `/student/cas/<token>` iz QR-a; i stari `/nalog/cas...`): on sam prati čas, pa ljuska ne pita i
+ * ne crta traku.
+ */
+export function jeTabCas(url: string): boolean {
+  return /^\/(?:student|nalog)\/cas(?:\/|$)/u.test(url.split(/[?#]/u, 1)[0]);
+}
+
+/**
+ * Sledeći upit trake (spec 12.1): na času 10 s ± 2 s kao `/student/cas` (30 telefona iza jedne NAT adrese se ne poravna),
  * van časa 30 s dok je predavanje grupe u toku (`uToku`), inače 60 s; `slucajno` iz `[0, 1)`.
  */
 export function sledeciUpitTrakeMs(naCasu: boolean, slucajno: number, uToku = false): number {

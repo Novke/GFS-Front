@@ -24,7 +24,7 @@ const ODJAVLJEN: SesijaState = { status: 'odjavljen', korisnik: null };
  * (koji jedini odlučuje) na prvom zahtevu vrati 401 ako sesije stvarno nema. Tako restart backenda (deploy) ne izbacuje
  * nastavnika na prijavu.
  *
- * Ne instancira se na javnim rutama (`upis`, `uzivo`, `nalog`): injektuju ga čuvar ruta, stranica `/prijava` i interceptor
+ * Ne instancira se na javnim rutama (`upis`, `uzivo`, `student`): injektuju ga čuvar ruta, stranica `/prijava` i interceptor
  * tek na 401 nastavničkog API-ja.
  */
 export const SesijaStore = signalStore(

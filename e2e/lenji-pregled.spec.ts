@@ -10,7 +10,7 @@ import {
 import { zabranjeniJavno } from './nizovi-editora';
 
 /**
- * Pregled održane prezentacije na nalogu studenta (`/nalog/prezentacija/:id`, spec studentskog portala 6.2): zaseban lenji
+ * Pregled održane prezentacije na nalogu studenta (`/student/prezentacija/:id`, spec studentskog portala 6.2): zaseban lenji
  * chunk, van početnog paketa, bez celog `mathlive`-a, ProseMirror-a i koda editora (formule u tekstu i dalje idu kroz lenji
  * `mathlive/ssr`, kao na telefonu u Uživo). Niz `NIZ_PREGLEDA` postoji samo u šablonu stranice.
  *
@@ -39,7 +39,7 @@ const REZERVA_2026_11_20_GZIP = 300;
 const REZERVA_2026_12_05_GZIP = 300;
 /**
  * Online testovi (faze 1 i 2), izmereno 2026-11-28: sopstveno zatvorenje 96 670 -> 96 720 B (34 027 -> 34 077 B gzip). Stranica
- * pregleda se nije menjala: nove javne rute `/r` i `nalog/test/:id` uvoze iste `nalog.pravila`, pa ih rollup izdvaja u zaseban
+ * pregleda se nije menjala: nove javne rute `/r` i `student/test/:id` uvoze iste `nalog.pravila`, pa ih rollup izdvaja u zaseban
  * chunk od ~0,4 kB (više zaglavlja i uvoza), a gzip je pao 15 B preko granice. Sirova veličina je i dalje u budžetu (98 749 B).
  * Rast je samo za ovu izmenu, uz malo prostora; nije nova opšta rezerva.
  */
@@ -99,7 +99,7 @@ test.describe('pregled prezentacije na nalogu: lenji chunk u budžetu, bez edito
 });
 
 /**
- * HTML materijal na nalogu (`/nalog/predmet/:predmetId/materijal/:fajlId`, spec HTML materijala 2026-12-05): zasebna lenja
+ * HTML materijal na nalogu (`/student/<sifra>/materijal/:fajlId`, do šifre predmeta `/nalog/predmet/:predmetId/materijal/:fajlId`; spec HTML materijala 2026-12-05): zasebna lenja
  * stranica van početnog paketa i van ljuske tabova, bez editora i celog mathlive-a. Niz `NIZ_MATERIJALA` postoji samo u
  * šablonu stranice. Izmereno 2026-12-05: sopstveno zatvorenje posle početnog paketa 11 436 B (5 349 B gzip, 7 fajlova: stranica
  * ~5,3 kB, `PortalApi`, pravila naloga, `shared/util/fajlovi`). Granica: izmereno + 10 %, plus rast od merača posete
@@ -120,8 +120,17 @@ const RAST_MERACA_MATERIJALA = 7_500;
  * granice, izmereni rast 133 B gzip.
  */
 const RAST_MERACA_MATERIJALA_GZIP = 2_650 + RAST_DORADE_MERACA_GZIP;
-const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1) + RAST_MERACA_MATERIJALA;
-const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1) + RAST_MERACA_MATERIJALA_GZIP;
+/**
+ * Šifra predmeta u adresi (spec šifre predmeta i adrese `/student`, 4.1-4.2; izmereno 2026-12-16): adresa materijala nosi šifru
+ * (`/student/uupr/materijal/9`), pa strana razrešava šifru kroz `PredmetiStudenta` (spisak predmeta u memoriji, `adresa-predmeta`) i
+ * pravilo šifre (`shared/util/sifra-predmeta`, deljen paket). Materijal raste 19 623 -> 23 385 B (8 606 -> 10 376 B gzip), tj.
+ * 3 762 B (1 770 B gzip); granica ostaje ~40-80 B iznad izmerenog. Matcheri ruta su namerno u `rute-predmeta.ts` bez uvoza: inače
+ * bi tabela ruta naloga (sa čuvarima) ušla u zatvorenje (bilo je 27 046 B).
+ */
+const RAST_SIFRE_MATERIJALA = 3_800;
+const RAST_SIFRE_MATERIJALA_GZIP = 1_850;
+const BUDZET_MATERIJALA = Math.floor(IZMERENO_MATERIJAL * 1.1) + RAST_MERACA_MATERIJALA + RAST_SIFRE_MATERIJALA;
+const BUDZET_MATERIJALA_GZIP = Math.floor(IZMERENO_MATERIJAL_GZIP * 1.1) + RAST_MERACA_MATERIJALA_GZIP + RAST_SIFRE_MATERIJALA_GZIP;
 
 test.describe('HTML materijal na nalogu: lenja stranica, van početnog paketa (produkcioni build)', () => {
   const js = jsFajlovi();

@@ -9,7 +9,7 @@ import type { PorukaFajla } from '../util/fajlovi-mejl';
  * je `otvoriZa` zadat, tj. u nalogu; tada je to glavno dugme), „Preuzmi” (kad je `hrefZa` zadat) i „Pošalji mi na mejl”
  * (kad je `mejl`). Prezentacioni: bez HTTP-a i store-a, uvozi samo @angular/* i
  * `shared/util/fajlovi*`. Sa `prijavaNazad` (npr. `uzivo/1234`) dugme za mejl je link „Prijavi se da ti pošaljemo fajl”
- * na `nalog?nazad=...`.
+ * na `student?nazad=...`.
  */
 @Component({
   selector: 'app-fajlovi-spisak',
@@ -30,7 +30,7 @@ import type { PorukaFajla } from '../util/fajlovi-mejl';
             }
             @if (mejl()) {
               @if (prijavaNazad(); as nazad) {
-                <a class="fs-dugme" routerLink="/nalog" [queryParams]="{ nazad: nazad }" data-prijava>Prijavi se da ti pošaljemo fajl</a>
+                <a class="fs-dugme" routerLink="/student" [queryParams]="{ nazad: nazad }" data-prijava>Prijavi se da ti pošaljemo fajl</a>
               } @else {
                 <button type="button" class="fs-dugme" [disabled]="poruke()[f.id]?.vrsta === 'salje'"
                         (click)="posaljiMejl.emit(f)" data-mejl>Pošalji mi na mejl</button>
@@ -70,7 +70,7 @@ export class FajloviSpisakComponent {
   readonly poruke = input<Record<number, PorukaFajla>>({});
   /** Nalog: putanja stranice materijala za „Otvori” (HTML); `null` = HTML se samo preuzima (telefon uživo, `/f`). */
   readonly otvoriZa = input<((f: FajlKratko) => string) | null>(null);
-  /** Telefon uživo bez prijave: kod za `nalog?nazad=<ovo>` umesto dugmeta za mejl. */
+  /** Telefon uživo bez prijave: kod za `student?nazad=<ovo>` umesto dugmeta za mejl. */
   readonly prijavaNazad = input<string | null>(null);
   readonly posaljiMejl = output<FajlKratko>();
 

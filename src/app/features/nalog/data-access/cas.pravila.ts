@@ -2,7 +2,7 @@ import { parseDatum } from '../../../shared/util/datum.pipe';
 import { CasPredavanje, CasUToku } from './cas.models';
 
 /*
- * Čista pravila čekiranja (`/nalog/cas`): ključ čekanja, ritam upita i tekst časa. Bez Angular servisa.
+ * Čista pravila čekiranja (`/student/cas`): ključ čekanja, ritam upita i tekst časa. Bez Angular servisa.
  */
 
 /** `sessionStorage` (ne `localStorage`): ključ čekanja živi samo u kartici koja je skenirala QR. */
@@ -52,7 +52,7 @@ export function sledeciUpitVanCasaMs(uToku: boolean): number {
   return uToku ? 30_000 : 60_000;
 }
 
-/** Uživo izvođenje sa časa; `sa=cas` vraća telefon na `/nalog/cas` posle kraja izvođenja. */
+/** Uživo izvođenje sa časa; `sa=cas` vraća telefon na `/student/cas` posle kraja izvođenja. */
 export function putanjaUzivo(kod: string): string {
   return `uzivo/${encodeURIComponent(kod)}?sa=cas`;
 }

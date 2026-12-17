@@ -11,7 +11,7 @@ import { StudentStore } from './student.store';
  * ne skida; preuzima se sa `/f/<kod>` na računaru). Lenja (`@defer` u stranici studenta, kao `app-zadatak-ekran`): kod i stilovi
  * su van statičkog zatvorenja stranice (budžet `e2e/lenji-formule.spec.ts`). Jedini poziv je
  * `POST api/public/nalog/fajlovi/<id>/mejl` (kolačić `gfs_student`, isti origin); 401 ili 403 (gost, nije prijavljen) menja
- * dugme linkom „Prijavi se da ti pošaljemo fajl” na `nalog?nazad=uzivo/<kod>`. Stanje (kod i fajlovi) uzima iz
+ * dugme linkom „Prijavi se da ti pošaljemo fajl” na `student?nazad=uzivo/<kod>`. Stanje (kod i fajlovi) uzima iz
  * {@link StudentStore} stranice.
  */
 @Component({

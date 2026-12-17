@@ -24,7 +24,7 @@ const UPIT = 12_000;
 const greska = (status: number, reason?: string) => ({ body: reason ? { reason } : null, opts: { status, statusText: 'x' } });
 
 /**
- * `/nalog/cas` (spec studentskog portala 4.2): skeniranje QR-a, ključ čekanja kroz prijavu, praćenje časa (10 s ± 2 s,
+ * `/student/cas` (spec studentskog portala 4.2): skeniranje QR-a, ključ čekanja kroz prijavu, praćenje časa (10 s ± 2 s,
  * odmah kad se stranica vrati, 429 sa odlaganjem), prelaz u Uživo izvođenje (zamena u istoriji; posle sopstvenog izlaska
  * "Uđi u prezentaciju") i van časa "Predavanje je u toku" (30 s) ili "Nisi na času" (60 s). Zove samo
  * `api/public/nalog/cas*`; "Naredni časovi" su na Početnoj.
@@ -104,7 +104,7 @@ describe('CasPage', () => {
 
   it('tokenSeBriseIzAdrese odmah, pre odgovora servera', async () => {
     await otvori(TOKEN);
-    expect(zamena).toHaveBeenCalledWith('/nalog/cas');
+    expect(zamena).toHaveBeenCalledWith('/student/cas');
     http.expectOne(SKENIRAJ).flush({ stanje: NA_CASU });
   });
 
@@ -114,7 +114,15 @@ describe('CasPage', () => {
     await osvezi();
     expect(sessionStorage.getItem(KLJUC_CEKANJA)).toBe(KLJUC);
     expect(Number(localStorage.getItem(SKENIRANO_U))).toBe(Date.now()); // samo vreme, ključ ne ide u localStorage
-    expect(navigacija).toHaveBeenCalledWith('nalog?nazad=nalog/cas');
+    expect(navigacija).toHaveBeenCalledWith('student?nazad=student/cas');
+  });
+
+  it('sesija nastavnika (403 „Nemaš pristup.” na stanju) ide na prijavu, koja to kaže', async () => {
+    await otvori();
+    const g = greska(403, 'Nemaš pristup.');
+    http.expectOne(CAS).flush(g.body, g.opts);
+    await osvezi();
+    expect(navigacija).toHaveBeenCalledWith('student?nazad=student/cas', { state: { nastavnik: true } });
   });
 
   it('potvrdaPoslePrijave: ključ iz sessionStorage ide na potvrdu i briše se', async () => {
@@ -163,7 +171,7 @@ describe('CasPage', () => {
     http.expectOne(POTVRDI).flush(g.body, g.opts);
     await osvezi();
     expect(sessionStorage.getItem(KLJUC_CEKANJA)).toBe(KLJUC);
-    expect(navigacija).toHaveBeenCalledWith('nalog?nazad=nalog/cas');
+    expect(navigacija).toHaveBeenCalledWith('student?nazad=student/cas');
   });
 
   it('429 na skeniranju: kratko čeka i ponavlja isti token, bez poruke', async () => {
@@ -339,7 +347,7 @@ describe('CasPage', () => {
     const g = greska(401, 'Potrebna je prijava.');
     http.expectOne(CAS).flush(g.body, g.opts);
     await osvezi();
-    expect(navigacija).toHaveBeenCalledWith('nalog?nazad=nalog/cas');
+    expect(navigacija).toHaveBeenCalledWith('student?nazad=student/cas');
   });
 
   it('odlaganjePosle429: 20 s, pa 40 s, bez poruke', async () => {

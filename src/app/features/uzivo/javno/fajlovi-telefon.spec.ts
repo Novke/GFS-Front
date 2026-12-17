@@ -91,6 +91,6 @@ describe('UzivoStudentPage: fajlovi uz slajd', () => {
     expect(el().querySelector('[data-mejl]')).toBeNull();
     const a = el().querySelector('[data-prijava]')!;
     expect(a.textContent).toContain('Prijavi se da ti pošaljemo fajl');
-    expect(a.getAttribute('href')).toBe('/nalog?nazad=uzivo%2F123456');
+    expect(a.getAttribute('href')).toBe('/student?nazad=uzivo%2F123456');
   });
 });

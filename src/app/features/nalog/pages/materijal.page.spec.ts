@@ -5,11 +5,15 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FajloviPrezentacije } from '../../../shared/util/fajlovi';
+import type { PredmetStudenta } from '../data-access/portal.models';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { SazetakPosete, UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { MaterijalPage, SANDBOX_MATERIJALA } from './materijal.page';
 
+const PREDMETI = 'api/public/nalog/predmeti';
 const FAJLOVI = 'api/public/nalog/predmeti/3/fajlovi';
+const PREDMET: PredmetStudenta = { id: 3, naziv: 'Uvod', prisutan: 1, predavanja: 1, tipovaZaVezbanje: 0, ocenaObjavljena: false, sifra: 'UUPR' };
 
 const SPISAK: FajloviPrezentacije[] = [
   { prezentacijaId: 19, naziv: 'Priprema za 1. kolokvijum', odrzana: '2026-12-02T10:00:00', fajlovi: [
@@ -33,9 +37,10 @@ describe('MaterijalPage', () => {
     fixture.detectChanges();
   }
 
-  async function otvori(fajlId = '9', predmetId = '3'): Promise<void> {
+  /** Strana kao iz rute `/student/<predmet>/materijal/:fajlId` (šifra ili broj predmeta). */
+  async function otvori(fajlId = '9', predmet = 'uupr'): Promise<void> {
     fixture = TestBed.createComponent(MaterijalPage);
-    fixture.componentRef.setInput('predmetId', predmetId);
+    fixture.componentRef.setInput('predmet', predmet);
     fixture.componentRef.setInput('fajlId', fajlId);
     fixture.detectChanges();
     await stabilno();
@@ -51,6 +56,10 @@ describe('MaterijalPage', () => {
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: UcenjeApi, useValue: ucenje }],
     });
     http = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    // spisak predmeta je već zapamćen (strana predmeta ili tab Predmeti)
+    TestBed.inject(PredmetiStudenta).osvezi().subscribe();
+    http.expectOne(PREDMETI).flush([PREDMET]);
   });
 
   afterEach(() => {
@@ -73,7 +82,7 @@ describe('MaterijalPage', () => {
     await stabilno();
 
     expect(el().querySelector('h1')?.textContent).toBe('Kako se radi – Vežbe 7');
-    expect(el().querySelector('[data-nazad]')?.getAttribute('href')).toBe('/nalog/predmet/3');
+    expect(el().querySelector('[data-nazad]')?.getAttribute('href')).toBe('/student/uupr');
     const iframe = okvir()!;
     expect(SANDBOX_MATERIJALA).toBe('allow-scripts');
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
@@ -91,13 +100,13 @@ describe('MaterijalPage', () => {
   });
 
   it.each([
-    ['ispiti', '/nalog/predmet/3?deo=ispiti'],
-    ['vezbanje', '/nalog/predmet/3?deo=vezbanje'],
-    ['casovi', '/nalog/predmet/3'],
-    ['nesto', '/nalog/predmet/3'],
+    ['ispiti', '/student/uupr/ispiti'],
+    ['vezbanje', '/student/uupr/vezbanje'],
+    ['casovi', '/student/uupr'],
+    ['nesto', '/student/uupr'],
   ])('„Nazad na predmet” vraća u isti deo Materijala (?deo=%s -> %s)', async (deo, href) => {
     fixture = TestBed.createComponent(MaterijalPage);
-    fixture.componentRef.setInput('predmetId', '3');
+    fixture.componentRef.setInput('predmet', '3');
     fixture.componentRef.setInput('fajlId', '9');
     fixture.componentRef.setInput('deo', deo);
     fixture.detectChanges();
@@ -145,16 +154,36 @@ describe('MaterijalPage', () => {
     http.expectNone(FAJLOVI);
     expect(el().querySelector('[data-nema]')).not.toBeNull();
     expect(el().querySelector('h1')?.textContent).toBe('Materijal');
+    fixture.destroy();
+
+    // šifra koje student nema ni u svežem spisku: bez zahteva za fajlove
+    await otvori('9', 'fizi');
+    http.expectOne(PREDMETI).flush([PREDMET]);
+    await stabilno();
+    http.expectNone(FAJLOVI);
+    expect(el().querySelector('[data-nema]')).not.toBeNull();
+    expect(okvir()).toBeNull();
+  });
+
+  it('adresa sa brojem predmeta koji ima šifru postaje kanonska (replaceUrl), upit ostaje', async () => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/student/3/materijal/9?deo=ispiti');
+    await otvori('9', '3');
+    http.expectOne(FAJLOVI).flush(SPISAK);
+    await stabilno();
+    const pozivi = vi.mocked(router.navigateByUrl).mock.calls;
+    expect(pozivi.map(([u]) => router.serializeUrl(u as never).split('?')[0])).toEqual(['/student/uupr/materijal/9']);
+    expect(pozivi[0][1]).toEqual({ replaceUrl: true });
   });
 
   it('401: prijava sa povratkom na materijal; greška servera: poruka i „Pokušaj ponovo”', async () => {
     const router = TestBed.inject(Router);
     const idi = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    vi.spyOn(router, 'url', 'get').mockReturnValue('/nalog/predmet/3/materijal/9');
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/student/uupr/materijal/9');
     await otvori();
     http.expectOne(FAJLOVI).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
     await stabilno();
-    expect(idi).toHaveBeenCalledWith('nalog?nazad=nalog/predmet/3/materijal/9');
+    expect(idi).toHaveBeenCalledWith('student?nazad=student/uupr/materijal/9');
     expect(okvir()).toBeNull();
     fixture.destroy();
 

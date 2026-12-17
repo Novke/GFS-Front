@@ -9,7 +9,7 @@ import { DobrodoslicaPage } from './dobrodoslica.page';
 const POZIV = 'api/public/nalog/poziv';
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
 
-/** Javna ruta `nalog/dobrodoslica#<token>`: otvaranje ne troši token, troši ga samo klik na dugme. */
+/** Javna ruta `student/dobrodoslica#<token>`: otvaranje ne troši token, troši ga samo klik na dugme. */
 describe('DobrodoslicaPage', () => {
   let fixture: ComponentFixture<DobrodoslicaPage>;
   let http: HttpTestingController;
@@ -56,7 +56,7 @@ describe('DobrodoslicaPage', () => {
     expect(z.request.method).toBe('POST');
     expect(z.request.body).toEqual({ token: TOKEN });
     z.flush(null, { status: 204, statusText: 'No Content' });
-    expect(TestBed.inject(Router).navigateByUrl).toHaveBeenCalledWith('/nalog/pocetna', { replaceUrl: true });
+    expect(TestBed.inject(Router).navigateByUrl).toHaveBeenCalledWith('/student/pocetna', { replaceUrl: true });
   });
 
   it('410 prikazuje poruku i prijavu kodom', async () => {

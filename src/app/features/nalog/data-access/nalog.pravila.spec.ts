@@ -25,22 +25,22 @@ describe('nalog.pravila', () => {
     expect(porukaGreske(new Error('x'))).toBe('Sistemska greška. Pokušaj ponovo.');
   });
 
-  it.each(['uzivo', 'uzivo/ABC123', 'upis/tok_en-1', 'nalog', 'nalog/moodle', 'nalog?x=1', 'uzivo?kod=1'])(
+  it.each(['uzivo', 'uzivo/ABC123', 'upis/tok_en-1', 'student', 'student/moodle', 'student?x=1', 'uzivo?kod=1'])(
     'javnoNazad(%s): javna ruta prolazi',
     v => expect(javnoNazad(v)).toBe(v),
   );
 
   it.each([
     'predavanja/3', 'studenti', '', 'prijava?nazad=nalog', 'nalozi', 'uzivox/1', 'upisi', 'uzivo%2F1', '//evil.com', 'https://x',
-    '/\\evil', 'javascript:alert(1)', 'nalog/../predavanja',
-    'nalog/%2e%2e/x', 'uzivo/%2F%2Fevil', null, undefined,
+    '/\\evil', 'javascript:alert(1)', 'student/../predavanja',
+    'student/%2e%2e/x', 'uzivo/%2F%2Fevil', null, undefined,
   ])('javnoNazad(%s): nastavnička ili nebezbedna putanja je null (kao da je nema)', v => {
     expect(javnoNazad(v)).toBeNull();
   });
 
   it('putanjaCilja: bez query-ja i završne kose crte', () => {
-    expect(putanjaCilja('nalog')).toBe('nalog');
-    expect(putanjaCilja('nalog/?x=1')).toBe('nalog');
-    expect(putanjaCilja('nalog/moodle?greska=x')).toBe('nalog/moodle');
+    expect(putanjaCilja('student')).toBe('student');
+    expect(putanjaCilja('student/?x=1')).toBe('student');
+    expect(putanjaCilja('student/moodle?greska=x')).toBe('student/moodle');
   });
 });

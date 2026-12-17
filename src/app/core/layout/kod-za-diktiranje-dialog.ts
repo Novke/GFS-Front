@@ -20,7 +20,7 @@ export function kodZaCitanje(kod: string): string {
 }
 
 /**
- * Kod za diktiranje, prikazan jednom (plan C): veliki kod, do kada važi i šta student upisuje na `/nalog` ("Imam kod od
+ * Kod za diktiranje, prikazan jednom (plan C): veliki kod, do kada važi i šta student upisuje na `/student` ("Imam kod od
  * nastavnika", pa indeks i godina). Posle zatvaranja kod se više ne može videti: novi kod poništava ovaj.
  */
 @Component({

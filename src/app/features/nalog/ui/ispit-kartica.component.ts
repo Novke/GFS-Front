@@ -50,7 +50,7 @@ import { PlocicaMaterijala } from './plocica-materijala.component';
                             (posaljiMejl)="posaljiMejl.emit($event)" />
       }
       @if (i.s.pregled) {
-        <a class="prez-link" [routerLink]="['/nalog/prezentacija', i.s.id]" [attr.data-prezentacija]="i.s.id">
+        <a class="prez-link" [routerLink]="['/student/prezentacija', i.s.id]" [attr.data-prezentacija]="i.s.id">
           <mat-icon svgIcon="slideshow" />Pogledaj prezentaciju
         </a>
       }

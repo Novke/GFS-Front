@@ -11,7 +11,7 @@ export function urlPrijave(router: Router, nazad: string | null): UrlTree {
 
 /**
  * `canMatch` nastavničkih ruta: ljuska i svaka nastavnička ruta u `ProjectorLayout`-u (projektor predavanja, QR upisa,
- * publika, konzola i daljinski uživo). Stavlja se **po ruti**, ne globalno: javne rute (`upis`, `uzivo`, `nalog`,
+ * publika, konzola i daljinski uživo). Stavlja se **po ruti**, ne globalno: javne rute (`upis`, `uzivo`, `student`,
  * `prijava`, buduća `render/slajd`) ostaju bez njega. Bez sesije vodi na `/prijava?nazad=<tražena putanja>`; pravu zaštitu
  * daje server (401), ovo samo štedi učitavanje ekrana koji ne bi radio.
  */

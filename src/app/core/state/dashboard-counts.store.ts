@@ -36,7 +36,7 @@ export function brojaciIz(tabla: KontrolnaTablaInfo | null): DashboardCounts {
  * Brojači na stavkama bočne navigacije (Domaći, Testovi, Grupe), iz agregata kontrolne table ("čeka na tebe").
  * Učitava se kad ga `pokreni` uključi, posle navigacije (najviše jednom u 15 s) i na 60 s dok je tab vidljiv, ali samo dok
  * živi ono što ga je uključilo (`DestroyRef` ljuske, kao `ObavestenjaStore`). Store je root, pa bi inače posle odjave i
- * prelaska na javnu rutu (`/nalog`, `/upis`, `/uzivo`) u istoj kartici i dalje zvao zaključan `/api/*`: 401 bi tada pokrenuo
+ * prelaska na javnu rutu (`/student`, `/upis`, `/uzivo`) u istoj kartici i dalje zvao zaključan `/api/*`: 401 bi tada pokrenuo
  * istek sesije. Greške su tihe (`LOCAL_ERRORS`, bez snackbara): brojači ostaju na poslednjoj vrednosti. Čuva i ceo poslednji
  * odgovor (`tabla`, `status`, `greska`): stranica Početna ga prikazuje, pa ceo ekran ima jedan zahtev (`osveziSada`).
  *

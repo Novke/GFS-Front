@@ -1,9 +1,12 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 
 import {
   idIzRute, jeTabCas, karticaIzUpita, medijUrl, nivoIzUpita, opisAktivnosti, opisPredmeta, poeni, predlogOcene,
-  putanjaPrijave, sledeciUpitTrakeMs, tipova, ucinak, zvezdice,
+  putanjaPrijave, sesijaNastavnika, sledeciUpitTrakeMs, tipova, trebaPrijava, ucinak,
+  zvezdice,
 } from './portal.pravila';
+import { opcijePrijave } from './na-prijavu';
 
 describe('portal.pravila', () => {
   it('medijUrl: samo javni medij, id kodiran', () => {
@@ -12,24 +15,49 @@ describe('portal.pravila', () => {
   });
 
   it.each([
-    ['/nalog/predmet/3?k=istorija', 'nalog?nazad=nalog/predmet/3?k=istorija'],
-    ['/nalog/predmeti', 'nalog?nazad=nalog/predmeti'],
-    ['/nalog/prezentacija/7', 'nalog?nazad=nalog/prezentacija/7'],
+    ['/student/uupr/istorija', 'student?nazad=student/uupr/istorija'],
+    ['/student/predmeti', 'student?nazad=student/predmeti'],
+    ['/student/prezentacija/7', 'student?nazad=student/prezentacija/7'],
+    ['/student/uupr/vezbanje/5?nivo=2', 'student?nazad=student/uupr/vezbanje/5?nivo=2'],
+    // stari prefiks (navigacija u toku): povratak ide pod novim
+    ['/nalog/predmet/3?k=istorija', 'student?nazad=student/predmet/3?k=istorija'],
     // putanja koju javnoNazad ne pušta: samo prijava (posle nje tab Početna)
-    ['/predavanja/3', 'nalog'],
-    ['/nalog/predmet/3?q=a,b', 'nalog'],
-    ['/', 'nalog'],
+    ['/predavanja/3', 'student'],
+    ['/student/uupr?q=a,b', 'student'],
+    ['/', 'student'],
   ])('putanjaPrijave(%s) = %s', (url, cilj) => {
     expect(putanjaPrijave(url)).toBe(cilj);
   });
 
+  describe('sesija nastavnika (403 „Nemaš pristup.“) vodi na prijavu kao 401', () => {
+    const g = (status: number, reason?: string) => new HttpErrorResponse({ status, error: reason ? { reason } : null });
+
+    it.each([
+      [g(401, 'Potrebna je prijava.'), true, false],
+      [g(403, 'Nemaš pristup.'), true, true],
+      // računar u učionici i ostali 403 nisu sesija nastavnika
+      [g(403, 'Na računaru je dostupan samo test.'), false, false],
+      [g(403), false, false],
+      [g(404, 'Nije pronađeno.'), false, false],
+      [new Error('x'), false, false],
+    ])('%#', (e, prijava, nastavnik) => {
+      expect(trebaPrijava(e)).toBe(prijava);
+      expect(sesijaNastavnika(e)).toBe(nastavnik);
+      expect(opcijePrijave(e)).toEqual(nastavnik ? { state: { nastavnik: true } } : undefined);
+    });
+  });
+
   it.each([
+    ['/student/cas', true],
+    ['/student/cas?sa=cas', true],
+    ['/student/cas/abc.def', true],
     ['/nalog/cas', true],
-    ['/nalog/cas?sa=cas', true],
     ['/nalog/cas/abc.def', true],
-    ['/nalog/casovi', false],
-    ['/nalog/predmeti', false],
-    ['/nalog/ja', false],
+    ['/student/casovi', false],
+    ['/student/uupr/casovi', false],
+    ['/student/predmeti', false],
+    ['/student/ja', false],
+    ['/studenti/cas', false],
   ])('jeTabCas(%s) = %s', (url, da) => {
     expect(jeTabCas(url)).toBe(da);
   });

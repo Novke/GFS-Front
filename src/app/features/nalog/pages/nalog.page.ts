@@ -22,36 +22,46 @@ import { FormErrorBanner } from '../../../shared/forms/form-error-banner';
 import { godinaIzUpita, predlogGodine, prikazIndeksa } from '../../../shared/util/indeks';
 import { NalogApi } from '../data-access/nalog.api';
 import { IndeksIGodina, PORUKA_KOD_POSLAT, PORUKA_POMOC, StudentJa } from '../data-access/nalog.models';
-import { javnoNazad, porukaGreske, putanjaCilja } from '../data-access/nalog.pravila';
+import { javnoNazad, porukaGreske, putanjaCilja, razlogServera } from '../data-access/nalog.pravila';
+import type { StanjePrijave } from '../data-access/na-prijavu';
 import { IndeksKorak } from '../ui/indeks-korak.component';
 import { KodKorak } from '../ui/kod-korak.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
-export type KorakNaloga = 'ucitavanje' | 'greska' | 'indeks' | 'kod' | 'prijavljen';
+export type KorakNaloga = 'ucitavanje' | 'greska' | 'nastavnik' | 'indeks' | 'kod' | 'prijavljen';
 
 const NASLOV: Record<KorakNaloga, string> = {
   ucitavanje: 'Nalog',
   greska: 'Nalog',
+  nastavnik: 'Prijavljen si kao nastavnik',
   indeks: 'Prijava',
   kod: 'Unesi kod',
   prijavljen: 'Prijavljen si',
 };
 
+/** Odgovor servera na prijavu studenta kad zahtev nosi sesiju nastavnika (GFSSystem `NalogPublicRest`). */
+export const ODJAVI_SE_KAO_NASTAVNIK = 'Odjavi se kao nastavnik.';
+
 /** Tab Početna: podrazumevana strana prijavljenog studenta (pozdrav, WhatsApp grupa, naredni časovi). */
-export const NALOG_POCETNA = 'nalog/pocetna';
+export const NALOG_POCETNA = 'student/pocetna';
 
 /**
- * Prijava studenta (`/nalog`, u `PublicLayout`-u: student na telefonu, bez sesije nastavnika; spec prijave 5.1):
+ * Prijava studenta (`/student`, u `PublicLayout`-u: student na telefonu, bez sesije nastavnika; spec prijave 5.1):
  * indeks -> kod na mejl -> prijavljen na ovom telefonu (kolačić `gfs_student`, 365 dana). Zove **samo** `api/public/nalog/*`
  * (`NalogApi`); ESLint `gfs/javna-ruta-uvozi` drži uvoze, e2e `nalog.spec.ts` mrežu.
  *
- * Na prvom učitavanju `GET stanje` bira korak. Prijavljen student bez `nazad` odmah ide na tab Početna (`nalog/pocetna`;
+ * Na prvom učitavanju `GET stanje` bira korak. Prijavljen student bez `nazad` odmah ide na tab Početna (`student/pocetna`;
  * nalog, uređaji i odjava su na tabu Ja). Posle uspešne prijave ide na `nazad` (query,
- * `withComponentInputBinding`) ako ga `javnoNazad` pusti (samo relativna putanja javne rute: `uzivo`, `upis`, `nalog`, npr.
+ * `withComponentInputBinding`) ako ga `javnoNazad` pusti (samo relativna putanja javne rute: `uzivo`, `upis`, `student`, npr.
  * `uzivo/ABC123`), inače na tab Početna; spoljni ili apsolutni URL i nastavnička ruta se nikad ne otvaraju, a `nazad` na ovu
- * istu stranicu (`nalog`) je tab Početna. Već prijavljen student sa `nazad` dobija "Nastavi" (`GET ja` za ime; bez automatskog skoka,
+ * istu stranicu (`student`) je tab Početna. Već prijavljen student sa `nazad` dobija "Nastavi" (`GET ja` za ime; bez automatskog skoka,
  * pa nema petlje ako ga ciljna strana vrati ovde). Greške servera (401, 429, 503) su doslovno u baneru koraka; mreža i
  * ostale 5xx opšte poruke. Poruku posle odjave (tab Ja) donosi stanje istorije (`info`).
+ *
+ * **Sesija nastavnika u pregledaču:** server je uvek uzima pre studentske, pa strane naloga dobijaju 403 „Nemaš pristup.“ i šalju
+ * ovamo sa `nazad` i stanjem istorije `{ nastavnik: true }`; prijava kodom tada daje 409 „Odjavi se kao nastavnik.“. U oba slučaja
+ * korak `nastavnik` umesto forme kaže šta da se uradi (privatni prozor ili odjava nastavnika); „Nastavi“ posle odjave vraća formu, a
+ * prijava zatim vodi na `nazad`.
  */
 @Component({
   selector: 'app-nalog-page',
@@ -65,6 +75,17 @@ export const NALOG_POCETNA = 'nalog/pocetna';
           <p class="stanje" role="status">
             <mat-progress-spinner mode="indeterminate" diameter="20" aria-hidden="true" />Učitavanje...
           </p>
+        }
+        @case ('nastavnik') {
+          <p class="poruka upozorenje" role="status" data-sesija-nastavnika>
+            U ovom pregledaču si prijavljen kao nastavnik, pa studentski nalog ovde ne može da se otvori.
+          </p>
+          <p class="uputstvo">
+            Otvori ovu adresu u privatnom (anonimnom) prozoru, ili se odjavi kao nastavnik pa dodirni „Nastavi”. Posle prijave studenta
+            vraćaš se na stranu na koju si krenuo.
+          </p>
+          <button type="button" mat-flat-button class="dugme" (click)="posleOdjaveNastavnika()" data-nastavi-posle-odjave>Nastavi</button>
+          <a matButton="outlined" class="dugme drugo" routerLink="/">Nastavnički deo</a>
         }
         @case ('greska') {
           <p class="poruka opasnost" role="alert">{{ greskaUcitavanja() }}</p>
@@ -110,7 +131,7 @@ export const NALOG_POCETNA = 'nalog/pocetna';
           @if (nastaviNa()) {
             <button type="button" mat-flat-button class="dugme" [disabled]="salje()" (click)="nastavi()">Nastavi</button>
           }
-          <a matButton="outlined" class="dugme drugo" routerLink="/nalog/pocetna">Moj nalog</a>
+          <a matButton="outlined" class="dugme drugo" routerLink="/student/pocetna">Moj nalog</a>
         }
       }
     </app-nalog-okvir>
@@ -125,6 +146,8 @@ export const NALOG_POCETNA = 'nalog/pocetna';
     .poruka { margin: 0 0 16px; padding: 12px 16px; border: 1px solid transparent; border-radius: var(--radius-sm); }
     .poruka.opasnost { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
     .poruka.uspeh { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+    .poruka.upozorenje { background: var(--warn-soft); border-color: var(--warn); color: var(--ink); }
+    .uputstvo { margin: 0 0 16px; }
     .ko { margin: 0 0 16px; overflow-wrap: anywhere; }
     .mono { font-family: var(--font-mono); }
     .drugo { margin-top: 8px; }
@@ -169,10 +192,12 @@ export class NalogPage {
   protected readonly ja = signal<StudentJa | null>(null);
   /** Poruka posle odjave (na koraku indeksa): tab Ja je šalje kroz stanje istorije (`{ info }`). */
   protected readonly info = signal<string | null>(porukaIzIstorije(inject(Location).getState()));
-  /** Javni `nazad` koji ne vodi na ovu istu stranicu (`nalog`, `nalog?...`: posle prijave je to tab Početna). */
+  /** U pregledaču je sesija nastavnika: strana naloga je poslala `{ nastavnik: true }` ili je prijava vratila 409. */
+  private nastavnik = nastavnikIzIstorije(inject(Location).getState());
+  /** Javni `nazad` koji ne vodi na ovu istu stranicu (`student`, `student?...`: posle prijave je to tab Početna). */
   protected readonly nastaviNa = computed(() => {
     const cilj = javnoNazad(this.nazad());
-    return cilj !== null && putanjaCilja(cilj) !== 'nalog' ? cilj : null;
+    return cilj !== null && putanjaCilja(cilj) !== 'student' ? cilj : null;
   });
 
   private zahtev?: Subscription;
@@ -189,7 +214,7 @@ export class NalogPage {
     this.zahtev = this.api.stanje().subscribe({
       next: s => {
         if (!s?.prijavljen) {
-          this.idiNa('indeks', fokus);
+          this.idiNa(this.nastavnik ? 'nastavnik' : 'indeks', fokus);
         } else if (this.nastaviNa()) {
           this.ucitajJa(fokus);
         } else {
@@ -275,6 +300,12 @@ export class NalogPage {
     });
   }
 
+  /** „Nastavi“ na koraku `nastavnik` (nastavnik se odjavio): forma prijave; ako sesija nastavnika još postoji, 409 vraća ovaj korak. */
+  protected posleOdjaveNastavnika(): void {
+    this.nastavnik = false;
+    this.ucitaj();
+  }
+
   protected nastavi(): void {
     const cilj = this.nastaviNa();
     if (cilj) {
@@ -294,7 +325,7 @@ export class NalogPage {
     }
   }
 
-  /** Tab Čas umesto `/nalog` u istoriji (dugme "nazad" ne vraća na prijavu). Uspela navigacija uništava stranicu. */
+  /** Tab Čas umesto `/student` u istoriji (dugme "nazad" ne vraća na prijavu). Uspela navigacija uništava stranicu. */
   private idiNaNalog(): void {
     this.salje.set(true);
     this.idi(this.router.navigateByUrl(NALOG_POCETNA, { replaceUrl: true }));
@@ -351,6 +382,10 @@ export class NalogPage {
 
   private neuspeh(e: unknown): void {
     this.salje.set(false);
+    if (e instanceof HttpErrorResponse && e.status === 409 && razlogServera(e) === ODJAVI_SE_KAO_NASTAVNIK) {
+      this.idiNa('nastavnik');
+      return;
+    }
     this.greska.set(porukaGreske(e));
   }
 
@@ -358,6 +393,11 @@ export class NalogPage {
     this.greskaUcitavanja.set(porukaGreske(e));
     this.idiNa('greska', fokus);
   }
+}
+
+/** `{ nastavnik: true }` iz stanja istorije (strana naloga dobila 403 „Nemaš pristup.“, `naPrijavu`), inače `false`. */
+function nastavnikIzIstorije(stanje: unknown): boolean {
+  return (stanje as StanjePrijave | null)?.nastavnik === true;
 }
 
 /** `{ info: string }` iz stanja istorije (odjava na tabu Ja), inače `null`. */

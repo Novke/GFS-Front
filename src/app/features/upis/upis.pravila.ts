@@ -1,6 +1,6 @@
 /**
  * Pravila javne forme kao na serveru (`PrijavaPP`), da student grešku vidi ispod polja, a ne tek posle slanja.
- * Čiste funkcije bez Angulara. Indeks u tri dela i godina su u `shared/forms/indeks-polja` (isto kao na `/nalog`),
+ * Čiste funkcije bez Angulara. Indeks u tri dela i godina su u `shared/forms/indeks-polja` (isto kao na `/student`),
  * telefon u `telefon.ts`; ovde su ostala polja.
  */
 

@@ -7,8 +7,8 @@ import { lazniBroker } from './lazni-stomp';
 import { MockApi } from './mock-api';
 
 /*
- * Čekiranje (studentski portal, faza 1): student skenira QR sa projektora (`/nalog/cas/<token>`), prijavljen je odmah na
- * času, neprijavljen ide kroz prijavu kodom i vraća se na `/nalog/cas`. Stranica časa prati stanje i vodi u Uživo izvođenje
+ * Čekiranje (studentski portal, faza 1): student skenira QR sa projektora (`/student/cas/<token>`), prijavljen je odmah na
+ * času, neprijavljen ide kroz prijavu kodom i vraća se na `/student/cas`. Stranica časa prati stanje i vodi u Uživo izvođenje
  * (`?sa=cas`), a posle kraja izvođenja nazad na čas. Ulazak i povratak menjaju unos istorije, a izvođenje koje je student
  * napustio (Izađi, Nazad) tab Čas ne otvara sam, nego nudi "Uđi u prezentaciju" (nema petlje na Nazad). Javna mreža: samo
  * `api/public/nalog/*` i `api/public/uzivo/*`. Projektor predavanja (nastavnik) crta QR čiji token se menja.
@@ -70,9 +70,9 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
     mock.studentPrijavljen = true;
     const broker = await brokerIzvodjenja(page, mock, javnaMreza.ws);
 
-    await page.goto(`nalog/cas/${TOKEN}`);
+    await page.goto(`student/cas/${TOKEN}`);
     await ocekuj(page.locator('[data-na-casu]')).toContainText(`Prisutan si: ${CAS}`);
-    ocekuj(new URL(page.url()).pathname).toMatch(/\/nalog\/cas$/); // token ne ostaje u adresi ni u istoriji
+    ocekuj(new URL(page.url()).pathname).toMatch(/\/student\/cas$/); // token ne ostaje u adresi ni u istoriji
     await ocekuj(page.getByText('Čeka se prezentacija…')).toBeVisible();
     ocekuj(mock.zahteviZa('public/nalog/cas/skeniraj', 'POST').map(z => z.telo)).toEqual([{ token: TOKEN }]);
 
@@ -90,19 +90,19 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
       brojUcesnika: 1, pitanje: null, rezultat: null, rangLista: null, zadatak: null,
     });
     await ocekuj(page.getByText('Vraćam te na čas…')).toBeVisible();
-    await ocekuj(page).toHaveURL(/\/nalog\/cas$/, { timeout: 10_000 });
+    await ocekuj(page).toHaveURL(/\/student\/cas$/, { timeout: 10_000 });
     await ocekuj(page.locator('[data-na-casu]')).toContainText('Prisutan si');
     ocekuj(javnaMreza.api.filter(z => !API.test(z))).toEqual([]);
   });
 
   test('cas: neprijavljen ide na prijavu i potvrđuje', async ({ page, mock, javnaMreza }) => {
-    await page.goto(`nalog/cas/${TOKEN}`);
-    await ocekuj(page).toHaveURL(/\/nalog\?nazad=nalog(\/|%2F)cas$/);
+    await page.goto(`student/cas/${TOKEN}`);
+    await ocekuj(page).toHaveURL(/\/student\?nazad=student(\/|%2F)cas$/);
     await page.getByLabel('Broj indeksa').fill('01');
     await page.getByRole('button', { name: 'Pošalji kod' }).click();
     await page.getByLabel('Kod iz mejla').fill(MockApi.KOD_NALOGA);
     await page.getByRole('button', { name: 'Prijavi se' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog\/cas$/);
+    await ocekuj(page).toHaveURL(/\/student\/cas$/);
     await ocekuj(page.locator('[data-na-casu]')).toContainText(`Prisutan si: ${CAS}`);
     ocekuj(mock.zahteviZa('public/nalog/cas/potvrdi', 'POST')).toHaveLength(1);
     ocekuj(await page.evaluate(() => sessionStorage.getItem('gfs-cas-kljuc'))).toBeNull();
@@ -120,8 +120,8 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
 
   test('cas: ključ izgubljen tokom prijave (druga kartica): napomena da skenira ponovo, bez potvrde', async ({ page, mock }) => {
     mock.cekiranje.uToku = { predmet: 'Programiranje u građevinarstvu', tema: 'Petlje i nizovi' };
-    await page.goto(`nalog/cas/${TOKEN}`);
-    await ocekuj(page).toHaveURL(/\/nalog\?nazad=nalog(\/|%2F)cas$/);
+    await page.goto(`student/cas/${TOKEN}`);
+    await ocekuj(page).toHaveURL(/\/student\?nazad=student(\/|%2F)cas$/);
     // kao da se student prijavio u novoj kartici ili u aplikaciji: sessionStorage (ključ) je drugi, localStorage isti
     ocekuj(await page.evaluate(() => localStorage.getItem('gfs-cas-skenirano'))).not.toBeNull();
     await page.evaluate(() => sessionStorage.clear());
@@ -129,7 +129,7 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
     await page.getByRole('button', { name: 'Pošalji kod' }).click();
     await page.getByLabel('Kod iz mejla').fill(MockApi.KOD_NALOGA);
     await page.getByRole('button', { name: 'Prijavi se' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog\/cas$/);
+    await ocekuj(page).toHaveURL(/\/student\/cas$/);
     await ocekuj(page.locator('[data-poruka]')).toHaveText(
       'Skeniranje se izgubilo tokom prijave. Skeniraj QR ponovo: sad si prijavljen, pa ide odmah.',
     );
@@ -141,9 +141,9 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
 
   test('istekao QR i završen čas: poruka servera, bez praćenja', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog/cas/1.kratak');
+    await page.goto('student/cas/1.kratak');
     await ocekuj(page.getByRole('alert')).toHaveText('QR je istekao. Skeniraj ponovo sa table.');
-    await page.goto(`nalog/cas/2.${'A'.repeat(22)}`); // predavanje 2 je završeno
+    await page.goto(`student/cas/2.${'A'.repeat(22)}`); // predavanje 2 je završeno
     await ocekuj(page.getByRole('alert')).toHaveText('Čekiranje za ovaj čas je završeno.');
     ocekuj(mock.zahteviZa('public/nalog/cas', 'GET')).toHaveLength(0);
   });
@@ -151,8 +151,8 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
   test('/nalog: prijavljen i čekiran ide na Početnu, tab Čas pokazuje čas', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     mock.cekiranje.predavanjeId = 1;
-    await page.goto('nalog');
-    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
+    await page.goto('student');
+    await ocekuj(page).toHaveURL(/\/student\/pocetna$/);
     await tab(page, 'Čas').click();
     await ocekuj(page.locator('[data-na-casu]')).toContainText(CAS);
   });
@@ -162,7 +162,7 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
     mock.cekiranje.predavanjeId = 1;
     mock.cekiranje.izvodjenje = { kod: '123456', naziv: 'Statika · uvodni čas' };
     await brokerIzvodjenja(page, mock, javnaMreza.ws);
-    await page.goto('nalog/pocetna');
+    await page.goto('student/pocetna');
     await ocekuj(page.locator('[data-traka]')).toContainText('Prezentacija je počela');
 
     // tab Čas sam ulazi u izvođenje, ali menja svoj unos istorije: Nazad ide na Početnu, ne na Čas (koji bi opet ušao)
@@ -170,37 +170,37 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
     await ocekuj(page).toHaveURL(/\/uzivo\/123456\?sa=cas$/);
     await ocekuj(page.getByText('Čekamo početak')).toBeVisible();
     await page.goBack();
-    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/);
+    await ocekuj(page).toHaveURL(/\/student\/pocetna$/);
 
     // izvođenje koje je student napustio: Čas ga nudi, ne otvara sam
     await tab(page, 'Čas').click();
     await ocekuj(page.locator('[data-izasao]')).toContainText('Prezentacija je u toku · Statika · uvodni čas');
-    ocekuj(new URL(page.url()).pathname).toMatch(/\/nalog\/cas$/);
+    ocekuj(new URL(page.url()).pathname).toMatch(/\/student\/cas$/);
     await page.getByRole('link', { name: 'Uđi u prezentaciju' }).click();
     await ocekuj(page).toHaveURL(/\/uzivo\/123456\?sa=cas$/);
     await ocekuj(page.getByText('Čekamo početak')).toBeVisible();
 
     // Izađi: na Čas (isti unos istorije), gde ostaje i posle sledećeg upita
     await page.getByRole('button', { name: 'Izađi' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog\/cas$/);
+    await ocekuj(page).toHaveURL(/\/student\/cas$/);
     await ocekuj(page.getByRole('link', { name: 'Uđi u prezentaciju' })).toBeVisible();
     const upita = mock.zahteviZa('public/nalog/cas', 'GET').length;
     await vratiStranicu(page);
     await ocekuj.poll(() => mock.zahteviZa('public/nalog/cas', 'GET').length).toBeGreaterThan(upita);
     await ocekuj(page.getByRole('link', { name: 'Uđi u prezentaciju' })).toBeVisible();
-    ocekuj(new URL(page.url()).pathname).toMatch(/\/nalog\/cas$/);
+    ocekuj(new URL(page.url()).pathname).toMatch(/\/student\/cas$/);
     ocekuj(javnaMreza.api.filter(z => !API.test(z))).toEqual([]);
   });
 
   test('predavanje grupe u toku, student nije čekiran: traka na Početnoj, poziv na skeniranje na Čas', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     mock.cekiranje.uToku = { predmet: 'Programiranje u građevinarstvu', tema: 'Petlje i nizovi' };
-    await page.goto('nalog/pocetna');
+    await page.goto('student/pocetna');
     const traka = page.locator('[data-traka-u-toku]');
     await ocekuj(traka).toContainText('Predavanje je u toku · Programiranje u građevinarstvu · Petlje i nizovi');
     await ocekuj(tab(page, 'Čas')).toContainText('(čas je u toku)');
     await traka.getByRole('link', { name: 'Čekiraj se' }).click();
-    await ocekuj(page).toHaveURL(/\/nalog\/cas$/);
+    await ocekuj(page).toHaveURL(/\/student\/cas$/);
     await ocekuj(page.getByRole('heading', { level: 2, name: 'Predavanje je u toku' })).toBeVisible();
     await ocekuj(page.locator('[data-u-toku]')).toContainText('Skeniraj QR sa table');
     await ocekuj(page.locator('[data-skener-mesto]')).toBeAttached();
@@ -217,17 +217,17 @@ test.describe('čekiranje (telefon, bez sesije nastavnika)', () => {
     await page.setViewportSize({ width: 360, height: 740 });
     mock.studentPrijavljen = true;
     mock.cekiranje.uToku = { predmet: 'Programiranje u građevinarstvu', tema: 'Petlje i nizovi' };
-    await page.goto('nalog/pocetna');
+    await page.goto('student/pocetna');
     await ocekuj(page.locator('[data-traka-u-toku]')).toBeVisible();
     await bezOzbiljnihKrsenja(page);
-    await page.goto('nalog/cas');
+    await page.goto('student/cas');
     await ocekuj(page.locator('[data-u-toku]')).toBeVisible();
     await bezOzbiljnihKrsenja(page);
     mock.cekiranje.predavanjeId = 1;
-    await page.goto('nalog/cas');
+    await page.goto('student/cas');
     await ocekuj(page.locator('[data-na-casu]')).toBeVisible();
     await bezOzbiljnihKrsenja(page);
-    await page.goto('nalog/cas/1.kratak');
+    await page.goto('student/cas/1.kratak');
     await ocekuj(page.getByRole('alert')).toBeVisible();
     await bezOzbiljnihKrsenja(page);
   });
@@ -240,10 +240,10 @@ osnova.describe('Ekran predavanja: QR za čekiranje', () => {
     ];
     await page.goto('predavanja/1/ekran');
     const qr = page.locator('app-qr-kod canvas');
-    await expect(qr).toHaveAttribute('aria-label', /^QR kod: http.*\/nalog\/cas\/1\.T{21}\d$/);
+    await expect(qr).toHaveAttribute('aria-label', /^QR kod: http.*\/student\/cas\/1\.T{21}\d$/);
     const prvi = await qr.getAttribute('aria-label');
     await expect.poll(() => qr.getAttribute('aria-label'), { timeout: 8_000 }).not.toBe(prvi);
-    await expect(page.locator('[data-adresa-cekiranja]')).toContainText('/nalog/cas/1.');
+    await expect(page.locator('[data-adresa-cekiranja]')).toContainText('/student/cas/1.');
     await expect(page.locator('[data-cekirano]')).toHaveText('Čekirano: 1');
     await expect(page.getByText('Marko')).toHaveCount(0);
   });

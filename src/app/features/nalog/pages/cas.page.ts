@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, inject, input, OnInit, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { Router, RouterLink } from '@angular/router';
+import { NavigationBehaviorOptions, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { izasaoIz } from '../../uzivo/izlaz-iz-izvodjenja';
@@ -15,6 +15,8 @@ import {
   skeniranoSkoro, SKENIRANO_U, sledeciUpitMs, sledeciUpitVanCasaMs,
 } from '../data-access/cas.pravila';
 import { porukaGreske } from '../data-access/nalog.pravila';
+import { opcijePrijave } from '../data-access/na-prijavu';
+import { trebaPrijava } from '../data-access/portal.pravila';
 import { AnketeKarticeComponent } from '../ui/ankete-kartice.component';
 import { TestKarticaComponent } from '../ui/test-kartica.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
@@ -22,8 +24,8 @@ import { SkenerQr } from '../ui/skener-qr.component';
 
 type Faza = 'ucitavanje' | 'naCasu' | 'nijeNaCasu' | 'poruka';
 
-/** Posle prijave kodom `/nalog` vraća ovde (`javnoNazad` pušta `nalog/...`). */
-const NA_PRIJAVU = 'nalog?nazad=nalog/cas';
+/** Posle prijave kodom `/student` vraća ovde (`javnoNazad` pušta `student/...`). */
+const NA_PRIJAVU = 'student?nazad=student/cas';
 
 /** `sessionStorage` može da baci (privatni režim, zabranjeno skladište): tada ključa nema, student skenira ponovo. */
 function citajKljuc(): string | null {
@@ -73,15 +75,15 @@ const status = (e: unknown) => (e instanceof HttpErrorResponse ? e.status : -1);
 const POKUSAJA_429 = 5;
 
 /**
- * Tab **Čas** naloga (spec studentskog dela 4.2 i 12.1): samo čas uživo, čekiranje i praćenje (`/nalog/cas/:token` iz QR-a i
- * `/nalog/cas`, obe u ljusci tabova `NalogTabovi`; javna ruta u `PublicLayout`-u). Zove samo `api/public/nalog/cas*` (`CasApi`).
+ * Tab **Čas** naloga (spec studentskog dela 4.2 i 12.1): samo čas uživo, čekiranje i praćenje (`/student/cas/:token` iz QR-a i
+ * `/student/cas`, obe u ljusci tabova `NalogTabovi`; javna ruta u `PublicLayout`-u). Zove samo `api/public/nalog/cas*` (`CasApi`).
  * "Naredni časovi" su na tabu Početna. Nečekiran student vidi "Nisi na času · Skeniraj QR sa table.", a dok je današnje
  * predavanje njegove grupe u toku (`CasStanje.uToku`) "Predavanje je u toku" sa predmetom i temom. U mestu
  * `[data-skener-mesto]` je skener QR-a unutar aplikacije (`SkenerQr`, spec „Aplikacija i obaveštenja“ 4.5; i ispod poruke
  * greške). Ponuda za instalaciju je na Početnoj i na tabu Ja.
  *
- * - Sa tokenom: adresa se odmah menja u `/nalog/cas` (token ne ostaje u istoriji), pa `POST skeniraj`. Prijavljen student
- *   dobija stanje časa; neprijavljen ključ čekanja, koji ide u `sessionStorage`, a stranica na `/nalog?nazad=nalog/cas`.
+ * - Sa tokenom: adresa se odmah menja u `/student/cas` (token ne ostaje u istoriji), pa `POST skeniraj`. Prijavljen student
+ *   dobija stanje časa; neprijavljen ključ čekanja, koji ide u `sessionStorage`, a stranica na `/student?nazad=nalog/cas`.
  * - Bez tokena: ključ iz `sessionStorage` (posle prijave) ide na `POST potvrdi` i briše se (401 ga čuva i vodi na prijavu);
  *   bez ključa `GET` stanja (401 vodi na prijavu). Uz ključ se u `localStorage` pamti i vreme skeniranja (`SKENIRANO_U`, bez
  *   ključa): kad ključa nema, a skeniranje je iz poslednjih 15 min (prijava u drugoj kartici ili u aplikaciji), van časa
@@ -237,7 +239,7 @@ export class CasPage implements OnInit {
   ngOnInit(): void {
     const token = this.token();
     if (token) {
-      this.location.replaceState('/nalog/cas');
+      this.location.replaceState('/student/cas');
       this.skeniraj(token);
       return;
     }
@@ -293,8 +295,8 @@ export class CasPage implements OnInit {
       },
       error: (e: unknown) => {
         this.zahtev = null;
-        if (status(e) === 401) {
-          this.idi(NA_PRIJAVU, false); // ključ ostaje za posle prijave
+        if (trebaPrijava(e)) {
+          this.idi(NA_PRIJAVU, false, opcijePrijave(e)); // ključ ostaje za posle prijave
           return;
         }
         if (this.ponoviPosle429(e, () => this.potvrdi(kljuc))) {
@@ -326,8 +328,8 @@ export class CasPage implements OnInit {
       },
       error: (e: unknown) => {
         this.zahtev = null;
-        if (status(e) === 401) {
-          this.idi(NA_PRIJAVU, false);
+        if (trebaPrijava(e)) {
+          this.idi(NA_PRIJAVU, false, opcijePrijave(e));
         } else if (status(e) === 429) {
           this.broj429++;
           this.zakazi(odlaganjePosle429(this.broj429));
@@ -404,10 +406,11 @@ export class CasPage implements OnInit {
   }
 
   /** `zameni`: ulazak u izvođenje menja ovaj unos istorije, pa Nazad iz izvođenja ne vraća na tab koji bi opet ušao. */
-  private idi(url: string, zameni: boolean): void {
+  private idi(url: string, zameni: boolean, opcije?: NavigationBehaviorOptions): void {
     this.gotovo = true;
     this.zaustaviTajmer();
-    void (zameni ? this.router.navigateByUrl(url, { replaceUrl: true }) : this.router.navigateByUrl(url));
+    const sve = zameni ? { ...opcije, replaceUrl: true } : opcije;
+    void (sve ? this.router.navigateByUrl(url, sve) : this.router.navigateByUrl(url));
   }
 
   private zakazi(ms: number, korak: () => void = () => this.upit()): void {

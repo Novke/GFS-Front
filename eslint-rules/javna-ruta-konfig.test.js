@@ -158,7 +158,7 @@ describe('eslint.config.js: pravilo javna-ruta-uvozi', () => {
       });
     }
 
-    for (const dozvoljen of ['shared/util/nazad', 'shared/ui/confirm-dialog', 'shared/util/datum.pipe', 'shared/util/termin', 'core/api/api-error']) {
+    for (const dozvoljen of ['shared/util/nazad', 'shared/ui/confirm-dialog', 'shared/util/datum.pipe', 'shared/util/termin', 'shared/util/sifra-predmeta', 'core/api/api-error']) {
       it(`sme ${dozvoljen}`, async () => {
         assert.deepEqual(await poruke('features/nalog', `import * as X from '${gore}${dozvoljen}';\nexport const y = X;\n`), []);
       });
@@ -167,6 +167,11 @@ describe('eslint.config.js: pravilo javna-ruta-uvozi', () => {
     it('shared/util/termin (naredni časovi, najava odsustva) nema nijedan uvoz', () => {
       const izvor = require('node:fs').readFileSync(path.join(KORENI, 'src/app/shared/util/termin.ts'), 'utf8');
       assert.doesNotMatch(izvor, /^\s*import\b|\bimport\s*\(|\brequire\s*\(/m);
+    });
+
+    it('shared/util/sifra-predmeta (šifra predmeta u adresi /student) nema nijedan uvoz', () => {
+      const izvor = require('node:fs').readFileSync(path.join(KORENI, 'src/app/shared/util/sifra-predmeta.ts'), 'utf8');
+      assert.doesNotMatch(izvor, /^\s*import\b|\bimport\s*\(|\brequire\s*\(|\bfrom\s+['"]/m);
     });
 
     it('features/uzivo/ui/format uvozi samo shared/util/broj, a broj nema nijedan uvoz ni ponovni izvoz', () => {

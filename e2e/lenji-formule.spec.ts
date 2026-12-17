@@ -22,7 +22,7 @@ import {
  *
  * Zadatak slajd na telefonu (projekat B, FE-5): ceo ekran zadatka (red stanja runde, slika, polja, ishod, rešenje i njihovi
  * stilovi) je lenji chunk (ispod). Statički ostaje samo ono što mora da radi pre tog chunk-a: prijava studenta (bodovan run
- * vodi na `nalog?nazad=`, prijavljen student ulazi bez forme imena), ekrani zadatka u store-u (`Zadatak stiže…`, koji ekran,
+ * vodi na `student?nazad=`, prijavljen student ulazi bez forme imena), ekrani zadatka u store-u (`Zadatak stiže…`, koji ekran,
  * tajmer, potvrda i greške iste runde, `odgovoriZadatak`, nacrt polja) i ulaz u `@defer` sa porukom učitavanja i greške.
  * Na početku FE-5 rezerva je bila 729 B (115 489 B); izmereno 2026-10-20 posle premeštanja reda stanja u lenji chunk:
  * +1 893 B (117 382 B), pa `RAST_ZADATKA` pokriva višak iznad rezerve (1 164 B) uz malo prostora.

@@ -49,18 +49,18 @@ describe('NalogTabovi', () => {
         { provide: UcenjeApi, useValue: ucenje },
         provideRouter([
           {
-            path: 'nalog',
+            path: 'student',
             component: NalogTabovi,
             children: [
               { path: 'pocetna', component: Strana },
               { path: 'cas', component: Strana },
               { path: 'predmeti', component: Strana },
-              { path: 'predmet/:id', component: Strana },
               { path: 'ja', component: Strana },
+              { path: ':predmet/:odeljak', component: Strana },
             ],
           },
           { path: 'uzivo/:kod', component: Strana },
-          { path: 'nalog/test', component: Strana },
+          { path: 'student/test', component: Strana },
         ]),
       ],
     });
@@ -86,21 +86,24 @@ describe('NalogTabovi', () => {
   };
 
   it.each([
+    ['/student/cas', 'cas'],
+    ['/student/cas/abc.def', 'cas'],
+    ['/student/predmeti', 'predmeti'],
+    ['/student/uupr/istorija', 'predmeti'],
+    ['/student/3', 'predmeti'],
+    ['/student/prezentacija/7', 'predmeti'],
+    ['/student/uupr/vezbanje/5?nivo=2', 'predmeti'],
+    ['/student/uupr/materijal/9', 'predmeti'],
     ['/nalog/cas', 'cas'],
-    ['/nalog/cas/abc.def', 'cas'],
-    ['/nalog/predmeti', 'predmeti'],
-    ['/nalog/predmet/3?k=istorija', 'predmeti'],
-    ['/nalog/prezentacija/7', 'predmeti'],
-    ['/nalog/predmet/3/vezbanje/5', 'predmeti'],
-    ['/nalog/ja', 'ja'],
-    ['/nalog/pocetna', 'pocetna'],
-    ['/nalog/pocetna?x=1', 'pocetna'],
+    ['/student/ja', 'ja'],
+    ['/student/pocetna', 'pocetna'],
+    ['/student/pocetna?x=1', 'pocetna'],
   ] as const)('tabIzUrla(%s) = %s', (url, tab) => {
     expect(tabIzUrla(url)).toBe(tab);
   });
 
   it('tab Čas: ljuska ne pita server i nema trake (Čas pita sam)', async () => {
-    await harness.navigateByUrl('/nalog/cas');
+    await harness.navigateByUrl('/student/cas');
     http.expectNone(CAS);
     expect(aktivan()).toBe('cas');
     expect(traka()).toBeNull();
@@ -112,7 +115,7 @@ describe('NalogTabovi', () => {
   });
 
   it('Početna: aktivan tab, traka i tačka na tabu Čas dok traje izvođenje', async () => {
-    await harness.navigateByUrl('/nalog/pocetna');
+    await harness.navigateByUrl('/student/pocetna');
     expect(aktivan()).toBe('pocetna');
     expect(tacka()).toBeNull();
     http.expectOne(CAS).flush(NA_CASU);
@@ -123,14 +126,14 @@ describe('NalogTabovi', () => {
   });
 
   it('predavanje grupe u toku (nije čekiran): traka "Predavanje je u toku · Čekiraj se" vodi na tab Čas, ritam 30 s', async () => {
-    await harness.navigateByUrl('/nalog/pocetna');
+    await harness.navigateByUrl('/student/pocetna');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     http.expectOne(CAS).flush({ uToku: { predmet: 'Uvod u primenu računara', tema: 'Petlje' } });
     harness.detectChanges();
     expect(traka()).toBeNull();
     expect(trakaUToku()?.textContent).toContain('Predavanje je u toku');
     expect(trakaUToku()?.textContent).toContain('Uvod u primenu računara · Petlje');
-    expect(trakaUToku()?.querySelector('a')?.getAttribute('href')).toBe('/nalog/cas');
+    expect(trakaUToku()?.querySelector('a')?.getAttribute('href')).toBe('/student/cas');
     expect(tacka()).not.toBeNull();
     vi.advanceTimersByTime(29_999);
     http.expectNone(CAS);
@@ -143,32 +146,32 @@ describe('NalogTabovi', () => {
 
   it('tab Predmeti dok traje izvođenje sa časa: traka "Prezentacija je počela · Uđi" (samo dugme, bez skoka)', async () => {
     const router = TestBed.inject(Router);
-    await harness.navigateByUrl('/nalog/predmeti');
+    await harness.navigateByUrl('/student/predmeti');
     expect(aktivan()).toBe('predmeti');
     http.expectOne(CAS).flush(NA_CASU);
     harness.detectChanges();
     expect(traka()?.textContent).toContain('Prezentacija je počela');
     expect(traka()?.textContent).toContain('Petlje');
     expect(traka()?.querySelector('a')?.getAttribute('href')).toBe('/uzivo/123456?sa=cas');
-    expect(router.url).toBe('/nalog/predmeti');
+    expect(router.url).toBe('/student/predmeti');
   });
 
   it('bez izvođenja nema trake; prelaz na Čas sklanja traku, povratak odmah pita', async () => {
-    await harness.navigateByUrl('/nalog/ja');
+    await harness.navigateByUrl('/student/ja');
     http.expectOne(CAS).flush(NA_CASU);
     harness.detectChanges();
     expect(traka()).not.toBeNull();
-    await harness.navigateByUrl('/nalog/cas');
+    await harness.navigateByUrl('/student/cas');
     expect(traka()).toBeNull();
     http.expectNone(CAS);
-    await harness.navigateByUrl('/nalog/predmeti');
+    await harness.navigateByUrl('/student/predmeti');
     http.expectOne(CAS).flush({ predavanje: null, izvodjenje: null });
     harness.detectChanges();
     expect(traka()).toBeNull();
   });
 
   it('ritam: na času 10 s ± 2 s, van časa 60 s', async () => {
-    await harness.navigateByUrl('/nalog/predmeti');
+    await harness.navigateByUrl('/student/predmeti');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     http.expectOne(CAS).flush(NA_CASU);
@@ -183,14 +186,21 @@ describe('NalogTabovi', () => {
   });
 
   it('401: prijava sa povratkom na trenutnu stranu', async () => {
-    await harness.navigateByUrl('/nalog/predmet/3?k=ocena');
+    await harness.navigateByUrl('/student/uupr/ocena');
     const navigacija = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     http.expectOne(CAS).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
-    expect(navigacija).toHaveBeenCalledExactlyOnceWith('nalog?nazad=nalog/predmet/3?k=ocena');
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student?nazad=student/uupr/ocena');
+  });
+
+  it('403 „Nemaš pristup.” (u pregledaču je nastavnik): prijava sa povratkom i oznakom za stranu prijave', async () => {
+    await harness.navigateByUrl('/student/uupr/ocena');
+    const navigacija = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    http.expectOne(CAS).flush({ reason: 'Nemaš pristup.' }, { status: 403, statusText: 'Forbidden' });
+    expect(navigacija).toHaveBeenCalledExactlyOnceWith('student?nazad=student/uupr/ocena', { state: { nastavnik: true } });
   });
 
   it('ankete iz stanja časa: otvorena bez glasa iskače kao prozor na svakom tabu', async () => {
-    await harness.navigateByUrl('/nalog/predmeti');
+    await harness.navigateByUrl('/student/predmeti');
     const anketa = {
       id: 9, pitanje: 'Kolokvijum 1: koji datum?', opcije: ['Sreda', 'Petak'], viseOdgovora: false, publika: 'GRUPA',
       rokMs: null, otvorena: true, mojGlas: null, rezultat: null, sadaMs: 0,
@@ -212,7 +222,7 @@ describe('NalogTabovi', () => {
   describe('podaci o učenju: aplikacija (spec 4.1)', () => {
     it('APLIKACIJA tek kad zvono potvrdi prijavu, jednom dnevno (ni posle povratka u prvi plan)', async () => {
       uAplikaciji();
-      await harness.navigateByUrl('/nalog/pocetna');
+      await harness.navigateByUrl('/student/pocetna');
       http.expectOne(CAS).flush({});
       await harness.fixture.whenStable();
       expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
@@ -228,7 +238,7 @@ describe('NalogTabovi', () => {
     it('povratak u prvi plan novog dana (aplikacija ostala otvorena): javlja ponovo', async () => {
       uAplikaciji();
       localStorage.setItem(KLJUC_DANA_APLIKACIJE, '2000-01-01');
-      await harness.navigateByUrl('/nalog/pocetna');
+      await harness.navigateByUrl('/student/pocetna');
       http.expectOne(CAS).flush({});
       await prijavljen();
       expect(ucenje.javiDogadjaj).toHaveBeenCalledTimes(1);
@@ -243,7 +253,7 @@ describe('NalogTabovi', () => {
 
     it('zvono dobije 401 (student nije prijavljen): ništa se ne javlja', async () => {
       uAplikaciji();
-      await harness.navigateByUrl('/nalog/predmeti');
+      await harness.navigateByUrl('/student/predmeti');
       http.expectOne(ZVONO).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
       vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
       http.expectOne(CAS).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
@@ -253,14 +263,14 @@ describe('NalogTabovi', () => {
     });
 
     it('obična kartica pregledača (nije aplikacija): APLIKACIJA se ne javlja', async () => {
-      await harness.navigateByUrl('/nalog/pocetna');
+      await harness.navigateByUrl('/student/pocetna');
       http.expectOne(CAS).flush({});
       await prijavljen();
       expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
     });
 
     it('appinstalled posle prijave javlja APLIKACIJA_INSTALIRANA; posle izlaska iz naloga više ne', async () => {
-      await harness.navigateByUrl('/nalog/pocetna');
+      await harness.navigateByUrl('/student/pocetna');
       http.expectOne(CAS).flush({});
       window.dispatchEvent(new Event('appinstalled'));
       expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
@@ -275,7 +285,7 @@ describe('NalogTabovi', () => {
     it('računar sa oznakom u pregledaču: ni posle zvona ništa (server ionako odbija sve van testa)', async () => {
       uAplikaciji();
       TestBed.inject(SesijaStudenta).oznaciRacunar(true);
-      await harness.navigateByUrl('/nalog/pocetna');
+      await harness.navigateByUrl('/student/pocetna');
       http.expectOne(CAS).flush({});
       await prijavljen();
       window.dispatchEvent(new Event('appinstalled'));
@@ -289,7 +299,7 @@ describe('NalogTabovi', () => {
       indeks: 'GD5', ime: 'Ana', prezime: 'Kovač', maskaMejla: null, uredjaji: [], moodlePovezan: false, nacin: 'RACUNAR',
     };
     TestBed.inject(SesijaStudenta).ja.set(ja);
-    await harness.navigateByUrl('/nalog/predmeti');
+    await harness.navigateByUrl('/student/predmeti');
     http.expectNone(CAS);
     http.expectNone(ZVONO);
     expect(document.querySelector('nav.tabovi')).toBeNull();
@@ -299,17 +309,17 @@ describe('NalogTabovi', () => {
     expect(document.querySelector('[data-racunar-traka]')?.textContent).toContain('Ana Kovač');
     expect(harness.routeNativeElement?.textContent).toContain('strana');
     await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/nalog/test');
+    expect(TestBed.inject(Router).url).toBe('/student/test');
     window.dispatchEvent(new Event('appinstalled'));
     expect(ucenje.javiDogadjaj).not.toHaveBeenCalled();
     localStorage.clear();
   });
   it('računar bez oznake: 403 „Na računaru je dostupan samo test.“ na upitu časa vodi nazad na test', async () => {
-    await harness.navigateByUrl('/nalog/predmeti');
+    await harness.navigateByUrl('/student/predmeti');
     http.expectOne(ZVONO).flush({ novo: false, stavke: [] });
     http.expectOne(CAS).flush({ reason: 'Na računaru je dostupan samo test.' }, { status: 403, statusText: 'Forbidden' });
     await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/nalog/test');
+    expect(TestBed.inject(Router).url).toBe('/student/test');
     expect(TestBed.inject(SesijaStudenta).racunarUPregledacu()).toBe(true);
     localStorage.clear();
   });

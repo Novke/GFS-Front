@@ -11,7 +11,7 @@ import { IndeksIGodina } from '../data-access/nalog.models';
 /**
  * Korak "indeks" prijave studenta kodom (spec prijave 5.1 tačka 1): indeks u tri dela (`GD` + broj + godina upisa, godina
  * predložena), "Pošalji kod" i "Imam kod od nastavnika" (prelazi na unos koda bez slanja mejla: kod je nastavnik izdiktirao).
- * Prezentaciona komponenta (bez HTTP-a): roditelj šalje zahtev i vraća `salje`/`greska`. Koriste je `/nalog` i `/nalog/moodle`.
+ * Prezentaciona komponenta (bez HTTP-a): roditelj šalje zahtev i vraća `salje`/`greska`. Koriste je `/student` i `/student/moodle`.
  */
 @Component({
   selector: 'app-nalog-indeks-korak',

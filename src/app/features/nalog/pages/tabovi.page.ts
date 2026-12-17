@@ -7,12 +7,13 @@ import { filter, Subscription } from 'rxjs';
 import { postaviManifest } from '../../../core/pwa/manifest';
 import { AnketeStudentaStore } from '../data-access/ankete-studenta.store';
 import { CasApi } from '../data-access/cas.api';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { NalogApi } from '../data-access/nalog.api';
 import { NA_TEST_RACUNARA } from '../data-access/racunar.guard';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { CasIzvodjenje, CasUToku } from '../data-access/cas.models';
 import { opisUToku } from '../data-access/cas.pravila';
-import { jeTabCas, odbijenoNaRacunaru, putanjaPrijave, sledeciUpitTrakeMs, status } from '../data-access/portal.pravila';
+import { jeTabCas, odbijenoNaRacunaru, sledeciUpitTrakeMs, status, trebaPrijava } from '../data-access/portal.pravila';
 import { javiAplikaciju, slusajInstalaciju } from '../data-access/ucenje/dogadjaji-naloga';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { AnketaListComponent } from '../ui/anketa-list.component';
@@ -21,7 +22,7 @@ import { ZvonoNaloga } from '../ui/zvono-naloga.component';
 export type TabNaloga = 'pocetna' | 'cas' | 'predmeti' | 'ja';
 
 /**
- * Tab za putanju: `/nalog/pocetna` Početna, `/nalog/cas*` Čas, `/nalog/ja` Ja, sve ostalo pod ljuskom (predmeti, predmet,
+ * Tab za putanju: `/student/pocetna` Početna, `/student/cas*` Čas, `/student/ja` Ja, sve ostalo pod ljuskom (predmeti, predmet,
  * vežbanje, pregled) Predmeti.
  */
 export function tabIzUrla(url: string): TabNaloga {
@@ -29,13 +30,13 @@ export function tabIzUrla(url: string): TabNaloga {
     return 'cas';
   }
   const putanja = url.split(/[?#]/u, 1)[0];
-  return putanja === '/nalog/pocetna' ? 'pocetna' : putanja === '/nalog/ja' ? 'ja' : 'predmeti';
+  return putanja === '/student/pocetna' ? 'pocetna' : putanja === '/student/ja' ? 'ja' : 'predmeti';
 }
 
 /**
  * Ljuska prijavljenog studenta (spec studentskog dela 12.1): donji tabovi **Početna · Čas · Predmeti · Ja** oko strana
  * `pocetna`, `cas`, `cas/:token`, `predmeti`, `predmet/:id[/vezbanje/:tipId]`, `prezentacija/:id` i `ja`. Strana prijave
- * (`/nalog`) i `/nalog/moodle` su van nje.
+ * (`/student`) i `/student/moodle` su van nje.
  *
  * **Zvono** (`ZvonoNaloga`, spec „Aplikacija i obaveštenja“ 6.8) stoji u desnom uglu zaglavlja kartice na svakom tabu. Ljuska
  * postavlja studentski manifest aplikacije (ikonica otvara nalog; `core/pwa/manifest`).
@@ -53,7 +54,7 @@ export function tabIzUrla(url: string): TabNaloga {
  * (Čas pita sam). 401 vodi na prijavu sa povratkom na trenutnu stranu; 429 i greška mreže samo odlažu sledeći upit.
  *
  * **Računar u učionici** (sesija RACUNAR, 9.12.2026): samo ime, „Odjavi“ i strana, bez tabova, zvona, traka i anketa i bez
- * upita; čuvar `samoTestNaRacunaru` (ruta) ga ionako šalje na `nalog/test`, ovo je druga linija.
+ * upita; čuvar `samoTestNaRacunaru` (ruta) ga ionako šalje na `student/test`, ovo je druga linija.
  *
  * **Podaci o učenju** (spec 4.1): kad zvono javi da je student prijavljen (`prijavljen`, prvo uspešno učitavanje), ljuska
  * javlja `APLIKACIJA` (samo iz instalirane aplikacije, najviše jednom dnevno po uređaju; ponovo i pri povratku u prvi plan,
@@ -84,7 +85,7 @@ export function tabIzUrla(url: string): TabNaloga {
     } @else if (trakaUToku(); as u) {
       <div class="traka u-toku" role="status" data-traka-u-toku>
         <span class="traka-tekst"><strong>Predavanje je u toku</strong>@if (u.opis) { · {{ u.opis }}}</span>
-        <a mat-flat-button class="traka-dugme" routerLink="/nalog/cas">Čekiraj se</a>
+        <a mat-flat-button class="traka-dugme" routerLink="/student/cas">Čekiraj se</a>
       </div>
     }
     <div class="sadrzaj">
@@ -99,20 +100,20 @@ export function tabIzUrla(url: string): TabNaloga {
     }
     <app-anketa-list izvor="nalog" />
     <nav class="tabovi" aria-label="Nalog">
-      <a routerLink="/nalog/pocetna" [class.aktivan]="tab() === 'pocetna'"
+      <a routerLink="/student/pocetna" [class.aktivan]="tab() === 'pocetna'"
          [attr.aria-current]="tab() === 'pocetna' ? 'page' : null" data-tab="pocetna">
         <span class="ikona" aria-hidden="true">⌂</span>Početna
       </a>
-      <a routerLink="/nalog/cas" [class.aktivan]="tab() === 'cas'" [attr.aria-current]="tab() === 'cas' ? 'page' : null"
+      <a routerLink="/student/cas" [class.aktivan]="tab() === 'cas'" [attr.aria-current]="tab() === 'cas' ? 'page' : null"
          data-tab="cas">
         <span class="ikona" aria-hidden="true">◉@if (tackaCas()) {<span class="tacka" data-tacka></span>}</span>Čas
         @if (tackaCas()) { <span class="vizuelno-skriveno">(čas je u toku)</span> }
       </a>
-      <a routerLink="/nalog/predmeti" [class.aktivan]="tab() === 'predmeti'"
+      <a routerLink="/student/predmeti" [class.aktivan]="tab() === 'predmeti'"
          [attr.aria-current]="tab() === 'predmeti' ? 'page' : null" data-tab="predmeti">
         <span class="ikona" aria-hidden="true">☰</span>Predmeti
       </a>
-      <a routerLink="/nalog/ja" [class.aktivan]="tab() === 'ja'" [attr.aria-current]="tab() === 'ja' ? 'page' : null"
+      <a routerLink="/student/ja" [class.aktivan]="tab() === 'ja'" [attr.aria-current]="tab() === 'ja' ? 'page' : null"
          data-tab="ja">
         <span class="ikona" aria-hidden="true">●</span>Ja
       </a>
@@ -297,9 +298,9 @@ export class NalogTabovi {
       },
       error: (e: unknown) => {
         this.zahtev = null;
-        if (status(e) === 401) {
+        if (trebaPrijava(e)) {
           this.gotovo = true;
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+          void naPrijavu(this.router, e);
           return;
         }
         if (odbijenoNaRacunaru(e)) {

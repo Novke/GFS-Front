@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import { Subscription } from 'rxjs';
+import { Subscription, timeout, TimeoutError } from 'rxjs';
 
 import { razlogServera } from './nalog.pravila';
 import { TestoviStudentaApi } from './testovi-studenta.api';
@@ -9,7 +9,8 @@ import {
   PolaganjeStudenta, PORUKA_DRUGI_UREDJAJ, PORUKA_ISTEKLO, PORUKA_PREDAT, PORUKA_ZASTARELA, UnetoPolja, ZadatakTesta,
 } from './testovi-studenta.models';
 import {
-  istiUnos, kljucKopije, odlaganjePonovo, pomakSata, praznihPolja, serverNedostupan, ZADRZAVANJE_CUVANJA_MS,
+  istiUnos, kljucKopije, odlaganjePonovo, pomakSata, PORUKA_NIJE_SACUVANO, PORUKA_PREDAJA_CEKA, praznihPolja, serverNedostupan,
+  zadatakCekaVezu, ZADRZAVANJE_CUVANJA_MS, ZAHTEV_ISTICE_MS,
 } from './testovi-studenta.pravila';
 
 export type StatusCuvanja = 'cisto' | 'ceka' | 'cuva' | 'greska';
@@ -24,8 +25,7 @@ export interface StanjeZadatka {
   poruka: string | null;
 }
 
-export const PORUKA_NIJE_SACUVANO = 'Nije sačuvano. Proveri internet; pokušavam ponovo.';
-export const PORUKA_PREDAJA_CEKA = 'Neki odgovori još nisu sačuvani. Sačekaj da se sačuvaju, pa predaj ponovo.';
+export { PORUKA_NIJE_SACUVANO, PORUKA_PREDAJA_CEKA };
 
 /** Najviše tri uzastopna 409 `Zastarela izmena.` za jedan zadatak, pa greška (dva uređaja se otimaju). */
 const MAKS_ZASTARELIH = 3;
@@ -50,6 +50,11 @@ interface Stanje {
    */
   nedostupan: boolean;
   /**
+   * Trenutak (`Date.now()`) kad je obaveštenje o prekidu postalo vidljivo: strana do tada zamrzava prikaz sata. Briše se tek sa
+   * novim stanjem sa servera (`primi`), ne sa prvim uspešnim čuvanjem (ono ne nosi rok pomeren nadoknadom zastoja).
+   */
+  satStojiOd: number | null;
+  /**
    * Sesija je RACUNAR po poslednjem stanju sa servera (preživljava prelaz na drugi test; tekst „Nastavi na ovom računaru“ i kad
    * sledeći test odmah vrati 409, pa stanja nema). `null` dok nijedno stanje nije stiglo.
    */
@@ -58,7 +63,7 @@ interface Stanje {
 
 const POCETNO: Stanje = {
   testId: null, polaganje: null, zadaci: {}, pomak: 0, ucitava: false, greska: null, zakljucano: false, odjavljen: false, predaje: false,
-  nedostupan: false, racunar: null,
+  nedostupan: false, satStojiOd: null, racunar: null,
 };
 
 interface Interno {
@@ -103,10 +108,11 @@ function obrisiKopiju(testId: number, zadatakId: number): void {
   }
 }
 
-const statusGreske = (e: unknown) => (e instanceof HttpErrorResponse ? e.status : -1);
+/** Status greške; zahtev koji nije dobio odgovor za {@link ZAHTEV_ISTICE_MS} (hibernacija mašine: veza stoji, ne puca) je 0, kao prekid. */
+const statusGreske = (e: unknown) => (e instanceof HttpErrorResponse ? e.status : e instanceof TimeoutError ? 0 : -1);
 
 /**
- * Polaganje online testa na nalogu studenta (`nalog/test/:id`, plan 6). Pruža ga strana (živi dok je strana otvorena).
+ * Polaganje online testa na nalogu studenta (`student/test/:id`, plan 6). Pruža ga strana (živi dok je strana otvorena).
  *
  * Ništa uneto se ne gubi: svaka izmena odmah ide u `sessionStorage` (`gfs-test-<testId>-<zadatakId>`) i u memoriju, a čuva se
  * posle {@link ZADRZAVANJE_CUVANJA_MS} jednim `PUT` po zadatku (najviše jedan zahtev u letu po zadatku; šalje se poslednje
@@ -133,11 +139,15 @@ export const PolaganjeStore = signalStore(
     cuvaSe: computed(() => Object.values(store.zadaci()).some(z => z.status === 'ceka' || z.status === 'cuva')),
     /** Bar jedan zadatak nije sačuvan zbog greške. */
     imaGresku: computed(() => Object.values(store.zadaci()).some(z => z.status === 'greska')),
+    /** Broj zadataka čiji je odgovor samo lokalan jer server ne odgovara. */
+    cekaVezu: computed(() => Object.values(store.zadaci()).filter(z => zadatakCekaVezu(store.nedostupan(), z)).length),
     prazno: computed(() => praznihPolja(store.polaganje()?.zadaci ?? [], id => store.zadaci()[id]?.uneto ?? null)),
   })),
   withMethods(store => {
     const i = store._i;
 
+    /** 409 „drugi uređaj“: strana nudi „Nastavi ovde“; sat ne sme da ostane zamrznut bez obaveštenja. */
+    const zakljucaj = () => patchState(store, { zakljucano: true, satStojiOd: null });
     const zadatak = (id: number) => store.zadaci()[id];
     const postavi = (id: number, z: Partial<StanjeZadatka>) =>
       patchState(store, { zadaci: { ...store.zadaci(), [id]: { ...store.zadaci()[id], ...z } } });
@@ -206,7 +216,8 @@ export const PolaganjeStore = signalStore(
       // prvo stanje posle neuspelog učitavanja strane (zastoj): poruka „Test nije učitan.“ više ne važi
       const prvo = store.polaganje() === null ? { greska: null } : {};
       patchState(store, {
-        testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, racunar: p.racunar, ...prvo,
+        testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, racunar: p.racunar,
+        satStojiOd: null, ...prvo,
       });
       zaSlanje.forEach(id => zakazi(id, 0));
       vezaVracena(false);
@@ -215,7 +226,7 @@ export const PolaganjeStore = signalStore(
 
     /** Server ne odgovara: obaveštenje na strani (vrednosti ostaju; čuvanje i čitanje se ponavljaju). */
     const vezaPrekinuta = () => {
-      if (!store.nedostupan()) patchState(store, { nedostupan: true });
+      if (!store.nedostupan()) patchState(store, { nedostupan: true, satStojiOd: store.satStojiOd() ?? Date.now() });
     };
 
     /**
@@ -242,7 +253,7 @@ export const PolaganjeStore = signalStore(
       const testId = store.testId();
       if (testId === null) return;
       i.citanjaULetu += 1;
-      i.pretplate.push(store._api.polaganje(testId).subscribe({
+      i.pretplate.push(store._api.polaganje(testId).pipe(timeout(ZAHTEV_ISTICE_MS)).subscribe({
         next: p => {
           i.citanjaULetu -= 1;
           primi(p);
@@ -253,9 +264,12 @@ export const PolaganjeStore = signalStore(
           const s = statusGreske(e);
           if (s === 401) patchState(store, { odjavljen: true });
           // primerak je preuzeo drugi uređaj (ili nova prijava ovog računara): strana nudi „Nastavi na ovom računaru“
-          if (s === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) patchState(store, { zakljucano: true });
+          if (s === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) zakljucaj();
           if (serverNedostupan(s)) {
             vezaPrekinuta();
+            citajPonovo();
+          } else if (store.satStojiOd() !== null && s !== 401 && !store.zakljucano()) {
+            // sat stoji do prvog novog stanja: 429 ili 4xx na čitanju ne sme da ga ostavi zamrznutim bez ponovnog čitanja
             citajPonovo();
           }
           posle?.();
@@ -286,7 +300,7 @@ export const PolaganjeStore = signalStore(
       const poslato = z.uneto;
       i.uLetu.add(id);
       postavi(id, { status: 'cuva' });
-      i.pretplate.push(store._api.sacuvaj(testId, id, { rev: z.rev, uneto: poslato }).subscribe({
+      i.pretplate.push(store._api.sacuvaj(testId, id, { rev: z.rev, uneto: poslato }).pipe(timeout(ZAHTEV_ISTICE_MS)).subscribe({
         next: o => {
           i.uLetu.delete(id);
           if (store.testId() !== testId) {
@@ -336,7 +350,7 @@ export const PolaganjeStore = signalStore(
         return;
       }
       if (s === 409 && razlog === PORUKA_DRUGI_UREDJAJ) {
-        patchState(store, { zakljucano: true });
+        zakljucaj();
         postavi(id, { status: 'greska', poruka: PORUKA_DRUGI_UREDJAJ });
         javiPraznjenje();
         return;
@@ -381,10 +395,10 @@ export const PolaganjeStore = signalStore(
           i.pokusaji.clear();
           i.zastarelih.clear();
           i.cekajuVezu.clear();
-          patchState(store, { polaganje: null, zadaci: {}, zakljucano: false, nedostupan: false, predaje: false });
+          patchState(store, { polaganje: null, zadaci: {}, zakljucano: false, nedostupan: false, satStojiOd: null, predaje: false });
         }
         patchState(store, { testId, ucitava: true, greska: null });
-        i.pretplate.push(store._api.polaganje(testId).subscribe({
+        i.pretplate.push(store._api.polaganje(testId).pipe(timeout(ZAHTEV_ISTICE_MS)).subscribe({
           next: p => {
             primi(p);
             patchState(store, { ucitava: false });
@@ -392,7 +406,8 @@ export const PolaganjeStore = signalStore(
           error: (e: unknown) => {
             if (statusGreske(e) === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) {
               // test je u toku na drugom uređaju (druga prijava, drugi računar): bez greške, strana nudi „Nastavi na ovom računaru“
-              patchState(store, { ucitava: false, greska: null, zakljucano: true });
+              patchState(store, { ucitava: false, greska: null });
+              zakljucaj();
               return;
             }
             patchState(store, { ucitava: false, greska: razlogServera(e) ?? 'Test nije učitan.', odjavljen: statusGreske(e) === 401 });
@@ -434,7 +449,7 @@ export const PolaganjeStore = signalStore(
               resolve(null);
             },
             error: (e: unknown) => {
-              if (statusGreske(e) === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) patchState(store, { zakljucano: true });
+              if (statusGreske(e) === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) zakljucaj();
               if (statusGreske(e) === 401) patchState(store, { odjavljen: true });
               resolve(razlogServera(e) ?? 'Ulaz nije uspeo. Pokušaj ponovo.');
             },
@@ -485,16 +500,22 @@ export const PolaganjeStore = signalStore(
           return PORUKA_PREDAJA_CEKA;
         }
         return new Promise(resolve => {
+          // predaja nema rok (ponovljena predaja je 409 „Test je predat.“, ne uspeh), ali dok visi, obaveštenje kaže zašto
+          const visi = setTimeout(vezaPrekinuta, ZAHTEV_ISTICE_MS);
           i.pretplate.push(store._api.predaj(testId).subscribe({
             next: p => {
+              clearTimeout(visi);
               primi(p);
               patchState(store, { predaje: false });
               resolve(null);
             },
             error: (e: unknown) => {
+              clearTimeout(visi);
               patchState(store, { predaje: false, odjavljen: statusGreske(e) === 401 });
               if (serverNedostupan(statusGreske(e))) vezaPrekinuta();
+              else vezaVracena(false);
               if (statusGreske(e) === 409) ucitajTiho();
+              else if (store.satStojiOd() !== null && !serverNedostupan(statusGreske(e)) && statusGreske(e) !== 401) ucitajTiho();
               resolve(razlogServera(e) ?? 'Predaja nije uspela. Proveri internet i pokušaj ponovo.');
             },
           }));

@@ -9,15 +9,18 @@ import { FajloviPrezentacije, urlFajlaNaloga } from '../../../shared/util/fajlov
 import { MejlFajlova } from '../../../shared/util/fajlovi-mejl';
 import { DatumPipe } from '../../../shared/util/datum.pipe';
 import { isoDatum } from '../../../shared/util/termin';
-import { DeoMaterijala, brojTipova, casovi, deoIzUpita, karticeIspita, spojiMaterijale } from '../data-access/materijali.pravila';
+import { adresaPredmeta, jeSegmentPredmeta, odeljakPolozaja, polozajIzOdeljka } from '../data-access/adresa-predmeta';
+import { DeoMaterijala, brojTipova, casovi, karticeIspita, spojiMaterijale } from '../data-access/materijali.pravila';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import {
   MojZadatak, OcenaStudenta, PredmetStudenta, PrezentacijaStudenta, PrisustvoStudenta, TemaVezbanja,
 } from '../data-access/portal.models';
 import {
-  KarticaPredmeta, idIzRute, karticaIzUpita, opisAktivnosti, poeni, predlogOcene, putanjaPrijave, status, ucinak, zvezdice,
+  KarticaPredmeta, opisAktivnosti, poeni, predlogOcene, status, trebaPrijava, ucinak, zvezdice,
 } from '../data-access/portal.pravila';
+import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaKratko } from '../data-access/testovi-studenta.models';
 import { zbirSaProcentom } from '../data-access/testovi-studenta.pravila';
@@ -48,10 +51,12 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
 ];
 
 /**
- * Strana predmeta (`/nalog/predmet/:id[?k=materijali|istorija|ocena|testovi]`, spec studentskog dela 12.2): sve što student sme da
- * vidi, u tri kartice. Kartica se učitava tek kad se otvori (i jednom po poseti strane).
- * - **Materijali** (spec materijala 2026-12-07, odeljak 7): tri dugmeta, izbor u `?deo=` (`casovi` podrazumevano, `ispiti`,
- *   `vezbanje`; nepoznato = Časovi bez ispravljanja URL-a). **Časovi:** prezentacije bez oznake ispita (unija spiska
+ * Strana predmeta (`/student/<predmet>[/ispiti|vezbanje|istorija|ocena|testovi]`, spec studentskog dela 12.2 i spec šifre predmeta
+ * 4.1): sve što student sme da vidi, u četiri kartice. Kartica se učitava tek kad se otvori (i jednom po poseti strane).
+ * `<predmet>` je šifra (malim slovima) ili broj predmeta bez šifre; razrešava ga spisak predmeta (`PredmetiStudenta`), a adresa
+ * se odmah zamenjuje kanonskom (`replaceUrl`): broj predmeta sa šifrom postaje šifra, velika slova mala, `/casovi` nestaje.
+ * Kartice i delovi su linkovi na odeljke adrese (i dalje `replaceUrl`, da Nazad ne prolazi kroz svaki deo).
+ * - **Materijali** (spec materijala 2026-12-07, odeljak 7): tri dugmeta (Časovi bez odeljka, `ispiti`, `vezbanje`). **Časovi:** prezentacije bez oznake ispita (unija spiska
  *   prezentacija i spiska fajlova), sklopivi redovi od najnovije održane (najnovija otvorena) sa „Pogledaj prezentaciju”
  *   (samo videni slajdovi, posle kraja izvođenja; strana pregleda) i fajlovima te prezentacije. **Ispiti:** kartica po
  *   pripremi za ispit (HTML materijali kao velika dugmad „Otvori”), predstojeći pa „Prošli ispiti”. **Vežbanje:** "Zadaci
@@ -59,7 +64,7 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
  *   `materijali.pravila`.
  * - **Istorija:** prisustvo po predavanju (bez bodova i napomena) i "Moji zadaci sa časa".
  * - **Ocena:** ništa dok nastavnik ne objavi predloge; posle objave sopstveni snimak (predlog, delovi, testovi).
- * Naziv predmeta i 404 daje `GET predmeti` (predmet koji student ne sluša: "Predmet nije pronađen."). Samo
+ * Naziv predmeta i 404 daje `GET predmeti` (predmet koji student ne sluša, tuđa ili stara šifra: "Predmet nije pronađen."). Samo
  * `api/public/nalog/*`; 401 vodi na prijavu sa povratkom ovde.
  */
 @Component({
@@ -67,8 +72,8 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
   imports: [CasMaterijala, DatumPipe, IspitKartica, MatButton, MatIcon, MatProgressSpinner, MojZadatakKartica, NalogOkvir, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-nalog-okvir [naslov]="predmet()?.naziv ?? 'Predmet'">
-      <a class="nazad" routerLink="/nalog/predmeti">← Svi predmeti</a>
+    <app-nalog-okvir [naslov]="predmetStudenta()?.naziv ?? 'Predmet'">
+      <a class="nazad" routerLink="/student/predmeti">← Svi predmeti</a>
       @if (nemaPredmeta()) {
         <h2>Predmet</h2>
         <p class="poruka info" role="alert" data-nema>Predmet nije pronađen.</p>
@@ -76,10 +81,10 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
         <h2>Predmet</h2>
         <p class="poruka opasnost" role="alert">{{ g }}</p>
         <button type="button" mat-flat-button class="dugme" (click)="ucitajPredmet()">Pokušaj ponovo</button>
-      } @else if (predmet(); as p) {
+      } @else if (predmetStudenta(); as p) {
         <nav class="kartice" aria-label="Delovi predmeta">
           @for (k of kartice; track k.id) {
-            <a [routerLink]="[]" [queryParams]="{ k: k.id === 'materijali' ? null : k.id }" [replaceUrl]="true"
+            <a [routerLink]="adresa(p, k.id)" [replaceUrl]="true"
                [class.aktivna]="kartica() === k.id" [attr.aria-current]="kartica() === k.id ? 'page' : null"
                [attr.data-kartica]="k.id">{{ k.naziv }}</a>
           }
@@ -94,7 +99,7 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
                 @let r = raspodela();
                 <nav class="deo-dugmad" aria-label="Delovi materijala">
                   @for (d of delovi; track d.id) {
-                    <a [routerLink]="[]" [queryParams]="{ deo: d.id === 'casovi' ? null : d.id }" queryParamsHandling="merge"
+                    <a [routerLink]="adresa(p, 'materijali', d.id)"
                        [replaceUrl]="true" [class.aktivna]="deoMaterijala() === d.id" [attr.aria-current]="deoMaterijala() === d.id ? 'page' : null"
                        [attr.data-deo]="d.id">
                       <mat-icon [svgIcon]="d.ikona" />
@@ -145,7 +150,7 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
                           <ul class="lista">
                             @for (tip of t.tipovi; track tip.tipId) {
                               <li>
-                                <a class="stavka" [routerLink]="['/nalog/predmet', p.id, 'vezbanje', tip.tipId]" [attr.data-tip]="tip.tipId">
+                                <a class="stavka" [routerLink]="[adresa(p, 'materijali'), 'vezbanje', tip.tipId]" [attr.data-tip]="tip.tipId">
                                   <span class="naziv">{{ tip.naziv }}</span>
                                   @if (tip.putanja.length) { <span class="opis">{{ tip.putanja.join(' › ') }}</span> }
                                   <span class="opis">
@@ -199,7 +204,7 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
                   } @else {
                     <div class="zadaci">
                       @for (z of i.podaci.zadaci; track z.rundaId) {
-                        <app-moj-zadatak [zadatak]="z" [predmetId]="p.id" />
+                        <app-moj-zadatak [zadatak]="z" [predmet]="adresa(p, 'materijali')" />
                       }
                     </div>
                   }
@@ -246,7 +251,7 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
                   @for (r of t.podaci; track r.testId) {
                     <li>
                       @if (r.online) {
-                        <a class="stavka" [routerLink]="['/nalog/test', r.testId, 'rezultat']" [attr.data-test]="r.testId">
+                        <a class="stavka" [routerLink]="['/student/test', r.testId, 'rezultat']" [attr.data-test]="r.testId">
                           <span class="naziv">{{ r.tipTesta }} · {{ r.datum | datum: 'kratko' }}</span>
                           <span class="opis">{{ zbirTesta(r.poeni, r.maxPoena) }}@if (r.polozio !== null) { · {{ r.polozio ? 'položeno' : 'nije položeno' }} }@if (r.privremeno) { · <span class="privremeno" data-privremeno>privremeno</span> } @else if (!r.racunaSe) { · ne računa se }</span>
                         </a>
@@ -322,22 +327,23 @@ const DELOVI: { id: DeoMaterijala; naziv: string; ikona: string }[] = [
   `,
 })
 export class PredmetPage {
-  /** `:id` iz rute, `?k=` (kartica) i `?deo=` (deo Materijala), `withComponentInputBinding`. */
-  readonly id = input<string | null | undefined>(null);
-  readonly k = input<string | null | undefined>(null);
-  readonly deo = input<string | null | undefined>(null);
+  /** Segmenti adrese (`withComponentInputBinding`): `predmet` (šifra ili broj) i `odeljak` (kartica ili deo Materijala). */
+  readonly predmet = input<string | null | undefined>(null);
+  readonly odeljak = input<string | null | undefined>(null);
 
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
+  private readonly predmeti = inject(PredmetiStudenta);
 
   protected readonly kartice = KARTICE;
-  protected readonly kartica = computed(() => karticaIzUpita(this.k()));
+  private readonly polozaj = computed(() => polozajIzOdeljka(this.odeljak()));
+  protected readonly kartica = computed((): KarticaPredmeta => this.polozaj().kartica);
   protected readonly delovi = DELOVI;
-  protected readonly deoMaterijala = computed(() => deoIzUpita(this.deo()));
+  protected readonly deoMaterijala = computed((): DeoMaterijala => this.polozaj().deo);
   /** Lokalni dan otvaranja strane: prema njemu su ispiti predstojeći ili prošli. */
   private readonly danas = isoDatum(new Date());
-  private readonly predmetId = computed(() => idIzRute(this.id()));
-  protected readonly predmet = signal<PredmetStudenta | null>(null);
+  /** Razrešen predmet (strana radi sa brojem; adresa nosi šifru). */
+  protected readonly predmetStudenta = signal<PredmetStudenta | null>(null);
   protected readonly nemaPredmeta = signal(false);
   protected readonly greskaPredmeta = signal<string | null>(null);
   protected readonly materijali = signal<Ucitano<Materijali>>(null);
@@ -363,7 +369,13 @@ export class PredmetPage {
 
   protected readonly hrefFajla = (f: { id: number }) => urlFajlaNaloga(f.id);
   /** „Otvori” za HTML materijal: stranica materijala ovog predmeta (`materijal.page`). */
-  protected readonly otvoriFajl = (f: { id: number }) => `/nalog/predmet/${this.predmetId()}/materijal/${f.id}`;
+  protected readonly otvoriFajl = (f: { id: number }) => {
+    const p = this.predmetStudenta();
+    return p ? `${adresaPredmeta(p)}/materijal/${f.id}` : '/student/predmeti';
+  };
+  /** Adresa kartice ili dela Materijala ovog predmeta (`/student/uupr/istorija`). */
+  protected readonly adresa = (p: PredmetStudenta, kartica: KarticaPredmeta, deo: DeoMaterijala = 'casovi') =>
+    adresaPredmeta(p, odeljakPolozaja(kartica, deo));
   protected readonly mejl = new MejlFajlova(id => this.api.posaljiFajlMejlom(id), inject(DestroyRef));
   protected readonly zvezdice = zvezdice;
   protected readonly ucinak = ucinak;
@@ -372,49 +384,67 @@ export class PredmetPage {
   protected readonly predlog = predlogOcene;
 
   private readonly zahtevi: Subscription[] = [];
+  private razresavanje?: Subscription;
   /** Kartice koje su već tražene za ovaj predmet (svaka jednom po poseti). */
   private readonly trazeno = new Set<KarticaPredmeta>();
 
   constructor() {
     registrujIkoneMaterijala();
-    inject(DestroyRef).onDestroy(() => this.zahtevi.forEach(z => z.unsubscribe()));
-    // nov predmet (ista komponenta, drugi :id): sve ispočetka
+    inject(DestroyRef).onDestroy(() => {
+      this.zahtevi.forEach(z => z.unsubscribe());
+      this.razresavanje?.unsubscribe();
+    });
+    // nov segment predmeta (ista komponenta i posle kanonske adrese): razrešava se; kartice se brišu samo za drugi predmet
     effect(() => {
-      this.predmetId();
+      this.predmet();
       untracked(() => this.ucitajPredmet());
     });
     effect(() => {
       const k = this.kartica();
-      const p = this.predmet();
+      const p = this.predmetStudenta();
       if (p) {
         untracked(() => this.ucitajKarticu(p.id, k));
+      }
+    });
+    // kanonska adresa za predmet i odeljak (`/casovi` i velika slova nestaju, broj postaje šifra)
+    effect(() => {
+      const p = this.predmetStudenta();
+      const { kartica, deo } = this.polozaj();
+      if (p) {
+        untracked(() => this.predmeti.kanonizuj(adresaPredmeta(p, odeljakPolozaja(kartica, deo))));
       }
     });
   }
 
   protected ucitajPredmet(): void {
+    this.greskaPredmeta.set(null);
+    const segment = this.predmet();
+    if (!jeSegmentPredmeta(segment)) {
+      this.postaviPredmet(null);
+      return;
+    }
+    this.razresavanje?.unsubscribe();
+    this.razresavanje = this.predmeti.razresi(segment!).subscribe({
+      next: p => this.postaviPredmet(p),
+      error: (e: unknown) => this.neuspeh(e, g => this.greskaPredmeta.set(g)),
+    });
+  }
+
+  /** Drugi predmet (ili nijedan): kartice ispočetka. Isti predmet (npr. posle kanonske adrese) ne traži ništa ponovo. */
+  private postaviPredmet(p: PredmetStudenta | null): void {
+    if (p !== null && p.id === this.predmetStudenta()?.id) {
+      this.predmetStudenta.set(p);
+      return;
+    }
     this.zahtevi.forEach(z => z.unsubscribe());
     this.zahtevi.length = 0;
     this.trazeno.clear();
-    this.predmet.set(null);
     this.materijali.set(null);
     this.istorija.set(null);
     this.ocena.set(null);
     this.testovi.set(null);
-    this.greskaPredmeta.set(null);
-    const id = this.predmetId();
-    this.nemaPredmeta.set(id === null);
-    if (id === null) {
-      return;
-    }
-    this.zahtevi.push(this.api.predmeti().subscribe({
-      next: lista => {
-        const p = (lista ?? []).find(x => x.id === id) ?? null;
-        this.nemaPredmeta.set(p === null);
-        this.predmet.set(p);
-      },
-      error: (e: unknown) => this.neuspeh(e, g => this.greskaPredmeta.set(g)),
-    }));
+    this.nemaPredmeta.set(p === null);
+    this.predmetStudenta.set(p);
   }
 
   private ucitajKarticu(id: number, k: KarticaPredmeta): void {
@@ -426,8 +456,8 @@ export class PredmetPage {
       case 'materijali':
         this.ucitaj(forkJoin({
           prezentacije: this.api.prezentacije(id),
-          // fajlovi su dodatak: sve osim 401 (prijava) samo sakriva odeljak, ne kvari Materijale
-          fajlovi: this.api.fajlovi(id).pipe(catchError((e: unknown) => (status(e) === 401 ? throwError(() => e) : of([])))),
+          // fajlovi su dodatak: sve osim 401 i sesije nastavnika (prijava) samo sakriva odeljak, ne kvari Materijale
+          fajlovi: this.api.fajlovi(id).pipe(catchError((e: unknown) => (trebaPrijava(e) ? throwError(() => e) : of([])))),
           teme: this.api.vezbanje(id),
         }), this.materijali);
         break;
@@ -450,13 +480,13 @@ export class PredmetPage {
     }));
   }
 
-  /** 401: prijava; 404: predmet nije (više) dostupan; ostalo poruka u kartici. */
+  /** 401 ili sesija nastavnika: prijava; 404: predmet nije (više) dostupan; ostalo poruka u kartici. */
   private neuspeh(e: unknown, prikazi: (g: string) => void): void {
     const s = status(e);
-    if (s === 401) {
-      void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+    if (trebaPrijava(e)) {
+      void naPrijavu(this.router, e);
     } else if (s === 404) {
-      this.predmet.set(null);
+      this.predmetStudenta.set(null);
       this.nemaPredmeta.set(true);
     } else {
       prikazi(porukaGreske(e));

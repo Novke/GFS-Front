@@ -14,7 +14,7 @@ const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 const PORUKA_ISTEKAO = 'Ovaj link je istekao ili je već iskorišćen.';
 
 /**
- * Javna stranica `nalog/dobrodoslica#<token>` (link iz mejla dobrodošlice, spec 2026-12-16). Token je u **fragmentu**: ne ide
+ * Javna stranica `student/dobrodoslica#<token>` (link iz mejla dobrodošlice, spec 2026-12-16). Token je u **fragmentu**: ne ide
  * serveru pri otvaranju, ne ostaje u logu nginx-a ni u `Referer`-u. Stranica ga pročita i odmah ukloni iz adrese, ali ga **ne
  * troši**: skeneri pošte otvaraju linkove, a ne pritiskaju dugmad. Tek klik na „Uđi u GFS“ šalje `POST api/public/nalog/poziv`
  * (204 + kolačić → Početna; 410 ili bez tokena → „Prijavi se kodom“; ostalo → razlog servera i ponovni pokušaj).
@@ -29,7 +29,7 @@ const PORUKA_ISTEKAO = 'Ovaj link je istekao ili je već iskorišćen.';
       @if (istekao()) {
         <h2 tabindex="-1">Link ne radi</h2>
         <p class="poruka" role="alert" data-istekao>{{ porukaIstekao }}</p>
-        <a matButton="filled" class="dugme" routerLink="/nalog" data-kodom>Prijavi se kodom</a>
+        <a matButton="filled" class="dugme" routerLink="/student" data-kodom>Prijavi se kodom</a>
       } @else {
         <h2 tabindex="-1">Dobrodošao/la u GFS</h2>
         <app-form-error-banner [poruka]="greska()" />
@@ -77,7 +77,7 @@ export class DobrodoslicaPage {
     this.salje.set(true);
     this.greska.set(null);
     this.zahtev = this.api.poziv(this.token).subscribe({
-      next: () => void this.router.navigateByUrl('/nalog/pocetna', { replaceUrl: true }),
+      next: () => void this.router.navigateByUrl('/student/pocetna', { replaceUrl: true }),
       error: (e: unknown) => {
         this.salje.set(false);
         if (status(e) === 410) {

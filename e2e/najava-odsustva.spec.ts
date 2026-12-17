@@ -5,8 +5,8 @@ import { danIDatum } from '../src/app/shared/util/termin';
 import { expect as ocekuj, test } from './javna-mreza';
 
 /*
- * Najava odsustva sa naloga studenta (spec najave odsustva, odeljak 4): „Naredni časovi“ na tabu Početna (`/nalog` vodi
- * prijavljenog studenta na `/nalog/pocetna`), sledeći čas, kalendar (dodir na dan otvara njegove termine), „Neću doći“,
+ * Najava odsustva sa naloga studenta (spec najave odsustva, odeljak 4): „Naredni časovi“ na tabu Početna (`/student` vodi
+ * prijavljenog studenta na `/student/pocetna`), sledeći čas, kalendar (dodir na dan otvara njegove termine), „Neću doći“,
  * razlog, „Ipak dolazim“, otkazan čas („Nema časa“ sa napomenom), 409 kad nastavnik otkaže dok je stranica otvorena.
  * Student nikad ne vidi broj najava ni tuđa imena. Javna mreža: samo `api/public/nalog/*` (`javna-mreza`: sve ostalo je
  * 401 kao na stejdžingu i obara test). Mok: `e2e/mock-raspored.ts` (`primer()`: stavke 31 i 32 grupe studenta, 33 tuđa).
@@ -46,8 +46,8 @@ test.describe('najava odsustva (telefon, bez sesije nastavnika)', () => {
     mock.raspored.najavaDrugog(2, 31, sutra, 'privatno');
     mock.raspored.najavaDrugog(3, 31, sutra);
 
-    await page.goto('nalog');
-    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/); // prijavljen student: /nalog vodi na tab Početna
+    await page.goto('student');
+    await ocekuj(page).toHaveURL(/\/student\/pocetna$/); // prijavljen student: /student vodi na tab Početna
     await ocekuj(kartica(page).getByRole('heading', { name: 'Naredni časovi' })).toBeVisible();
     const naredni = await page.evaluate(async () => (await fetch('api/public/nalog/casovi')).json() as Promise<{ termini: { stavkaId: number }[] }>);
     ocekuj(naredni.termini).toHaveLength(8);
@@ -100,7 +100,7 @@ test.describe('najava odsustva (telefon, bez sesije nastavnika)', () => {
     const { sutra, prekosutra } = mock.raspored.primer();
     mock.raspored.otkazani.set(`32:${prekosutra}`, 'sednica veća');
 
-    await page.goto('nalog');
+    await page.goto('student');
     await ocekuj(kartica(page)).toBeVisible();
     await izaberiDan(page, prekosutra);
     const otkazan = termin(page, 32, prekosutra);
@@ -119,8 +119,8 @@ test.describe('najava odsustva (telefon, bez sesije nastavnika)', () => {
 
   test('bez rasporeda: nema kartice (i nema greške)', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
-    await page.goto('nalog');
-    await ocekuj(page).toHaveURL(/\/nalog\/pocetna$/); // prijavljen student: /nalog vodi na tab Početna
+    await page.goto('student');
+    await ocekuj(page).toHaveURL(/\/student\/pocetna$/); // prijavljen student: /student vodi na tab Početna
     await ocekuj.poll(() => mock.zahteviZa('public/nalog/casovi', 'GET').length).toBe(1);
     await ocekuj(kartica(page)).toHaveCount(0);
   });
