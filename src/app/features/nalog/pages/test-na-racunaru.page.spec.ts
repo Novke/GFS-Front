@@ -68,6 +68,8 @@ describe('računar u učionici: samo test', () => {
   });
 
   const tekst = () => document.body.textContent ?? '';
+  /** Zakazivanje ispita: strana prvo pita `ispiti/ulaz`; 204 = ništa ne čeka. */
+  const bezUlaza = () => http.expectOne(`${K}/ispiti/ulaz`).flush(null, { status: 204, statusText: 'No Content' });
 
   describe('čuvar ruta naloga', () => {
     it.each(['/student/predmeti', '/student/pocetna', '/student/ja', '/student/predmet/3/materijal/9'])(
@@ -77,6 +79,7 @@ describe('računar u učionici: samo test', () => {
         const p = harness.navigateByUrl(url);
         await p.catch(() => undefined);
         expect(router.url).toBe('/student/test');
+        bezUlaza();
         http.expectOne(`${K}/testovi`).flush([]);
       },
     );
@@ -96,6 +99,7 @@ describe('računar u učionici: samo test', () => {
       expect(router.url).toBe('/student/test');
       // izbor testa proverava sesiju
       http.expectOne(`${K}/ja`).flush(ja('RACUNAR'));
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([]);
     });
   });
@@ -104,6 +108,7 @@ describe('računar u učionici: samo test', () => {
     it('dva otvorena testa: ulazi samo u onaj sa najmanjim id-jem', async () => {
       sesija.ja.set(ja('RACUNAR'));
       await harness.navigateByUrl('/student/test');
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([test(12, 'ULAZ'), test(11, 'ULAZ')]);
       await harness.fixture.whenStable();
       expect(router.url).toBe('/student/test/11');
@@ -112,10 +117,12 @@ describe('računar u učionici: samo test', () => {
     it('prvi predat: ulazi u drugi; svi predati: poslednji (rezultat i sama odjava)', async () => {
       sesija.ja.set(ja('RACUNAR'));
       await harness.navigateByUrl('/student/test');
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([test(11, 'PREDATO'), test(12, 'ULAZ')]);
       await harness.fixture.whenStable();
       expect(router.url).toBe('/student/test/12');
       await harness.navigateByUrl('/student/test');
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([test(11, 'PREDATO'), test(12, 'PREDATO')]);
       await harness.fixture.whenStable();
       expect(router.url).toBe('/student/test/12');
@@ -125,6 +132,7 @@ describe('računar u učionici: samo test', () => {
       sesija.ja.set(ja('RACUNAR'));
       await harness.navigateByUrl('/student/test');
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([]);
       harness.detectChanges();
       expect(document.querySelector('[data-nema-testa]')?.textContent).toContain(NEMA_OTVORENOG_TESTA);
@@ -135,9 +143,11 @@ describe('računar u učionici: samo test', () => {
       vi.advanceTimersByTime(4_999);
       http.expectNone(`${K}/testovi`);
       vi.advanceTimersByTime(1);
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([]);
       vi.advanceTimersByTime(5_000);
       vi.useRealTimers();
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([test(11, 'ULAZ')]);
       await harness.fixture.whenStable();
       expect(router.url).toBe('/student/test/11');
@@ -164,6 +174,7 @@ describe('računar u učionici: samo test', () => {
     it('„Odjavi se“: odjava ovog računara i nazad na /r', async () => {
       sesija.ja.set(ja('RACUNAR'));
       await harness.navigateByUrl('/student/test');
+      bezUlaza();
       http.expectOne(`${K}/testovi`).flush([]);
       harness.detectChanges();
       expect(sesija.racunarUPregledacu()).toBe(true);
@@ -173,6 +184,53 @@ describe('računar u učionici: samo test', () => {
       expect(router.url).toBe('/r');
       expect(sesija.ja()).toBeNull();
       expect(sesija.racunarUPregledacu()).toBe(false);
+    });
+  });
+
+  describe('zakazivanje ispita: ulaz samo u svoju smenu', () => {
+    const ulaz = (stanje: 'NIJE_NA_SPISKU' | 'DRUGA_SMENA' | 'ODBIJEN') => ({
+      ispitId: 3, naziv: '1. kolokvijum', mesto: 'učionica 12', mojaSmena: stanje === 'NIJE_NA_SPISKU' ? null : '11:40',
+      trenutnaSmena: '10:10', stanje,
+    });
+
+    it('tuđa smena: ekran čekanja, pita na 5 s, posle 204 nastavlja na test', async () => {
+      sesija.ja.set(ja('RACUNAR'));
+      await harness.navigateByUrl('/student/test');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      http.expectOne(`${K}/ispiti/ulaz`).flush(ulaz('DRUGA_SMENA'));
+      harness.detectChanges();
+      expect(tekst()).toContain('Tvoja smena je u 11:40 (učionica 12).');
+      expect(tekst()).toContain('Sada je smena 10:10. Nastavnik je obavešten; sačekaj.');
+      http.expectNone(`${K}/testovi`);
+
+      vi.advanceTimersByTime(5_000);
+      http.expectOne(`${K}/ispiti/ulaz`).flush(ulaz('ODBIJEN'));
+      harness.detectChanges();
+      expect(tekst()).toContain('Nastavnik te nije pustio u ovu smenu.');
+      expect(tekst()).toContain('Dođi u svoju smenu u 11:40 (učionica 12).');
+
+      vi.advanceTimersByTime(5_000);
+      vi.useRealTimers();
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([test(11, 'ULAZ')]);
+      await harness.fixture.whenStable();
+      expect(router.url).toBe('/student/test/11');
+    });
+
+    it('nije na spisku: piše to; greška upita ulaza (osim 401) ne zaustavlja test', async () => {
+      sesija.ja.set(ja('RACUNAR'));
+      await harness.navigateByUrl('/student/test');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      http.expectOne(`${K}/ispiti/ulaz`).flush(ulaz('NIJE_NA_SPISKU'));
+      harness.detectChanges();
+      expect(tekst()).toContain('Nisi na spisku za 1. kolokvijum.');
+
+      vi.advanceTimersByTime(5_000);
+      vi.useRealTimers();
+      http.expectOne(`${K}/ispiti/ulaz`).flush({ reason: 'x' }, { status: 404, statusText: 'Not Found' });
+      http.expectOne(`${K}/testovi`).flush([test(12, 'ULAZ')]);
+      await harness.fixture.whenStable();
+      expect(router.url).toBe('/student/test/12');
     });
   });
 });

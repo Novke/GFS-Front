@@ -28,6 +28,7 @@ const VRSTE: readonly Vrsta[] = [
   { naziv: 'Posle časa: prezentacija i vežbanje', telefon: 'pushPosleCasa', zvono: 'zvonoPosleCasa' },
   // brza anketa (spec 6.3 i 7): na času i za grupu; anketa za grupu je u zvonu uvek, ona na času nikad
   { naziv: 'Ankete', telefon: 'pushAnkete', zvono: null, zvonoUvek: 'Ankete za celu grupu su uvek u zvonu', opciono: true },
+  { naziv: 'Ispiti', telefon: 'pushIspiti', zvono: null, zvonoUvek: 'Ispiti su uvek u zvonu', opciono: true },
 ];
 
 /**

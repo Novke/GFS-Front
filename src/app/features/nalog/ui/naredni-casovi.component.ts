@@ -7,8 +7,13 @@ import {
 } from '../../../shared/util/termin';
 import { kljucTermina, MAX_RAZLOG, StudentskiTermin } from '../data-access/casovi.models';
 import { CasoviStore } from '../data-access/casovi.store';
+import { IspitiStudenta } from '../data-access/ispiti/ispiti-studenta.store';
+import { opisUKalendaru, uKalendaru } from '../data-access/ispiti/ispiti-studenta.pravila';
 import { bojePredmeta } from './kalendar-casova';
-import { KalendarCasova } from './kalendar-casova.component';
+import { IspitUKalendaru, KalendarCasova } from './kalendar-casova.component';
+
+/** Ispit u kalendaru sa predmetom (za sakrivanje časa istog predmeta) i redom za listu dana. */
+interface IspitDana extends IspitUKalendaru { predmet: string; opis: string }
 
 /**
  * „Naredni časovi“ (spec najave odsustva, odeljak 4), kao kalendar: gore sledeći čas na koji student ide, ispod mesec sa
@@ -16,7 +21,9 @@ import { KalendarCasova } from './kalendar-casova.component';
  * prvi dan sa terminom, pa se otkazan čas koji je prvi na redu vidi odmah. Po terminu: „Neću doći“ jednim dodirom, razlog po
  * želji, „Ipak dolazim“, i „Nema časa“ sa napomenom nastavnika. **Samostalna:** sama daje svoj store i sama učitava
  * (`api/public/nalog/casovi`), bez ulaza i izlaza, pa se može premestiti na drugu stranicu ili u tab bez izmena. Dok se
- * učitava i kad student nema nijedan čas u rasporedu ne prikazuje ništa.
+ * učitava i kad student nema nijedan čas u rasporedu ne prikazuje ništa. Zakazivanje ispita: najavljen ispit sa datumom
+ * (`IspitiStudenta`, isti spisak kao kartica „Ispiti”) je dan sa okvirom u boji naglaska i prvi red tog dana („1. kolokvijum ·
+ * 10:10 · učionica 12”); taj dan ne pokazuje čas istog predmeta (samo prikaz, termin se ne otkazuje).
  */
 @Component({
   selector: 'app-naredni-casovi',
@@ -30,7 +37,7 @@ import { KalendarCasova } from './kalendar-casova.component';
         <p class="greska" role="alert">{{ store.greska() }}</p>
         <button type="button" matButton="outlined" (click)="store.ucitaj()">Pokušaj ponovo</button>
       </section>
-    } @else if (store.status() === 'ok' && store.termini().length > 0) {
+    } @else if (store.status() === 'ok' && (termini().length > 0 || ispitiKalendara().length > 0)) {
       <section class="kartica" aria-labelledby="naslov-casova" data-naredni-casovi>
         <h3 id="naslov-casova">Naredni časovi</h3>
         @if (sledeci(); as s) {
@@ -49,11 +56,18 @@ import { KalendarCasova } from './kalendar-casova.component';
         }
 
         <app-kalendar-casova [termini]="termini()" [boje]="boje()" [izabrani]="izabrani()" [danas]="danas"
-                             (izabran)="izabranDan.set($event)" />
+                             [ispiti]="ispitiKalendara()" (izabran)="izabranDan.set($event)" />
 
         <div class="detalj" data-dan-detalj>
           <h4 aria-live="polite" data-dan-naslov>{{ naslovDana() }}<span>{{ kolikoIzabrani() }}</span></h4>
           <ul class="termini">
+            @for (i of ispitiDana(); track i.id) {
+              <li class="ispit" [attr.data-ispit-dana]="i.id">
+                <p class="oznaka-ispita">Ispit</p>
+                <p class="predmet">{{ i.opis }}</p>
+                <p class="vreme-ispita">{{ i.predmet }}</p>
+              </li>
+            }
             @for (t of terminiDana(); track kljuc(t)) {
               @let k = kljuc(t);
               @let opis = t.predmet + ', ' + kada(t);
@@ -153,6 +167,9 @@ import { KalendarCasova } from './kalendar-casova.component';
     .termini li + li { border-top: 1px solid var(--line); }
     .termini li.otkazan { border-left-color: var(--danger); background: var(--danger-soft); }
     .termini li.najavljeno { border-left-color: var(--warn); }
+    .termini li.ispit { border: 2px solid var(--accent); border-left-width: 6px; }
+    .oznaka-ispita { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+    .vreme-ispita { margin-top: 2px; color: var(--ink-2); font-size: 14px; }
     .predmet { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
     .grupa { margin-left: 6px; font-weight: 400; color: var(--muted); font-size: 13px; }
     .vreme { margin: 2px 0 10px; font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--ink-2); }
@@ -184,8 +201,17 @@ export class NaredniCasovi {
   /** Dan koji je student dodirnuo; bez njega (i kad taj dan nestane iz liste) izabran je prvi dan sa terminom. */
   protected readonly izabranDan = signal<string | null>(null);
 
-  protected readonly termini = computed(() =>
-    [...this.store.termini()].sort((a, b) => a.datum.localeCompare(b.datum) || a.pocetak.localeCompare(b.pocetak)));
+  private readonly ispitiStudenta = inject(IspitiStudenta);
+  protected readonly ispitiKalendara = computed<IspitDana[]>(() => this.ispitiStudenta.ispiti().filter(uKalendaru)
+    .map(i => ({ id: i.id, datum: i.datum!, naziv: i.naziv, predmet: i.predmet, opis: opisUKalendaru(i) }))
+    .sort((a, b) => a.datum.localeCompare(b.datum)));
+  /** Časovi bez onih istog predmeta na dan ispita (dan pokazuje ispit). */
+  protected readonly termini = computed(() => {
+    const ispiti = this.ispitiKalendara();
+    return this.store.termini()
+      .filter(t => !ispiti.some(i => i.datum === t.datum && i.predmet === t.predmet))
+      .sort((a, b) => a.datum.localeCompare(b.datum) || a.pocetak.localeCompare(b.pocetak));
+  });
   private readonly poDanu = computed(() => {
     const dani = new Map<string, StudentskiTermin[]>();
     this.termini().forEach(t => dani.set(t.datum, [...(dani.get(t.datum) ?? []), t]));
@@ -195,11 +221,15 @@ export class NaredniCasovi {
   protected readonly boje = computed(() => bojePredmeta(this.termini().map(t => t.predmet)));
   /** Prvi čas na koji student ide: otkazan i onaj za koji je javio da neće doći se preskaču. */
   protected readonly sledeci = computed(() => this.termini().find(t => !t.otkazan && !t.najavljeno) ?? null);
+  private readonly daniIspita = computed(() => new Set(this.ispitiKalendara().map(i => i.datum)));
   protected readonly izabrani = computed(() => {
     const dan = this.izabranDan();
-    return dan && this.poDanu().has(dan) ? dan : this.termini()[0]?.datum ?? this.danas;
+    if (dan && (this.poDanu().has(dan) || this.daniIspita().has(dan))) return dan;
+    const prvi = [this.termini()[0]?.datum, this.ispitiKalendara()[0]?.datum].filter((d): d is string => !!d).sort()[0];
+    return prvi ?? this.danas;
   });
   protected readonly terminiDana = computed(() => this.poDanu().get(this.izabrani()) ?? []);
+  protected readonly ispitiDana = computed(() => this.ispitiKalendara().filter(i => i.datum === this.izabrani()));
 
   /** `Ponedeljak 2. 11.`. */
   protected readonly naslovDana = computed(() => {
@@ -213,6 +243,7 @@ export class NaredniCasovi {
 
   constructor() {
     this.store.ucitaj();
+    this.ispitiStudenta.ucitaj();
   }
 
   protected kljuc(t: StudentskiTermin): string {
