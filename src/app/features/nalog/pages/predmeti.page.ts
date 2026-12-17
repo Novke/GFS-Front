@@ -4,10 +4,11 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { adresaPredmeta } from '../data-access/adresa-predmeta';
 import { PredmetStudenta } from '../data-access/portal.models';
-import { opisPredmeta, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { opisPredmeta, trebaPrijava } from '../data-access/portal.pravila';
 import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
@@ -93,8 +94,8 @@ export class PredmetiPage {
     this.zahtev = this.spisak.osvezi().subscribe({
       next: lista => this.predmeti.set(lista),
       error: (e: unknown) => {
-        if (status(e) === 401) {
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+        if (trebaPrijava(e)) {
+          void naPrijavu(this.router, e);
         } else {
           this.greska.set(porukaGreske(e));
         }

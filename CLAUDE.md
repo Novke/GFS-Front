@@ -318,7 +318,12 @@ the front only routes and shows.
   runs, else "Predavanje je u toku · <predmet · tema> · Čekiraj se" (`[data-traka-u-toku]`, link to the tab Čas, warn colours) when
   `CasStanje.uToku` says today's lecture of his group runs and he is not checked in; either one also puts a red dot on the Čas tab
   (`[data-tacka]` plus a visually hidden "(čas je u toku)"). Only the Čas tab enters the run by itself. Any 401 of a tab page or the shell goes to
-  `putanjaPrijave(router.url)` = `nalog?nazad=<this tab>`. `data-access/portal.api.ts` calls only `api/public/nalog/{predmeti,
+  `putanjaPrijave(router.url)` = `nalog?nazad=<this tab>`. **Teacher session in the same browser:** the server always takes it before
+  the student cookie, so every student path answers 403 „Nemaš pristup.“ (`sesijaNastavnika`); pages treat it like a 401
+  (`trebaPrijava(e)`, then `naPrijavu(router, e)` in `data-access/na-prijavu.ts`), and the redirect carries the history state
+  `{ nastavnik: true }`. The login page then shows the step `nastavnik` ("Prijavljen si kao nastavnik", `[data-sesija-nastavnika]`: private
+  window or teacher logout, "Nastavi" back to the form, "Nastavnički deo" = `/`) instead of the form; a 409 „Odjavi se kao nastavnik.“ on
+  "Pošalji kod" or "Prijavi se" shows the same step. After the teacher logs out, the code login returns to `nazad` as usual. `data-access/portal.api.ts` calls only `api/public/nalog/{predmeti,
   predmeti/{id}/{prisustvo,vezbanje,moji-zadaci,prezentacije,ocena}, prezentacije/{id}, vezbanje, vezbanje/{id}/{provera,resenje},
   podesavanja}`, all
   `LOCAL_ERRORS`; `portal.models.ts` mirrors `dto/portal`; `portal.pravila.ts` holds the pure rules (`putanjaPrijave`, `jeTabCas`,

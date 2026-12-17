@@ -5,8 +5,9 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { novaAdresa } from '../data-access/adresa-predmeta';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
-import { idIzRute, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { idIzRute, trebaPrijava } from '../data-access/portal.pravila';
 import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
@@ -87,8 +88,8 @@ export class StaraAdresaPredmetaPage implements OnInit {
         this.router.navigateByUrl(url, { replaceUrl: true }).catch(() => false);
       },
       error: (e: unknown) => {
-        if (status(e) === 401) {
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+        if (trebaPrijava(e)) {
+          void naPrijavu(this.router, e);
         } else {
           this.greska.set(porukaGreske(e));
         }

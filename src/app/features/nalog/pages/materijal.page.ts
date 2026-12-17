@@ -5,10 +5,11 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { FajlKratko, jeHtml, nazivBezHtml, urlPrikazaNaloga } from '../../../shared/util/fajlovi';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { PortalApi } from '../data-access/portal.api';
 import { adresaPredmeta, jeSegmentPredmeta } from '../data-access/adresa-predmeta';
-import { idIzRute, putanjaPrijave, status } from '../data-access/portal.pravila';
+import { idIzRute, trebaPrijava } from '../data-access/portal.pravila';
 import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
@@ -231,8 +232,8 @@ export class MaterijalPage {
   }
 
   private neuspeh(e: unknown): void {
-    if (status(e) === 401) {
-      void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+    if (trebaPrijava(e)) {
+      void naPrijavu(this.router, e);
       return;
     }
     this.greska.set(porukaGreske(e));
