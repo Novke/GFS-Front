@@ -244,3 +244,87 @@ export function samaOdjavaKrece(p: Pick<PolaganjeStudenta, 'racunar' | 'faza' | 
   if (cekaPotvrdu || p.sledeci) return false;
   return !(p.faza === 'PREDATO' && p.rezultatDostupan && !rezultatNaEkranu);
 }
+
+// -------------------------------------------------------------------------- prekid servera: istinita stanja slanja (17.12.2026)
+//
+// „Sačuvano na ovom računaru“ znači samo lokalno (memorija + `sessionStorage`), „poslato“ znači da je server potvrdio.
+
+/** Tekst ispod zadatka kad čuvanje ne uspe zbog mreže ili servera (`status` `greska`; ostale greške imaju svoju poruku). */
+export const PORUKA_NIJE_SACUVANO = 'Nije sačuvano. Proveri internet; pokušavam ponovo.';
+/** Predaja odbijena jer neki zadatak još nije poslat. */
+export const PORUKA_PREDAJA_CEKA = 'Neki odgovori još nisu poslati. Sačekaj da se pošalju, pa predaj ponovo.';
+
+export type StatusSlanja = 'cisto' | 'ceka' | 'cuva' | 'greska';
+
+export interface StanjeSlanja {
+  status: StatusSlanja;
+  poruka: string | null;
+  sacuvano: string | null;
+}
+
+/** Zadatak čeka vezu: server ne odgovara, a odgovor je samo lokalan (ostale greške se prikazuju kao i pre). */
+export function zadatakCekaVezu(nedostupan: boolean, z: Pick<StanjeSlanja, 'status' | 'poruka'> | undefined): boolean {
+  if (!nedostupan || !z) return false;
+  return z.status === 'ceka' || z.status === 'cuva' || (z.status === 'greska' && z.poruka === PORUKA_NIJE_SACUVANO);
+}
+
+export const tekstCekaVezu = (naRacunaru: boolean) =>
+  `Sačuvano ${naRacunaru ? 'na ovom računaru' : 'na ovom uređaju'}; šalje se kad se veza vrati.`;
+
+/** Tekst ispod zadatka (`data-cuvanje`); `greska` je crvena, ostalo tiho. */
+export function tekstSlanja(nedostupan: boolean, z: StanjeSlanja, naRacunaru = true): { tekst: string; greska: boolean } {
+  if (zadatakCekaVezu(nedostupan, z)) return { tekst: tekstCekaVezu(naRacunaru), greska: false };
+  switch (z.status) {
+    case 'ceka':
+    case 'cuva':
+      return { tekst: 'Šaljem…', greska: false };
+    case 'greska':
+      return { tekst: z.poruka ?? 'Nije sačuvano.', greska: true };
+    default:
+      return { tekst: z.sacuvano ? `Poslato ${vremeIzIso(z.sacuvano)}` : 'Još ništa nije uneto.', greska: false };
+  }
+}
+
+export type OznakaSpiska = Popunjenost | 'ceka';
+
+/** Oznaka u spisku zadataka: „čeka slanje“ ima prednost nad urađen/započet. */
+export function oznakaSpiska(p: Popunjenost, cekaVezu: boolean): OznakaSpiska {
+  return cekaVezu ? 'ceka' : p;
+}
+
+export function tekstOznakeSpiska(o: OznakaSpiska): string {
+  switch (o) {
+    case 'ceka': return 'čeka slanje';
+    case 'popunjeno': return 'urađen';
+    case 'zapoceto': return 'započet';
+    default: return 'prazan';
+  }
+}
+
+/** „1 zadatak“, „2 zadatka“, „5 zadataka“, „21 zadatak“, „22 zadatka“. */
+export function zadataka(n: number): string {
+  const d = n % 10;
+  const s = n % 100;
+  return `${n} ${d === 1 && s !== 11 ? 'zadatak' : d >= 2 && d <= 4 && (s < 12 || s > 14) ? 'zadatka' : 'zadataka'}`;
+}
+
+/** Donja traka: tokom prekida samo ono što se zna (šta čeka slanje), nikad „Šaljem…“ ni „Sve je poslato.“. */
+export function tekstTrake(nedostupan: boolean, cekaVezuBroj: number, cuvaSe: boolean, imaGresku: boolean): string {
+  if (nedostupan) return cekaVezuBroj > 0 ? `Čeka slanje: ${zadataka(cekaVezuBroj)}.` : 'Ništa ne čeka slanje.';
+  return cuvaSe ? 'Šaljem…' : imaGresku ? 'Nije sve poslato.' : 'Sve je poslato.';
+}
+
+/** Obaveštenje dok server ne odgovara; na telefonu „na ovom uređaju“. */
+export function porukaBezVeze(naRacunaru: boolean): { naslov: string; tekst: string } {
+  const gde = naRacunaru ? 'na ovom računaru' : 'na ovom uređaju';
+  return {
+    naslov: 'Server ne odgovara.',
+    tekst: `Radi dalje: odgovori ostaju ${gde} i šalju se sami čim se veza vrati. Ne zatvaraj i ne osvežavaj stranicu. `
+      + 'Sat stoji; zastoj servera duži od minuta ti se ne računa u vreme.',
+  };
+}
+
+/** Aria-oznaka sata (`stoji`: server ne odgovara, prikaz je zamrznut). */
+export function ariaSata(sat: string, stoji: boolean): string {
+  return stoji ? `Preostalo vreme ${sat}, sat stoji dok server ne odgovara` : `Preostalo vreme ${sat}`;
+}

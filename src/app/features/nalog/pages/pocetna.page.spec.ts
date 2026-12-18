@@ -51,6 +51,14 @@ describe('PocetnaPage', () => {
     fixture.detectChanges();
   }
 
+  it('pozdrav u vokativu kad ga server šalje, inače po imenu (stari backend)', async () => {
+    await otvori({ ...ja(), vokativ: 'Ano' });
+    expect(el().querySelector('h2')?.textContent).toContain('Zdravo, Ano!');
+    fixture.destroy();
+    await otvori({ ...ja(), vokativ: null });
+    expect(el().querySelector('h2')?.textContent).toContain('Zdravo, Ana!');
+  });
+
   it('pozdrav po imenu, grupa i generacija; bez linka grupe nema WhatsApp dugmeta', async () => {
     await otvori(ja());
     expect(el().querySelector('h1')?.textContent).toContain('Studentski portal');

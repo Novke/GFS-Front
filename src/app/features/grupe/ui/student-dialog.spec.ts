@@ -10,6 +10,7 @@ import { StudentDialog, StudentDialogCfg } from './student-dialog';
 const student: StudentInfo = {
   id: 7,
   ime: 'Ana',
+  vokativ: 'Ano',
   prezime: 'Anić',
   godina: 2025,
   indeks: 'GD12',
@@ -69,6 +70,7 @@ describe('StudentDialog', () => {
     expect(req.request.body).toEqual({
       grupaId: 5,
       ime: 'Ana',
+      vokativ: 'Ano',
       prezime: 'Anić',
       indeks: 'GD12',
       godina: 2025,
@@ -97,9 +99,68 @@ describe('StudentDialog', () => {
     const req = http.expectOne('api/studenti');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toMatchObject({ grupaId: 4, ime: 'Marko', prezime: 'Ručni', indeks: 'GD99', godina: 2023, email: null });
+    expect((req.request.body as { vokativ: string | null }).vokativ).toBeNull(); // prazno polje: bez vokativa
     req.flush({ reason: 'Student sa ovim indeksom već postoji.' }, { status: 400, statusText: 'Bad Request' });
     f.detectChanges();
     expect(el.textContent).toContain('Student sa ovim indeksom već postoji.');
     expect(zatvori).not.toHaveBeenCalled();
+  });
+
+  it('dodavanje šalje vokativ očišćen od razmaka', () => {
+    const f = napravi({ nacin: 'dodaj', grupa: { id: 4, naziv: 'GD-2025', godinaUpisa: 2023 } });
+    const el = f.nativeElement as HTMLElement;
+    const upisi = (sel: string, v: string) => {
+      const i = el.querySelector(sel) as HTMLInputElement;
+      i.value = v;
+      i.dispatchEvent(new Event('input'));
+    };
+    upisi('[data-ime]', 'Ivan');
+    upisi('[data-vokativ]', ' Ivane ');
+    upisi('[data-prezime]', 'Ivić');
+    upisi('[data-indeks]', 'GD98');
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const req = http.expectOne('api/studenti');
+    expect(req.request.body).toMatchObject({ ime: 'Ivan', vokativ: 'Ivane' });
+    req.flush({ ...student, id: 8 });
+  });
+  describe('vokativ u izmeni', () => {
+    const cfg = { nacin: 'izmena', grupa: { id: 4, naziv: 'GD-2025', godinaUpisa: 2025 } } as const;
+
+    async function otvoriIzmenu(s: StudentInfo) {
+      const f = napravi({ ...cfg, student: s });
+      for (const r of http.match(() => true)) {
+        r.flush(r.request.url.endsWith('grupe') ? grupe : []);
+      }
+      f.detectChanges();
+      await f.whenStable();
+      return f;
+    }
+
+    function posalji(el: HTMLElement) {
+      (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      return http.expectOne('api/studenti/7');
+    }
+
+    it('obrisan vokativ šalje prazan tekst, da ga server obriše', async () => {
+      const f = await otvoriIzmenu(student);
+      const el = f.nativeElement as HTMLElement;
+      const polje = el.querySelector('[data-vokativ]') as HTMLInputElement;
+      expect(polje.value).toBe('Ano');
+      polje.value = '';
+      polje.dispatchEvent(new Event('input'));
+      const req = posalji(el);
+      expect(req.request.method).toBe('PUT');
+      expect((req.request.body as { vokativ?: string | null }).vokativ).toBe('');
+      req.flush(student);
+    });
+
+    it('student bez polja vokativ (stariji server) i netaknuto polje: vokativ se ne šalje', async () => {
+      const bez: StudentInfo = { ...student };
+      delete bez.vokativ;
+      const f = await otvoriIzmenu(bez);
+      const req = posalji(f.nativeElement as HTMLElement);
+      expect(JSON.stringify(req.request.body)).not.toContain('vokativ'); // undefined ne ide na mrežu
+      req.flush(bez);
+    });
   });
 });

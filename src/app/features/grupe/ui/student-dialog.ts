@@ -26,11 +26,12 @@ export interface StudentDialogCfg {
   student?: StudentInfo | null;
 }
 
-type Polje = 'grupaId' | 'ime' | 'prezime' | 'indeks' | 'godina' | 'email' | 'brojTelefona' | 'datumRodjenja' | 'opstina';
+type Polje = 'grupaId' | 'ime' | 'vokativ' | 'prezime' | 'indeks' | 'godina' | 'email' | 'brojTelefona' | 'datumRodjenja' | 'opstina';
 
 const LABELE: Record<Polje, string> = {
   grupaId: 'Grupa',
   ime: 'Ime',
+  vokativ: 'Vokativ',
   prezime: 'Prezime',
   indeks: 'Indeks',
   godina: 'Godina upisa',
@@ -41,6 +42,14 @@ const LABELE: Record<Polje, string> = {
 };
 
 const prazno = (v: string | null | undefined): string | null => v?.trim() || null;
+
+/**
+ * Vokativ u izmeni: server čita izostavljeno polje kao "bez promene", a prazan tekst kao brisanje. Zato se šalje očišćen
+ * tekst ('' briše) kad je student stigao sa poljem ili ga je nastavnik dirao; inače (stariji server bez polja) izostaje,
+ * da netaknuto prazno polje ne obriše vokativ.
+ */
+const vokativIzmene = (s: StudentInfo, kontrola: FormControl<string>): string | undefined =>
+  s.vokativ !== undefined || kontrola.dirty ? kontrola.value.trim() : undefined;
 
 /**
  * Student u grupi (G2, G8): "Dodaj studenta" (`POST studenti`), "Izmeni" i "Premesti u grupu" (`PUT studenti/{id}` sa
@@ -82,6 +91,12 @@ const prazno = (v: string | null | undefined): string | null => v?.trim() || nul
               <mat-label>Ime</mat-label>
               <input matInput id="ime" formControlName="ime" maxlength="60" autocomplete="off" data-ime />
               @if (poruka('ime'); as m) { <mat-error>{{ m }}</mat-error> }
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Vokativ (za pozdrav)</mat-label>
+              <input matInput id="vokativ" formControlName="vokativ" maxlength="40" autocomplete="off" data-vokativ />
+              <mat-hint>Npr. Ivane, Savo. Prazno = pozdrav imenom.</mat-hint>
+              @if (poruka('vokativ'); as m) { <mat-error>{{ m }}</mat-error> }
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Prezime</mat-label>
@@ -165,6 +180,7 @@ export class StudentDialog implements OnInit {
         Validators.required,
       ),
       ime: new FormControl(s?.ime ?? '', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
+      vokativ: new FormControl(s?.vokativ ?? '', { nonNullable: true, validators: [Validators.maxLength(40)] }),
       prezime: new FormControl(s?.prezime ?? '', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
       indeks: new FormControl(s?.indeks ?? '', {
         nonNullable: true,
@@ -223,6 +239,7 @@ export class StudentDialog implements OnInit {
     const v = this.forma.getRawValue();
     const podaci = {
       ime: v.ime.trim(),
+      vokativ: prazno(v.vokativ),
       prezime: v.prezime.trim(),
       indeks: v.indeks.trim(),
       godina: v.godina as number,
@@ -235,7 +252,7 @@ export class StudentDialog implements OnInit {
     const zahtev =
       this.cfg.nacin === 'dodaj' || !s
         ? this.api.dodajStudenta({ grupaId: this.cfg.grupa.id, ...podaci }, { tiho: true })
-        : this.api.izmeniStudenta(s.id, { grupaId: v.grupaId as number, ...podaci }, { tiho: true });
+        : this.api.izmeniStudenta(s.id, { grupaId: v.grupaId as number, ...podaci, vokativ: vokativIzmene(s, c.vokativ) }, { tiho: true });
     this.salje.set(true);
     this.greska.set(null);
     zahtev.subscribe({

@@ -7,12 +7,13 @@ import { filter, Subscription } from 'rxjs';
 import { postaviManifest } from '../../../core/pwa/manifest';
 import { AnketeStudentaStore } from '../data-access/ankete-studenta.store';
 import { CasApi } from '../data-access/cas.api';
+import { naPrijavu } from '../data-access/na-prijavu';
 import { NalogApi } from '../data-access/nalog.api';
 import { NA_TEST_RACUNARA } from '../data-access/racunar.guard';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { CasIzvodjenje, CasUToku } from '../data-access/cas.models';
 import { opisUToku } from '../data-access/cas.pravila';
-import { jeTabCas, odbijenoNaRacunaru, putanjaPrijave, sledeciUpitTrakeMs, status } from '../data-access/portal.pravila';
+import { jeTabCas, odbijenoNaRacunaru, sledeciUpitTrakeMs, status, trebaPrijava } from '../data-access/portal.pravila';
 import { javiAplikaciju, slusajInstalaciju } from '../data-access/ucenje/dogadjaji-naloga';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
 import { AnketaListComponent } from '../ui/anketa-list.component';
@@ -297,9 +298,9 @@ export class NalogTabovi {
       },
       error: (e: unknown) => {
         this.zahtev = null;
-        if (status(e) === 401) {
+        if (trebaPrijava(e)) {
           this.gotovo = true;
-          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+          void naPrijavu(this.router, e);
           return;
         }
         if (odbijenoNaRacunaru(e)) {

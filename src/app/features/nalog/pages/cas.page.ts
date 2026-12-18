@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, inject, input, OnInit, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { Router, RouterLink } from '@angular/router';
+import { NavigationBehaviorOptions, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { izasaoIz } from '../../uzivo/izlaz-iz-izvodjenja';
@@ -15,6 +15,8 @@ import {
   skeniranoSkoro, SKENIRANO_U, sledeciUpitMs, sledeciUpitVanCasaMs,
 } from '../data-access/cas.pravila';
 import { porukaGreske } from '../data-access/nalog.pravila';
+import { opcijePrijave } from '../data-access/na-prijavu';
+import { trebaPrijava } from '../data-access/portal.pravila';
 import { AnketeKarticeComponent } from '../ui/ankete-kartice.component';
 import { TestKarticaComponent } from '../ui/test-kartica.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
@@ -293,8 +295,8 @@ export class CasPage implements OnInit {
       },
       error: (e: unknown) => {
         this.zahtev = null;
-        if (status(e) === 401) {
-          this.idi(NA_PRIJAVU, false); // ključ ostaje za posle prijave
+        if (trebaPrijava(e)) {
+          this.idi(NA_PRIJAVU, false, opcijePrijave(e)); // ključ ostaje za posle prijave
           return;
         }
         if (this.ponoviPosle429(e, () => this.potvrdi(kljuc))) {
@@ -326,8 +328,8 @@ export class CasPage implements OnInit {
       },
       error: (e: unknown) => {
         this.zahtev = null;
-        if (status(e) === 401) {
-          this.idi(NA_PRIJAVU, false);
+        if (trebaPrijava(e)) {
+          this.idi(NA_PRIJAVU, false, opcijePrijave(e));
         } else if (status(e) === 429) {
           this.broj429++;
           this.zakazi(odlaganjePosle429(this.broj429));
@@ -404,10 +406,11 @@ export class CasPage implements OnInit {
   }
 
   /** `zameni`: ulazak u izvođenje menja ovaj unos istorije, pa Nazad iz izvođenja ne vraća na tab koji bi opet ušao. */
-  private idi(url: string, zameni: boolean): void {
+  private idi(url: string, zameni: boolean, opcije?: NavigationBehaviorOptions): void {
     this.gotovo = true;
     this.zaustaviTajmer();
-    void (zameni ? this.router.navigateByUrl(url, { replaceUrl: true }) : this.router.navigateByUrl(url));
+    const sve = zameni ? { ...opcije, replaceUrl: true } : opcije;
+    void (sve ? this.router.navigateByUrl(url, sve) : this.router.navigateByUrl(url));
   }
 
   private zakazi(ms: number, korak: () => void = () => this.upit()): void {
