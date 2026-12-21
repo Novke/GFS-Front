@@ -246,6 +246,8 @@ export interface Zahtev {
 export interface Odgovor {
   status?: number;
   telo?: unknown;
+  /** Fajl umesto JSON-a (`Content-Disposition: attachment`, kao `Preuzimanje` na serveru). */
+  binarno?: { telo: Buffer; tip: string; naziv: string };
 }
 
 export type Parametri = Record<string, string>;
@@ -305,6 +307,8 @@ const RACUNAR_SME: [string, RegExp][] = [
   ['POST', /^public\/nalog\/testovi\/\d+\/(ulaz|predaj|dogadjaj)$/u],
   ['PUT', /^public\/nalog\/testovi\/\d+\/zadaci\/\d+$/u],
   ['GET', /^public\/nalog\/predmeti\/\d+\/testovi$/u],
+  ['GET', /^public\/nalog\/testovi\/\d+\/fajl\/(pocetni|predati\/\d+)$/u],
+  ['POST', /^public\/nalog\/testovi\/\d+\/fajl(\/zahtevi\/\d+\/zalba)?$/u],
 ];
 
 /** Kao `PristupMatrica` na serveru: bez sesije nastavnika prolaze samo `public/*`, `auth/prijava` i `auth/ja`. */
@@ -482,6 +486,13 @@ export class MockApi {
     this.zamene.unshift(napraviRutu(metod, sablon, rukovalac));
   }
 
+  /** Podrazumevani odgovor moka za jednu putanju (za sloj koji ga samo dopunjava, npr. test sa fajlom). */
+  async podrazumevano(metod: string, putanja: string): Promise<Odgovor> {
+    const z: Zahtev = { metod, putanja, query: new URLSearchParams(), telo: null, rb: -1 };
+    const izbor = pogodi(this.rute, z);
+    return izbor ? izbor.ruta.rukovalac(z, izbor.p, () => Promise.resolve(greska(404, 'Nema.'))) : greska(404, 'Nema.');
+  }
+
   /** Zadržava odgovor sledećeg zahteva na ruti dok test ne pozove `pusti()` (posle toga ruta radi normalno). */
   zadrzi(metod: string, sablon: string): Zadrzan {
     let javiStigao!: (z: Zahtev) => void;
@@ -567,8 +578,14 @@ export class MockApi {
     }
     const status = odgovor.status ?? 200;
     try {
+      const f = odgovor.binarno;
       await route.fulfill(
-        status === 204 || odgovor.telo === undefined
+        f
+          ? {
+              status, body: f.telo, contentType: f.tip,
+              headers: { 'Content-Disposition': `attachment; filename="fajl"; filename*=UTF-8''${encodeURIComponent(f.naziv)}` },
+            }
+          : status === 204 || odgovor.telo === undefined
           ? { status }
           : { status, contentType: 'application/json', body: JSON.stringify(odgovor.telo) },
       );
