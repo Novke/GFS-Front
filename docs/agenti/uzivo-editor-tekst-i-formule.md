@@ -119,7 +119,7 @@ Pročitaj kad: radiš na editoru slajdova faza 4b (ProseMirror tekst, tabele, Ma
   otherwise the dialog would drag in the editor's lazy chunks). Nothing of ProseMirror or MathLive is in the initial closure or the page
   file, and public routes load none of it (`NIZOVI_EDITORA`; `JavnaMreza` fails a public test on any `/assets/mathlive/` request
   unless the test sets `formule: true`, and then only `mathlive/ssr` may arrive, phase 5a).
-  **Two tabs editing one slide: the last `PUT` wins**: the teacher's own `PUT` never raises `verzija`, so only Claude's writes are caught ("Claude changed an open slide").
+  **Two tabs editing one slide: the last `PUT` wins**: the teacher's own `PUT` never raises `verzija`, so only Claude's writes are caught (see `docs/agenti/uzivo-editor-osnove.md`, "Claude changed an open slide").
   **Known limitations:** a tab character in a table cell has no shortcut (Tab moves the cell); banding (`tabelaTraka`) is not recomputed
   after inserting a row, because the model carries resolved colours (decision 19); a neighbour merged across the edge of the range gets the
   border along its whole side; after a double click the caret goes to the end of the text; tab stops are not measured while typing (default 36 pt until the session ends); "Vrati 100%" (autofit) loses the

@@ -78,7 +78,7 @@ MCP A1 (spec 6.5): Claude writes slides through MCP, so a Markdown image may onl
   `e2e/csp.ts` and both `add_header` lines of `docker/nginx.conf` in one change (`csp.spec.ts` fails otherwise), and is checked by
   running the whole e2e suite; restricting
   `script-src`/`default-src` would also need `worker-src 'self'` and `script-src 'self' 'wasm-unsafe-eval'` for PDF import (see
-  "Uživo", phase 5d) and a check of MathLive. Never add an off-origin source just for a Markdown image: upload it into GFS instead.
+  `docs/agenti/uzivo-uvoz-i-prelazi.md`, phase 5d) and a check of MathLive. Never add an off-origin source just for a Markdown image: upload it into GFS instead.
 
 ## Design
 

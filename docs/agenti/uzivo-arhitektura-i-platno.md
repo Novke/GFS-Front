@@ -26,8 +26,8 @@ Pročitaj kad: radiš na features/uzivo data-access/ui/javno granicama, prikaziv
   `javno.api`); `uzivo-putanje.ts`: the only path builders; `uzivo.routes.ts`: route children.
 - Layouts (paths unchanged since the first release, they may be printed as QR codes): `prezentacije`, `prezentacije/:id`,
   `prezentacije/:id/izvodjenja` and `izvodjenja/:id/pregled` in the shell; `izvodjenja/:id/publika|konzola|daljinski` and the
-  lecture board `predavanja/:id/tabla` and `predavanja/:id/tabla/publika` (see "Crtanje u izvođenju") and the lecture Ekran
-  `predavanja/:id/ekran` (see "Ekran predavanja") in `ProjectorLayout`;
+  lecture board `predavanja/:id/tabla` and `predavanja/:id/tabla/publika` (see `docs/agenti/uzivo-crtanje.md`) and the lecture Ekran
+  `predavanja/:id/ekran` (see `docs/agenti/cekiranje-i-ekran.md`) in `ProjectorLayout`;
   `uzivo`, `uzivo/:kod` in `PublicLayout`. The last two layouts get `data: { celaStrana: true }` (no
   content frame), because these pages draw the whole screen themselves. `daljinski` also gets `pratiRezim: true`
   (`ProjectorLayout` then drops `.rezim-dan`, so the phone follows day/night); projector and console stay day.
@@ -98,7 +98,7 @@ Pročitaj kad: radiš na features/uzivo data-access/ui/javno granicama, prikaziv
   the initial bundle (and the phone, which loads the global stylesheet) does not carry them. Colours only through
   tokens; projector, console, editor preview and student pages are always day (`rezim-dan uz-dan`: `uz-dan` re-sets the
   text colour, which is inherited as a computed value). The black/white screens (keys B/W) are deliberately pure black and
-  white (W is also the white board for drawing, see "Crtanje u izvođenju"). Destructive Material buttons use `.uz-opasno` (M3 ignores `color="warn"`); confirmations use the shared
+  white (W is also the white board for drawing, see `docs/agenti/uzivo-crtanje.md`). Destructive Material buttons use `.uz-opasno` (M3 ignores `color="warn"`); confirmations use the shared
   `ConfirmDialog`, and the editor's leave guard is the shared `unsavedChangesGuard` (`tekstNapustanja` gives its text).
 - Zoneless: all state is signals (STOMP messages go through `patchState`, the timer interval sets a signal). Component
   specs that render Material form fields under `saLaznimSatom` provide `MATERIAL_ANIMATIONS` with

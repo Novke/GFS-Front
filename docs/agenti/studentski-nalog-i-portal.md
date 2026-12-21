@@ -52,11 +52,11 @@ Pročitaj kad: radiš na features/nalog (prijava kodom, tabovi Početna · Čas 
     (`GET api/public/nalog/ja`), the button **"WhatsApp grupa"** (`[data-wa-grupa]`, `target="_blank"`, `rel="noopener noreferrer"`)
     when `StudentJa.waLink` passes `waLinkZaPrikaz` (it stays after joining, as a shortcut), the self-contained card "Naredni časovi"
     (moved here from the tab Čas) and `[data-instalacija-mesto]` with the app install card (`InstalacijaKartica mesto="pocetna"`, see
-    "Aplikacija i obaveštenja"). 401 goes to the login with a return here; other errors show the text and "Pokušaj ponovo".
+    `docs/agenti/raspored-i-obavestenja.md`). 401 goes to the login with a return here; other errors show the text and "Pokušaj ponovo".
   - **Predmeti** (`pages/predmeti.page`): subjects from the student's groups (own group plus lectures attended with another group),
     "Prisutan na x od y · n tipova za vežbanje", chip "Ocena objavljena".
   - **Predmet** (`pages/predmet.page`, `/student/<sifra>[/istorija|ocena|testovi]`, `replaceUrl`; until "Šifra predmeta" `?k=`): Materijali has three parts Časovi · Ispiti · Vežbanje
-    (`/student/<sifra>[/ispiti|vezbanje]`, until then `?deo=`, see "Materijali studenta: Časovi, Ispiti, Vežbanje" below): presentations shown in finished runs (`[data-prezentacija]` -> review)
+    (`/student/<sifra>[/ispiti|vezbanje]`, until then `?deo=`, see `docs/agenti/uzivo-fajlovi-i-materijali.md`): presentations shown in finished runs (`[data-prezentacija]` -> review)
     with their files, exam preparations, and the open practice types per topic (`[data-tip]`); Istorija = attendance list and "Moji zadaci sa
     časa" (`ui/moj-zadatak.component`: own variant, what was entered, "Prikaži rešenje" toggles the correct values and the solution
     image, "Vežbaj ovaj tip"); Ocena = "Ocena još nije objavljena." until the teacher publishes, then the published snapshot. Each card
@@ -66,7 +66,7 @@ Pročitaj kad: radiš na features/nalog (prijava kodom, tabovi Početna · Čas 
     values and the solution image, "Sledeći zadatak", level buttons ★/★★/★★★ with counts (a level with 0 is disabled; `?nivo=`).
     Opening the page or changing the level sends `{tipId, nivo}`, so the server hands back the student's untouched attempt of that type
     and level from the last 10 min (a reload is not a new draw); only "Sledeći zadatak" / "Novi zadatak" send `novi: true`
-    (`PortalApi.noviZadatak(tipId, nivo, novi, razlog)`, `razlog` required: `PRVI` | `NIVO` | `NOVI`, see "Podaci o učenju"; 60 new
+    (`PortalApi.noviZadatak(tipId, nivo, novi, razlog)`, `razlog` required: `PRVI` | `NIVO` | `NOVI`, see `docs/agenti/podaci-o-ucenju.md`; 60 new
     draws per hour, then 429 with the server text). 409 "Ovaj zadatak je upravo na
     času; pokušaj posle." on "Proveri"/"Prikaži rešenje" keeps the task and shows the text (a variant drawn in an active run is never
     drawn for practice). A check after "Prikaži rešenje" still shows the per-field result, but counts neither on the server nor in the
@@ -84,8 +84,8 @@ Pročitaj kad: radiš na features/nalog (prijava kodom, tabovi Početna · Čas 
   - **Ja** (`pages/ja.page`, `ui/nalog-pregled.component`): name, index, group and generation, masked e-mail, Moodle status, devices,
     "Odjavi se" / "Odjavi sve uređaje" (logout returns to `nalog` with the message in history state). `nalog/moodle` "Otvori nalog"
     links here. Below it the self-contained card "Obaveštenja" (`ui/podesavanja-obavestenja.component`, `[data-podesavanja]`; push
-    device state, switches per kind and the mail checkbox, see "Aplikacija i obaveštenja"), the install card and, last, the notice
-    "Šta GFS beleži" (`ui/sta-gfs-belezi.component`, see "Podaci o učenju").
+    device state, switches per kind and the mail checkbox, see `docs/agenti/raspored-i-obavestenja.md`), the install card and, last, the notice
+    "Šta GFS beleži" (`ui/sta-gfs-belezi.component`, see `docs/agenti/podaci-o-ucenju.md`).
   - **Allow-list** (`DOZVOLJENO_PO_FEATURE['features/nalog']` in `eslint-rules/javna-ruta-konfig.js`, each entry read with its own
     imports): `features/uzivo/ui/{polja-zadatka,tekst-formule.component,tekst-formule,format}`, the slide renderer
     `ui/slajd-prikaz.component`, `ui/slajd-za-prikaz` and `features/uzivo/izlaz-iz-izvodjenja` (no imports; also on the

@@ -105,7 +105,7 @@ Pročitaj kad: radiš na doradama online testova (4.12, 8.12), Učionici uživo 
     `drugiTestZaUlaz` (another test: entered first, then open entry, smallest id; phone sessions skip `samoRacunar`). So a server `sledeci`
     that points at a test without an entry (older backend ordered by id) never hides an entered or open test.
   - „Odjavi se" while `sledeci` exists asks first (`ConfirmDialog` „Imaš još test: <naziv>", `JOS_TEST_TEKST`, „Ipak se odjavi").
-  - Bottom bar (`.dno`, grid): „Sve je poslato." left (during an outage see "Server outage during a test"), „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
+  - Bottom bar (`.dno`, grid): „Sve je poslato." left (during an outage see `docs/agenti/online-testovi-osnova.md` ("Server outage during a test")), „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
     a line (`.zavrsi`); on the last task „Sledeći" is disabled, not removed. Up to 720 px the status takes the first row.
   - `ui/test-kartica`: all `samoRacunar` tests that are not PREDATO, on a phone session, are one card `data-test-racunar-kartica`
     („Testovi na računaru", names joined, `li[data-test-stavka]` per test) with one scanner; other tests keep their own cards.

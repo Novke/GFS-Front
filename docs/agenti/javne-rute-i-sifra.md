@@ -30,7 +30,7 @@ directly, the rule tests keep it). Transitively the component statically reaches
 `ui/platno-*` (canvas data and fonts; once they did arrive through a static import and cost ~5 kB on the phone). The
 `mathlive/ssr` chunk may reach a public route **only through the dynamic `import()`** in `ui/formula-ucitavanje` and only when
 the text has a formula; its CSS and the KaTeX fonts come from `assets/mathlive/`, so nginx and the public regex need no change.
-The rule sees direct imports only, so `e2e/lenji-formule.spec.ts` guards the graph over the build (below, "Uživo"). On the backend, anything mapped under `/public/**` is reachable from the internet
+The rule sees direct imports only, so `e2e/lenji-formule.spec.ts` guards the graph over the build (see `docs/agenti/uzivo-osnove-i-formule.md`). On the backend, anything mapped under `/public/**` is reachable from the internet
 without auth.
 
 **Index in three parts and phone (`upis`, `nalog`, `nalog/moodle`; branch `feature/prijava-indeks-mejl`):** both forms use
@@ -93,7 +93,7 @@ in `Novke/GFS-deploy` (3.3 teacher side, 4.1-4.5 addresses, 6 tests), plan next 
   `core/auth/istek-sesije` (`jeJavnaRuta`, also `/r`), `obavestenja.pravila.adresaStavke`, `skener.pravila` (QR of an old projector), `portal.pravila.jeTabCas`,
   `sw.js` (default `putanja` `student`, `OBAVESTENJE_DODIR` for both prefixes) and the student manifest (`start_url` `../../student`, `id` stays `/`).
 - **Presentation review links by id:** `pregled-prezentacije.page` links to `/student/<id>...` without `PredmetiStudenta` (its lazy chunk has
-  ~75 B gzip left, see "Podaci o učenju", "Budgets"); the target page canonicalises to the code. The HTML material page does use the store:
+  ~75 B gzip left, see `docs/agenti/podaci-o-ucenju.md` ("Budgets")); the target page canonicalises to the code. The HTML material page does use the store:
   `e2e/lenji-pregled.spec.ts` adds `RAST_SIFRE_MATERIJALA` (3 800 B, 1 850 B gzip; measured 2026-12-16: 19 623 -> 23 385 B, 8 606 -> 10 376 B
   gzip), again a measured growth, not a reserve. The initial bundle stays under 800 000 B (799.4 kB).
 - **Teacher side** (`features/predmeti`): `PredmetInfo.sifra` (optional, nested subjects in other DTOs lack it), `CreatePredmetCmd.sifra`

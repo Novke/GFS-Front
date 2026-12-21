@@ -28,7 +28,7 @@ computed on the server; the front never builds dates of termini itself.
   list of periods (newest first, "Važi danas", Izmeni, "Kopiraj u novi" = `/raspored/novi?kopija=<id>`, Obriši with `ConfirmDialog`),
   `/raspored/novi` and `/raspored/:id` (`RasporedFormaPage`, typed form with a `FormArray` of lines, `unsavedChangesGuard`;
   dates through `MatDatepicker` (opens on a click in the field too, "Važi do" starts at the month of "Važi od") and times through
-  `MatTimepicker` (list 07:00-21:45 every 15 min, any other time can be typed), see "Date and time fields" under Design; a new
+  `MatTimepicker` (list 07:00-21:45 every 15 min, any other time can be typed), see `docs/agenti/dizajn-rute-i-csp.md` ("Date and time fields"); a new
   line copies subject, group and times of the last one; the copy keeps lines and threshold, drops ids and dates; the server
   re-checks everything and its 400 text goes to the banner, including the overlap rule: the same subject, group, weekday and
   start in another period with overlapping dates is a 400, so "Kopiraj u novi" with overlapping dates fails there). Editing a
@@ -80,7 +80,7 @@ online-only, the SW exists only for install and push.
   `../../`), both `id: "/"`, scope `../../` (relative, so any base href works), and `sw.js` (plain JS, **no `fetch` handler**:
   `skipWaiting` + `clients.claim`, `push` shows `{naslov, tekst, putanja, oznaka, vrsta?}` with the icon and badge (`vrsta` goes into the
   notification data), `notificationclick` focuses or opens `putanja` resolved against the scope and only inside it, else `nalog`, and for a
-  student notification also reports `OBAVESTENJE_DODIR` (see "Podaci o učenju"); every push also posts `{tip: 'gfs-obavestenje'}` to the open
+  student notification also reports `OBAVESTENJE_DODIR` (see `docs/agenti/podaci-o-ucenju.md`); every push also posts `{tip: 'gfs-obavestenje'}` to the open
   windows). The container `docker/nginx.conf` serves `sw.js` from its own `location = /assets/pwa/sw.js` with `Service-Worker-Allowed: /`,
   `no-store` and the same CSP line (so `e2e/csp.spec.ts` counts three CSP lines), the manifests through `location /` with the http-level
   `types { application/manifest+json webmanifest; }` (no extra regex location: `e2e/javne-putanje.spec.ts` allows only the long-cache regex);
@@ -89,7 +89,7 @@ online-only, the SW exists only for install and push.
   `userAgent`/`maxTouchPoints`/standalone: `instalirano | ponuda | ios-safari | ios-drugi | android | racunar`, table spec),
   `instalacija` (`PonudaInstalacije`: the `beforeinstallprompt` event is caught already in `index.html`, `window.__gfsPonudaInstalacije`,
   because it fires before Angular starts), `instalirana-aplikacija` (`uInstaliranojAplikaciji()`, the only standalone check, no imports,
-  also used by the learning-data code, see "Podaci o učenju"), `uputstvo-instalacije.component` (button or the iPhone three-step visual guide, manual "Nije tvoj
+  also used by the learning-data code, see `docs/agenti/podaci-o-ucenju.md`), `uputstvo-instalacije.component` (button or the iPhone three-step visual guide, manual "Nije tvoj
   telefon?"), `manifest` (`postaviManifest(document, 'student'|'nastavnik')`, sets `link#gfs-manifest`), `service-worker` (register once with
   scope = base href, `naPushPoruku`), `push-uredjaj` (`PushUredjaj` over a `PushApi`: state `ucitavanje | nepodrzano | samo-iz-aplikacije |
   blokirano | iskljuceno | ukljuceno | greska`; on load it re-syncs browser and server subscription silently and drops one made with an old

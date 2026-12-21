@@ -3,7 +3,7 @@ Pročitaj kad: podešavaš testove (Vitest/Playwright/MockApi/axe/javna-mreza), 
 
 GFS-Front is the teacher tool of Građevinski fakultet Subotica (lectures, homework, tests, grade proposals, live
 presentations "uživo") plus three public student areas (the intake form `upis`, the live student pages `uzivo` and the student
-account under `/student`, code folder `features/nalog`; see "Šifra predmeta i `/student`"). Teachers sign in at `/prijava` (see "Prijava"). The backend is `Novke/GFSSystem` (Spring Boot); deploy, staging and branching rules live in the
+account under `/student`, code folder `features/nalog`; see `docs/agenti/javne-rute-i-sifra.md`). Teachers sign in at `/prijava` (see `docs/agenti/prijava-i-moodle.md`). The backend is `Novke/GFSSystem` (Spring Boot); deploy, staging and branching rules live in the
 wrapper repo `Novke/GFS-deploy` (`CLAUDE.md`, `README.md`). This repo is **public**: no secrets, no real data.
 
 ## Stack
@@ -38,7 +38,7 @@ with your own proxy file (`--proxy-config`). CI (`.github/workflows/ci.yml`, job
 
 E2E (`e2e/`, Playwright + `@axe-core/playwright`): `playwright.config.ts` serves `dist/gfs-front/browser` with
 `e2e/staticki-server.ts` (SPA fallback, port 4300 or `E2E_PORT`; every response carries the container's CSP from `e2e/csp.ts`,
-so the whole suite runs under it, see "Markdown images and CSP") and every browser spec imports `test` from `e2e/fixture.ts`,
+so the whole suite runs under it, see `docs/agenti/dizajn-rute-i-csp.md`) and every browser spec imports `test` from `e2e/fixture.ts`,
 which installs `MockApi` (`e2e/mock-api.ts`, invented data in `e2e/fixtures/*.json`, state per test). A request the mock
 has no route for gets 404 **and fails the test**, so a new endpoint needs a mock route; so does an uncaught page error.
 `mock.na(...)` overrides one route, `mock.zadrzi(...)` holds a response until the test releases it (no fixed sleeps).
@@ -119,7 +119,7 @@ pattern; keep it when touching any of them:
 - Loading entity N waits until every session for N (any store instance) has drained: `core/state/registar-cuvanja.ts`
   (`RegistarCuvanja`, keys `test-N`, `domaci-N`, `predavanje-N`, and `prezentacija-N` for the uživo editor's
   `EditorStore`, which keeps its **own** request counter of the session, decremented unconditionally in `finalize`,
-  because the store's `uToku` is reset in `ucitaj` and the registry must not wait on it; see "Slide editor, part 4a").
+  because the store's `uToku` is reset in `ucitaj` and the registry must not wait on it; see `docs/agenti/uzivo-editor-osnove.md`).
 - Every queue job is wrapped in `bezPrekidaReda`: an exception thrown inside an error handler goes to `ErrorHandler`
   and does not kill the queue or stall the registry wait.
 - `core/state/nesacuvane-izmene.ts` (`NesacuvaneIzmene`) shows the browser's native "leave site?" prompt on close or

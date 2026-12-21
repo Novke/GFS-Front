@@ -8,7 +8,7 @@ Pročitaj kad: radiš na editoru platna (faza 4a: slojevi, oblici, slike, osobin
   (no browser, over `dist/`) checks it with the helpers of `e2e/chunkovi.ts` and records sizes as test annotations
   (`velicina`): the initial closure (scripts and `modulepreload` of `index.html`, everything they import statically, plus
   the global stylesheet once) has no editor string from `e2e/nizovi-editora.ts` and stays <= 800 000 B (`BUDZET_POCETNO`,
-raised by 5 kB for the teacher session, see "Prijava", and to 800 000 B for release tracking, see "Releases and stale tabs"); the editor page
+raised by 5 kB for the teacher session, see `docs/agenti/prijava-i-moodle.md`, and to 800 000 B for release tracking, see `docs/agenti/dizajn-rute-i-csp.md`); the editor page
   file (contains `uz-ed-zaglavlje`) <= 215 000 B; the editor's own closure (its closure minus initial and page closure)
   <= 450 000 B and <= 140 000 B gzip since 4b (it carries ProseMirror, the text editor of F12; 4a alone was
   <= 160 000 B). Public routes load none of it (`e2e/javna-mreza.ts` also checks every JS body for those strings).

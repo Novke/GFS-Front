@@ -43,7 +43,7 @@ Pročitaj kad: menjaš uvoz iz PowerPointa (faza 2, uvoz-pptx), uvoz iz PDF-a (f
   `PDFWorker` per port, so the dialog serializes shutdowns per tab (`gasenje`, at most 5 s per document, also for a document
   abandoned while it is still being read). `@napi-rs/canvas` comes in as an **optional** Node-only dependency of `pdfjs-dist`
   (no install scripts, never bundled: `browser: { canvas: false }`); do not drop it with `npm ci --omit=optional`, which would
-  also drop esbuild's platform packages. The container's CSP (since MCP A1, "Markdown images and CSP") limits only `img-src` and
+  also drop esbuild's platform packages. The container's CSP (since MCP A1, see `docs/agenti/dizajn-rute-i-csp.md`) limits only `img-src` and
   `connect-src` (`'self'` is all pdf.js needs there); if `script-src` or `default-src` is ever restricted, PDF import also needs
   `worker-src 'self'` and `script-src 'self' 'wasm-unsafe-eval'`. E2E: synthetic PDFs from `e2e/fixtures/pdf-fabrika.ts`
   (no library: coloured rectangle and Helvetica "Strana N" per page; `zakljucanPdf` has an R2 `/Encrypt` whose `/U` does not
