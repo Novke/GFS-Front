@@ -34,7 +34,7 @@ const KLJUC = (g: string | null, z: ZadatakIzbora) => `${g ?? '-'}:${z.stavkaId}
     } @else if (!menja()) {
       <p class="napomena">Test je počeo: izvučeni zadaci se više ne menjaju.</p>
     }
-    @for (g of t.izbor ?? []; track g.grupaTesta ?? '-') {
+    @for (g of t.fajl ? [] : t.izbor; track g.grupaTesta ?? '-') {
       <section class="grupa" [attr.data-grupa-testa]="g.grupaTesta ?? 'sve'">
         <h2>{{ g.grupaTesta ? 'Grupa ' + g.grupaTesta : 'Varijante po mestima' }} <span class="tiho">· {{ g.studenata }} studenata</span></h2>
         <div class="zadaci">

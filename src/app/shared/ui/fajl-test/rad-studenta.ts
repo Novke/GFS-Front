@@ -76,7 +76,7 @@ export class RadStudenta {
   /** Adresa je uvek naš `blob:` sa nametnutim tipom PDF, pa sadržaj fajla ne može da se otvori kao HTML. */
   protected readonly pdf = computed(() => {
     const a = this.adresaPdf();
-    return a ? this.sanitizer.bypassSecurityTrustResourceUrl(a) : null;
+    return a ? this.sanitizer.bypassSecurityTrustResourceUrl(`${a}#navpanes=0&view=FitH`) : null;
   });
   private zahtev?: Subscription;
 

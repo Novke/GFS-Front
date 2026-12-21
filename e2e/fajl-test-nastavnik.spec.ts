@@ -35,9 +35,12 @@ test.describe('test sa fajlom: nastavnik', () => {
   test('zadaci: spisak, uvoz sa izveštajem, detalj i proba provere', async ({ page, mock }) => {
     test.slow();
     new MockFajlTest(mock);
-    await page.goto('testovi/fajl-zadaci?predmet=1');
+    await page.goto('testovi/fajl-zadaci');
     await expect(page.locator('[data-fajl-zadatak]')).toHaveCount(1);
     await bezOzbiljnihKrsenja(page);
+    await page.locator('[data-filter-predmet]').selectOption('1');
+    await expect(page).toHaveURL(/predmet=1$/);
+    await expect(page.locator('[data-fajl-zadatak]')).toHaveCount(1);
     await page.locator('[data-uvezi-zadatak]').click();
     await page.locator('[data-uvezi]').click();
     await expect(page.getByText('Izaberi definiciju.')).toBeVisible();
@@ -86,7 +89,7 @@ test.describe('test sa fajlom: nastavnik', () => {
     await page.goto(`testovi/${f.testId}?tab=uzivo`);
     const red = page.locator('tr', { has: page.locator('[data-pecat]') });
     await expect(red.locator('[data-tok-fajla]')).toContainText(/preuzeo 10:03 · otpremio \d\d:\d\d/);
-    await expect(red.locator('[data-pecat]')).toHaveText('⚠ tuđ fajl');
+    await expect(red.locator('[data-pecat]')).toHaveText('⚠ razmena fajla');
     await expect(page.getByRole('button', { name: /Izlazili/ })).toHaveCount(0);
     await bezOzbiljnihKrsenja(page);
 
@@ -124,6 +127,8 @@ test.describe('test sa fajlom: nastavnik', () => {
     await page.locator(`[data-red="${ja.primerakId}"]`).click();
     await expect(page).toHaveURL(new RegExp(`rad=${ja.primerakId}`));
     await expect(page.locator('[data-metapodaci]')).toContainText('uređivan 37 min');
+    await page.reload();
+    await expect(page.locator('[data-metapodaci]')).toBeVisible();
     const prvi = page.locator('[data-zahtev="1"]');
     await expect(prvi.locator('[data-zalba]')).toContainText('Font je svuda isti');
     await expect(page.locator('app-dokument-prikaz iframe').contentFrame().locator('.docx').first()).toBeVisible();

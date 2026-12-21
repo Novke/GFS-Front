@@ -34,7 +34,7 @@ describe('pravila testa sa fajlom (nastavnik)', () => {
     expect(tokFajla({ preuzet: null, otpremljeno: null, brojOtpremanja: 0 })).toBe('nije preuzeo');
     expect(tokFajla({ preuzet: '2026-12-22T10:03:00', otpremljeno: '2026-12-22T10:41:05', brojOtpremanja: 3 })).toBe('preuzeo 10:03 · otpremio 10:41 (×3)');
     expect(oznakePecata({ pecat: 'SVOJ', pokusajTudjeg: false })).toEqual([]);
-    expect(oznakePecata({ pecat: 'BEZ_PECATA', pokusajTudjeg: true })).toEqual(['tuđ fajl', 'bez pečata']);
+    expect(oznakePecata({ pecat: 'BEZ_PECATA', pokusajTudjeg: true })).toEqual(['razmena fajla', 'bez pečata']);
   });
 
   it('greška provere je oznaka dok nema ručnih poena; filteri i redosled po prezimenu', () => {

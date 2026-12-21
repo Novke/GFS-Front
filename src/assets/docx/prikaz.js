@@ -18,12 +18,26 @@
     if (strana > 0 && sirina > 0) papir.style.zoom = String(Math.min(1, Math.max(0.2, sirina / strana)));
   }
 
+  /**
+   * Slika ispred ili iza teksta (`wrapNone`): `docx-preview` joj ostavi mesto u redu, pa pukne pasus i slika ode udesno. Kao u Wordu, slika se
+   * meri od svog pasusa i ne pomera tekst.
+   */
+  function oslobodiSlike() {
+    for (const d of papir.querySelectorAll('p div')) {
+      const pasus = d.closest('p');
+      if (d.style.width !== '0px' || d.style.height !== '0px' || !pasus) continue;
+      d.style.position = 'absolute';
+      if (!pasus.style.position) pasus.style.position = 'relative';
+    }
+  }
+
   async function crtaj(sadrzaj) {
     try {
       await window.docx.renderAsync(sadrzaj, papir, document.getElementById('stil'), {
         className: 'docx', inWrapper: false, ignoreFonts: true, breakPages: true, ignoreLastRenderedPageBreak: false,
         useBase64URL: true, renderAltChunks: false, renderChanges: false, renderComments: false,
       });
+      oslobodiSlike();
       uklopi();
       let sirina = window.innerWidth;
       window.addEventListener('resize', () => {

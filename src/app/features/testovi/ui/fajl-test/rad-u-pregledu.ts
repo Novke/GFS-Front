@@ -30,7 +30,7 @@ import { RadnjeFajla } from './radnje-fajla';
         <h2 tabindex="-1" data-rad-ime>{{ ime(p.student) }} <span class="tiho">{{ p.student.indeks }}/{{ p.student.godina }}</span></h2>
         <strong class="zbir" data-rad-zbir>{{ p.stanje === 'PREDAO' ? poeni(zbir()) : '—' }} / {{ poeni(max()) }}</strong>
         @for (o of pecat(); track o) { <span class="znak" data-pecat>⚠ {{ o }}</span> }
-        @if (p.pecatTudji.length) { <span class="znak">pečat: {{ tudji() }}</span> }
+        @if (p.pecatTudji.length) { <span class="znak">veza sa fajlom: {{ tudji() }}</span> }
       </header>
       @if (greskaRadnje(); as g) { <p class="greska" role="alert" data-rad-radnja-greska>{{ g }}</p> }
       <div class="dvoje">

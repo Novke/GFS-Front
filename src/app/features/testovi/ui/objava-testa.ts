@@ -26,7 +26,8 @@ import { vremeIzIso } from '../data-access/online.pravila';
         @if (objavljeno(); as o) {
           <strong>Rezultati su objavljeni</strong> {{ kada(o) }}@if (online() && !saFajlom()) { · {{ tacni() ? 'sa tačnim odgovorima' : 'bez tačnih odgovora' }} }
         } @else {
-          <strong>Rezultati nisu objavljeni.</strong> Studenti ih ne vide dok ih ne objaviš.
+          <strong>Rezultati nisu objavljeni.</strong> {{ saFajlom() && odmah()
+            ? 'Student odmah posle predaje vidi privremen zbir, a konačan kad objaviš.' : 'Studenti ih ne vide dok ih ne objaviš.' }}
         }
       </p>
       <div class="akcije">
@@ -57,6 +58,8 @@ export class ObjavaTesta {
   readonly online = input(false);
   /** Test sa fajlom nema tačne odgovore za prikaz (spec 8.4). */
   readonly saFajlom = input(false);
+  /** Podešavanje „Poeni: odmah po predaji“. */
+  readonly odmah = input(false);
   readonly objavljeno = input<string | null>(null);
   readonly tacni = input(false);
   readonly promena = output<void>();

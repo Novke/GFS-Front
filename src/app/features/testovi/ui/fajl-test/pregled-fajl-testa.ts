@@ -13,7 +13,7 @@ import { ErrorPanel, SkeletonRows } from '../../../../shared/ui/list-states';
 import { sRecju } from '../../../../shared/util/mnozina';
 import { FajlTestApi } from '../../data-access/fajl-test/fajl-test.api';
 import { CelijaPregleda, FajlOnlineTesta, PregledFajlTesta, StudentPregleda } from '../../data-access/fajl-test/fajl-test.models';
-import { NacrtOcene, filtrirani, imaPregled, imePrezime, oznakeReda, razlogGreske, sledecaZalba } from '../../data-access/fajl-test/fajl-test.pravila';
+import { NacrtOcene, filtrirani, imaPregled, imePrezime, nepotpunZbir, oznakeReda, razlogGreske, sledecaZalba } from '../../data-access/fajl-test/fajl-test.pravila';
 import { OceniPonovoDialog } from './oceni-ponovo.dialog';
 import { PoZahtevu } from './po-zahtevu';
 import { RadUPregledu } from './rad-u-pregledu';
@@ -71,7 +71,7 @@ import { RadUPregledu } from './rad-u-pregledu';
                     @let c = celija(s, z.rb);
                     <td>@if (c && ima(s)) { <span class="celija" [class]="ton(c, z.maxPoena)">{{ vazeci(c) === null ? '?' : poeni(vazeci(c)) }}@if (c.rucniPoeni !== null) {<span title="ručni poeni">*<span class="sr"> ručno</span></span>}</span> } @else { — }</td>
                   }
-                  <td class="zbir">{{ ima(s) ? poeni(s.poeni) : '—' }}@if (ima(s) && s.privremeno) { <span class="tiho razdvojen">privremeno</span> }</td>
+                  <td class="zbir">{{ ima(s) ? poeni(s.poeni) : '—' }}@if (ima(s) && nepotpun(s)) { <span class="tiho razdvojen">nepotpuno</span> }</td>
                   <td>@for (o of oznake(s); track o) { <span class="znak">⚠ {{ o }}</span> } @empty { @if (s.stanje !== 'PREDAO') { <span class="tiho">nije predao</span> } }</td>
                   <td>@if (s.zalbeOtvorene) { <strong class="ima">{{ s.zalbeOtvorene }}</strong> } @else { 0 }</td>
                 </tr>
@@ -150,6 +150,7 @@ export class PregledFajlTestaComponent {
   protected readonly vazeci = vazeciPoeni;
   protected readonly oznake = oznakeReda;
   protected readonly ima = imaPregled;
+  protected readonly nepotpun = nepotpunZbir;
   private zahtevPregleda?: Subscription;
 
   constructor() {

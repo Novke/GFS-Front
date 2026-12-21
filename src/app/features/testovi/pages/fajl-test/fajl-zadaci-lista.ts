@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, forkJoin, map } from 'rxjs';
 
 import { JE_ID } from '../../../../core/route-matchers';
 import { ReferenceStore } from '../../../../core/state/reference.store';
@@ -32,7 +32,7 @@ import { formatPoena } from '../../data-access/online.pravila';
         @for (p of reference.predmeti(); track p.id) { <option [value]="p.id" [selected]="p.id === predmetId()">{{ p.naziv }}</option> }
       </select>
     </label>
-    @if (greska(); as g) {
+    @if (greska() ?? greskaPredmeta(); as g) {
       <app-error-panel naslov="Zadaci nisu učitani." [poruka]="g" (ponovo)="ucitaj()" />
     } @else if (zadaci(); as lista) {
       @if (!lista.length) {
@@ -76,11 +76,13 @@ export class FajlZadaciLista implements OnInit {
   protected readonly zadaci = signal<FajlZadatakInfo[] | null>(null);
   protected readonly greska = signal<string | null>(null);
   protected readonly poeni = formatPoena;
+  /** Bez spiska predmeta nema ni upita za sve predmete. */
+  protected readonly greskaPredmeta = computed(() => (this.predmetId() === null && !this.reference.predmeti().length ? this.reference.greska() : null));
   private zahtev?: Subscription;
 
   constructor() {
     effect(() => {
-      this.predmetId();
+      if (this.predmetId() === null && !this.reference.predmeti().length) return;
       untracked(() => this.ucitaj());
     });
     inject(DestroyRef).onDestroy(() => this.zahtev?.unsubscribe());
@@ -91,10 +93,17 @@ export class FajlZadaciLista implements OnInit {
   }
 
   protected ucitaj(): void {
+    if (this.greskaPredmeta()) {
+      this.reference.ucitaj();
+      return;
+    }
     this.zahtev?.unsubscribe();
     this.zadaci.set(null);
     this.greska.set(null);
-    this.zahtev = this.api.zadaci(this.predmetId(), { tiho: true }).subscribe({
+    // server traži predmet, pa „Svi predmeti“ znači jedan upit po predmetu
+    const id = this.predmetId();
+    const predmeti = id === null ? this.reference.predmeti().map(p => p.id) : [id];
+    this.zahtev = forkJoin(predmeti.map(p => this.api.zadaci(p, { tiho: true }))).pipe(map(l => l.flat())).subscribe({
       next: l => this.zadaci.set([...l].sort((a, b) => Number(a.arhiviran) - Number(b.arhiviran))),
       error: (e: unknown) => this.greska.set(razlogGreske(e)),
     });

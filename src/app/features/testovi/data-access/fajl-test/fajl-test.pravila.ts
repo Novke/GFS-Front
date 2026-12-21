@@ -28,10 +28,13 @@ export function tokFajla(f: Pick<FajlStudentaKonzole, 'preuzet' | 'otpremljeno' 
   return delovi.join(' · ') || 'nije preuzeo';
 }
 
-/** Crvene oznake pečata; uredan fajl (`SVOJ`) nema nijednu. */
+/**
+ * Crvene oznake pečata; uredan fajl (`SVOJ`) nema nijednu. `pokusajTudjeg` server daje i onome ko je otpremio tuđ fajl i onome čiji je fajl,
+ * pa natpis ne sme da okrivi jednog od njih.
+ */
 export function oznakePecata(f: Pick<FajlStudentaKonzole, 'pecat' | 'pokusajTudjeg'>): string[] {
   return [
-    f.pokusajTudjeg ? 'tuđ fajl' : null,
+    f.pokusajTudjeg ? 'razmena fajla' : null,
     f.pecat === 'MESANO' ? 'i tuđi pečat u fajlu' : null,
     f.pecat === 'BEZ_PECATA' ? 'bez pečata' : null,
   ].filter((x): x is string => x !== null);
@@ -61,6 +64,11 @@ export function filtrirani(p: PregledFajlTesta, f: FilterPregleda): StudentPregl
 /** Pregledan je tek predat rad; pre toga zahtevi nemaju šta da pokažu. */
 export function imaPregled(s: StudentPregleda): boolean {
   return s.stanje === 'PREDAO' && s.zahtevi.length > 0;
+}
+
+/** Neki zahtev nema ni automatske ni ručne poene, pa zbir nije potpun. */
+export function nepotpunZbir(s: StudentPregleda): boolean {
+  return s.zahtevi.some(z => vazeciPoeni(z) === null);
 }
 
 /** Sledeći primerak sa nerešenom žalbom posle datog, ukrug. */

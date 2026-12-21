@@ -6,7 +6,7 @@ import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, filter, map, switchMap } from 'rxjs';
 
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
@@ -18,7 +18,7 @@ import { FajlTestApi } from '../data-access/fajl-test/fajl-test.api';
 import { BezPecata } from '../data-access/fajl-test/fajl-test.models';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { OnlineTest, PodesavanjaTesta } from '../data-access/online.models';
-import { NAZIV_REZIMA, NAZIV_STANJA, TabOnline, formatPoena, podrazumevaniTab, vremeIzIso } from '../data-access/online.pravila';
+import { NAZIV_REZIMA, NAZIV_STANJA, TabOnline, formatPoena, podrazumevaniTab, tabIzUpita, vremeIzIso } from '../data-access/online.pravila';
 import { PregledFajlTestaComponent } from './fajl-test/pregled-fajl-testa';
 import { ObjavaTesta } from './objava-testa';
 import { OnlineKonzola } from './online-konzola';
@@ -112,14 +112,14 @@ const TABOVI_FAJLA: typeof TABOVI = [TABOVI[0], TABOVI[1], { id: 'pregled', nazi
       }
 
       @if (t.stanje === 'ZAVRSEN') {
-        <app-objava-testa [testId]="t.testId" [online]="true" [saFajlom]="!!t.fajl" [objavljeno]="t.objavljeno" [tacni]="t.objavaTacni"
+        <app-objava-testa [testId]="t.testId" [online]="true" [saFajlom]="!!t.fajl" [odmah]="t.prikazPoena === 'ODMAH'" [objavljeno]="t.objavljeno" [tacni]="t.objavaTacni"
                           (promena)="ucitaj()" />
       }
 
       <nav class="tabovi" aria-label="Delovi testa">
         @for (tb of tabovi(); track tb.id) {
           <button type="button" class="tab" [class.aktivan]="tab() === tb.id" [attr.aria-current]="tab() === tb.id ? 'page' : null"
-                  [attr.data-tab]="tb.id" (click)="izabranTab.set(tb.id)">{{ tb.naziv }}</button>
+                  [attr.data-tab]="tb.id" (click)="izaberiTab(tb.id)">{{ tb.naziv }}</button>
         }
       </nav>
 
@@ -178,6 +178,7 @@ export class OnlineTestPrikaz {
   private readonly dialog = inject(MatDialog);
   private readonly radnje = inject(RadnjeTesta);
   private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
 
   protected readonly tabovi = computed(() => (this.test()?.fajl ? TABOVI_FAJLA : TABOVI));
   /** Telefon nastavnika (isti prag kao meni reda u konzoli): na „Uživo“ spisak ide prvi, podešavanja skupljena ispod (N5). */
@@ -188,8 +189,10 @@ export class OnlineTestPrikaz {
   protected readonly greska = signal<string | null>(null);
   protected readonly radi = signal(false);
   protected ulazniKod = false;
-  protected readonly izabranTab = signal<TabOnline | null>(null);
-  protected readonly tab = computed<TabOnline>(() => this.izabranTab() ?? podrazumevaniTab(this.test()?.stanje ?? 'PRIPREMA', !!this.test()?.fajl));
+  /** Izabran tab stoji u adresi (`?tab=`), pa osvežavanje strane i veza ka radu studenta otvaraju isto mesto. */
+  protected readonly izabranTab = signal<TabOnline | null>(tabIzUpita(this.ruta.snapshot.queryParamMap.get('tab')));
+  protected readonly tab = computed<TabOnline>(() => this.tabovi().find(t => t.id === this.izabranTab())?.id
+    ?? podrazumevaniTab(this.test()?.stanje ?? 'PRIPREMA', !!this.test()?.fajl));
   protected readonly nazivStanja = computed(() => NAZIV_STANJA[this.test()?.stanje ?? 'PRIPREMA']);
   protected readonly opis = computed(() => {
     const t = this.test();
@@ -221,13 +224,18 @@ export class OnlineTestPrikaz {
     });
   }
 
+  protected izaberiTab(tab: TabOnline | null): void {
+    this.izabranTab.set(tab);
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { tab }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   private akcija(o: Observable<OnlineTest>): void {
     this.radi.set(true);
     o.subscribe({
       next: t => {
         this.test.set(t);
         this.radi.set(false);
-        this.izabranTab.set(null);
+        this.izaberiTab(null);
       },
       error: () => this.radi.set(false),
     });

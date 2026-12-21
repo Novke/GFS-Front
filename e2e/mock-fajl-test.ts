@@ -319,7 +319,8 @@ export class MockFajlTest {
       return ponovo('online');
     });
     // zadaci sa fajlom
-    this.mock.na('GET', 'fajl-zadaci', z => ok(this.zadaci.filter(x => !z.query.get('predmetId') || x.predmetId === Number(z.query.get('predmetId')))));
+    this.mock.na('GET', 'fajl-zadaci', z => (z.query.get('predmetId') ? ok(this.zadaci.filter(x => x.predmetId === Number(z.query.get('predmetId'))))
+      : greska(400, 'Nedostaje parametar predmetId.')));
     this.mock.na('GET', 'fajl-zadaci/:id', (_z, p) => {
       const x = this.zadaci.find(y => y.id === Number(p['id']));
       return x ? ok(x) : greska(404, 'Nije pronađeno.');
