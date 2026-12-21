@@ -21,7 +21,8 @@ export interface ZahtevNalaza {
   naziv: string;
   opis: string | null;
   maxPoena: number;
-  stanje: StanjeZahteva;
+  /** `null` dok rad nije predat. */
+  stanje: StanjeZahteva | null;
   udeo: number | null;
   poeni: number | null;
   stavke: StavkaNalaza[];

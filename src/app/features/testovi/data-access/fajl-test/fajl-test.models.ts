@@ -77,7 +77,7 @@ export interface FajlStudentaKonzole {
   bezPecataDozvoljeno: boolean;
 }
 
-export interface CelijaPregleda { rb: number; stanje: StanjeZahteva; udeo: number | null; poeni: number | null; rucniPoeni: number | null; }
+export interface CelijaPregleda { rb: number; stanje: StanjeZahteva | null; udeo: number | null; poeni: number | null; rucniPoeni: number | null; }
 
 export interface StudentPregleda {
   primerakId: number;

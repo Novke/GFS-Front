@@ -135,7 +135,7 @@ export class MockFajlTest {
     };
     return {
       naziv: 'Probni test', uputstvo: 'Napravi od fajla **uredan rad**.\n\n- Čuvaj često (Ctrl + S).\n- <script>alert(1)</script>Radiš sam.',
-      zahtevi: ZAHTEVI.map(({ provera: _provera, ...z }) => z), traziPdf: this.traziPdf, maxVelicina: 10 * 1024 * 1024, preuzet: p.preuzet,
+      zahtevi: ZAHTEVI.map(z => ({ rb: z.rb, naziv: z.naziv, opis: z.opis, poeni: z.poeni, zvezdica: z.zvezdica })), traziPdf: this.traziPdf, maxVelicina: 10 * 1024 * 1024, preuzet: p.preuzet,
       docx: f('DOCX'), pdf: f('PDF'),
     };
   }
@@ -143,7 +143,7 @@ export class MockFajlTest {
   private rezultat(osnova: Record<string, unknown>): unknown {
     const p = this.moj();
     const zahtevi: ZahtevRezultata[] = this.zahteviVidljivi ? p.zahtevi.map(z => ({
-      rb: z.rb, naziv: z.naziv, opis: z.opis ?? '', maxPoena: z.maxPoena, stanje: z.stanje, udeo: z.udeo, poeni: vazeci(z),
+      rb: z.rb, naziv: z.naziv, opis: z.opis ?? '', maxPoena: z.maxPoena, stanje: z.stanje!, udeo: z.udeo, poeni: vazeci(z),
       stavke: z.stavke.map(s => ({ naziv: s.naziv, udeo: s.udeo, nadjeno: s.nadjeno, primeri: s.primeri })), napomena: z.napomena,
       zalba: z.zalba && { ...z.zalba, id: undefined }, mozeZalba: !z.zalba,
     })) : [];
@@ -222,7 +222,7 @@ export class MockFajlTest {
     const t = this.mock.online.testovi.get(this.testId)!;
     const studenti = t.primerci.map(q => {
       const p = this.primerci.get(q.primerakId)!;
-      const zahtevi = p.zahtevi.length ? p.zahtevi : ZAHTEVI.map(z => ({ rb: z.rb, stanje: 'NEMA_FAJLA' as const, udeo: 0, poeni: 0, rucniPoeni: null, zalba: null }));
+      const zahtevi = p.zahtevi.length ? p.zahtevi : ZAHTEVI.map(z => ({ rb: z.rb, stanje: null, udeo: null, poeni: null, rucniPoeni: null, zalba: null }));
       return {
         primerakId: q.primerakId, student: this.osoba(q.primerakId), stanje: q.stanje, identitetPotvrdjen: true,
         poeni: q.stanje === 'PREDAO' ? zahtevi.reduce((s, z) => s + (vazeci(z) ?? 0), 0) : null, privremeno: zahtevi.some(z => vazeci(z) === null),

@@ -14,9 +14,12 @@ import { ErrorPanel, SkeletonRows } from '../../../shared/ui/list-states';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { StatusChip } from '../../../shared/ui/status-chip';
 import { formatDatum } from '../../../shared/util/datum.pipe';
+import { FajlTestApi } from '../data-access/fajl-test/fajl-test.api';
+import { BezPecata } from '../data-access/fajl-test/fajl-test.models';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { OnlineTest, PodesavanjaTesta } from '../data-access/online.models';
 import { NAZIV_REZIMA, NAZIV_STANJA, TabOnline, formatPoena, podrazumevaniTab, vremeIzIso } from '../data-access/online.pravila';
+import { PregledFajlTestaComponent } from './fajl-test/pregled-fajl-testa';
 import { ObjavaTesta } from './objava-testa';
 import { OnlineKonzola } from './online-konzola';
 import { OnlineOdgovori } from './online-odgovori';
@@ -35,6 +38,9 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
   { id: 'zadaci', naziv: 'Po zadacima' },
 ];
 
+/** Test sa fajlom (spec 8.4): umesto rezultata po zadacima iz banke ima pregled po zahtevima. */
+const TABOVI_FAJLA: typeof TABOVI = [TABOVI[0], TABOVI[1], { id: 'pregled', naziv: 'Pregled' }];
+
 /**
  * Online test na `/testovi/:id` (plan 6, spec 7-14): zaglavlje sa stanjem i dugmadima toka (Otvori ulaz [ulazni kod], Pokreni,
  * Završi smenu, Završi evidentiranje, objava) i četiri taba: **Priprema** (izvučeno po grupi), **Uživo** (konzola na 3 s),
@@ -46,14 +52,14 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
   selector: 'app-online-test',
   imports: [
     ErrorPanel, FormsModule, MatButton, MatCheckbox, MatIcon, ObjavaTesta, OnlineKonzola, OnlineOdgovori, OnlinePriprema,
-    OnlineRezultati, PageHeader, PodesavanjaTestaComponent, RouterLink, SkeletonRows, StatusChip,
+    OnlineRezultati, PageHeader, PodesavanjaTestaComponent, PregledFajlTestaComponent, RouterLink, SkeletonRows, StatusChip,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (test(); as t) {
       <app-page-header [naslov]="t.tipTesta + ' · ' + datum(t.datum)" [podnaslov]="t.predmet + ' · ' + t.grupa + ' · ' + opis()">
         <div kontekst class="kontekst">
-          <app-status-chip tekst="Online" ton="info" />
+          <app-status-chip [tekst]="t.fajl ? 'Sa fajlom' : 'Online'" ton="info" />
           <app-status-chip [tekst]="nazivStanja()" [ton]="t.stanje === 'U_TOKU' ? 'uToku' : t.stanje === 'ZAVRSEN' ? 'ok' : 'neutral'" data-stanje />
           @if (t.pregledan) { <app-status-chip tekst="Evidentiran" ton="ok" /> }
           @if (t.smena.ulazniKod; as kod) { <span class="kod" data-ulazni-kod>Ulazni kod: <strong>{{ kod }}</strong></span> }
@@ -106,12 +112,12 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
       }
 
       @if (t.stanje === 'ZAVRSEN') {
-        <app-objava-testa [testId]="t.testId" [online]="true" [objavljeno]="t.objavljeno" [tacni]="t.objavaTacni"
+        <app-objava-testa [testId]="t.testId" [online]="true" [saFajlom]="!!t.fajl" [objavljeno]="t.objavljeno" [tacni]="t.objavaTacni"
                           (promena)="ucitaj()" />
       }
 
       <nav class="tabovi" aria-label="Delovi testa">
-        @for (tb of tabovi; track tb.id) {
+        @for (tb of tabovi(); track tb.id) {
           <button type="button" class="tab" [class.aktivan]="tab() === tb.id" [attr.aria-current]="tab() === tb.id ? 'page' : null"
                   [attr.data-tab]="tb.id" (click)="izabranTab.set(tb.id)">{{ tb.naziv }}</button>
         }
@@ -124,7 +130,8 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
       @switch (tab()) {
         @case ('priprema') { <app-online-priprema [test]="t" (promena)="test.set($event)" /> }
         @case ('uzivo') {
-          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" [naziv]="t.tipTesta + ' · ' + t.predmet + ' · ' + t.grupa" (promenaStanja)="ucitaj()" />
+          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" [naziv]="t.tipTesta + ' · ' + t.predmet + ' · ' + t.grupa" (promenaStanja)="ucitaj()"
+                              [bezPecata]="t.fajl?.bezPecata ?? null" (promenaPecata)="promeniPecat($event)" />
           @if (usko()) {
             <!-- telefon nastavnika (N5): spisak sa „Potvrdi“ prvi, podešavanja ispod i skupljena -->
             <details class="podesavanja-usko" data-podesavanja-sklopljena>
@@ -134,6 +141,7 @@ const TABOVI: { id: TabOnline; naziv: string }[] = [
           }
         }
         @case ('studenti') { <app-online-rezultati [test]="t" /> }
+        @case ('pregled') { @if (t.fajl; as f) { @defer (on immediate) { <app-pregled-fajl-testa [testId]="t.testId" [fajl]="f" [evidentiran]="t.pregledan" (promena)="ucitaj()" /> } @placeholder { <app-skeleton-rows [redovi]="6" /> } } }
         @case ('zadaci') { <app-online-odgovori [testId]="t.testId" /> }
       }
     } @else if (greska(); as g) {
@@ -166,11 +174,12 @@ export class OnlineTestPrikaz {
   readonly testId = input.required<number>();
 
   private readonly api = inject(OnlineTestoviApi);
+  private readonly fajlApi = inject(FajlTestApi);
   private readonly dialog = inject(MatDialog);
   private readonly radnje = inject(RadnjeTesta);
   private readonly router = inject(Router);
 
-  protected readonly tabovi = TABOVI;
+  protected readonly tabovi = computed(() => (this.test()?.fajl ? TABOVI_FAJLA : TABOVI));
   /** Telefon nastavnika (isti prag kao meni reda u konzoli): na „Uživo“ spisak ide prvi, podešavanja skupljena ispod (N5). */
   protected readonly usko = toSignal(inject(BreakpointObserver).observe(USKO).pipe(map(r => r.matches)), {
     initialValue: typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(USKO).matches,
@@ -180,14 +189,15 @@ export class OnlineTestPrikaz {
   protected readonly radi = signal(false);
   protected ulazniKod = false;
   protected readonly izabranTab = signal<TabOnline | null>(null);
-  protected readonly tab = computed<TabOnline>(() => this.izabranTab() ?? podrazumevaniTab(this.test()?.stanje ?? 'PRIPREMA'));
+  protected readonly tab = computed<TabOnline>(() => this.izabranTab() ?? podrazumevaniTab(this.test()?.stanje ?? 'PRIPREMA', !!this.test()?.fajl));
   protected readonly nazivStanja = computed(() => NAZIV_STANJA[this.test()?.stanje ?? 'PRIPREMA']);
   protected readonly opis = computed(() => {
     const t = this.test();
     if (!t) return '';
     const raspodela = t.rezim === 'GRUPE' ? `${t.brojGrupa} ${t.brojGrupa === 1 ? 'grupa' : 'grupe'}` : NAZIV_REZIMA.POJEDINACNO.toLowerCase();
+    const sredina = t.fajl ? '' : ` · ${raspodela}`;
     const pocetak = t.smena.pokrenuta ? ` · počeo u ${vremeIzIso(t.smena.pokrenuta)}` : '';
-    return `${t.trajanjeMin} min od ulaska · ${formatPoena(t.maxPoena)} poena · ${raspodela} · ${t.studenti} studenata${pocetak}`;
+    return `${t.trajanjeMin} min od ulaska · ${formatPoena(t.maxPoena)} poena${sredina} · ${t.studenti} studenata${pocetak}`;
   });
   protected readonly datum = formatDatum;
   private zahtev?: Subscription;
@@ -238,7 +248,9 @@ export class OnlineTestPrikaz {
   protected zavrsiEvidentiranje(): void {
     ConfirmDialog.otvori(this.dialog, {
       naslov: 'Završiti evidentiranje?',
-      tekst: this.test()?.potvrdaIdentiteta
+      tekst: this.test()?.fajl
+        ? 'Poeni ulaze u ocenjivanje i žalbe se više ne primaju. Sve žalbe moraju biti rešene, a zahtevi bez automatske ocene imati ručne poene.'
+        : this.test()?.potvrdaIdentiteta
         ? 'Poeni ulaze u ocenjivanje. Ručno pregledani zadaci moraju imati poene, a svi predati primerci potvrđen indeks.'
         : 'Poeni ulaze u ocenjivanje. Ručno pregledani zadaci moraju imati poene.',
       potvrdi: 'Završi evidentiranje',
@@ -253,6 +265,14 @@ export class OnlineTestPrikaz {
 
   protected podesavanja(t: OnlineTest): PodesavanjaTesta {
     return { samoRacunar: t.samoRacunar, potvrdaIdentiteta: t.potvrdaIdentiteta, prikazPoena: t.prikazPoena, prikazNetacnih: t.prikazNetacnih };
+  }
+
+  protected promeniPecat(bezPecata: BezPecata): void {
+    this.radi.set(true);
+    this.fajlApi.podesavanja(this.testId(), bezPecata).subscribe({
+      next: t => { this.test.set(t); this.radi.set(false); },
+      error: () => { this.radi.set(false); this.ucitaj(); },
+    });
   }
 
   /** Podešavanja važe odmah (i posle testa); greška ide u traku poruka, a prikaz ostaje na vrednosti servera. */

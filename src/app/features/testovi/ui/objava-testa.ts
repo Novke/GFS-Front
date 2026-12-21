@@ -24,13 +24,13 @@ import { vremeIzIso } from '../data-access/online.pravila';
     <section class="objava" [class.objavljeno]="!!objavljeno()" data-objava>
       <p class="stanje">
         @if (objavljeno(); as o) {
-          <strong>Rezultati su objavljeni</strong> {{ kada(o) }}@if (online()) { · {{ tacni() ? 'sa tačnim odgovorima' : 'bez tačnih odgovora' }} }
+          <strong>Rezultati su objavljeni</strong> {{ kada(o) }}@if (online() && !saFajlom()) { · {{ tacni() ? 'sa tačnim odgovorima' : 'bez tačnih odgovora' }} }
         } @else {
           <strong>Rezultati nisu objavljeni.</strong> Studenti ih ne vide dok ih ne objaviš.
         }
       </p>
       <div class="akcije">
-        @if (online()) {
+        @if (online() && !saFajlom()) {
           <mat-checkbox [(ngModel)]="saTacnim" data-tacni>Pokaži tačne odgovore</mat-checkbox>
         }
         <button matButton="filled" type="button" [disabled]="radi()" (click)="objavi()" data-objavi>
@@ -55,6 +55,8 @@ import { vremeIzIso } from '../data-access/online.pravila';
 export class ObjavaTesta {
   readonly testId = input.required<number>();
   readonly online = input(false);
+  /** Test sa fajlom nema tačne odgovore za prikaz (spec 8.4). */
+  readonly saFajlom = input(false);
   readonly objavljeno = input<string | null>(null);
   readonly tacni = input(false);
   readonly promena = output<void>();
@@ -74,6 +76,7 @@ export class ObjavaTesta {
       naslov: 'Objaviti rezultate?',
       tekst: tacni
         ? 'Svaki student vidi svoje poene, svoje odgovore, tačne vrednosti i rešenja.'
+        : this.saFajlom() ? 'Svaki student vidi svoj konačan rezultat.'
         : this.online() ? 'Svaki student vidi svoje poene i svoje odgovore, bez tačnih vrednosti.' : 'Svaki student vidi svoje poene.',
       potvrdi: 'Objavi',
     }).pipe(filter(Boolean)).subscribe(() => this.posalji(this.api.objavi(this.testId(), tacni)));
