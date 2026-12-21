@@ -12,15 +12,16 @@ import { formatDatum } from '../../../../shared/util/datum.pipe';
 import { sacuvajNaDisk } from '../../../../shared/util/preuzimanje';
 import { FajlTestApi } from '../../data-access/fajl-test/fajl-test.api';
 import { OdgovorNaZalbuCmd, PredatiFajl, PrimerakFajlTesta, RucnaOcenaCmd, ZahtevPrimerka } from '../../data-access/fajl-test/fajl-test.models';
-import { NacrtOcene, imePrezime, oznakePecata, razlogGreske } from '../../data-access/fajl-test/fajl-test.pravila';
+import { NacrtOcene, imePrezime, oznakeFajla, razlogGreske } from '../../data-access/fajl-test/fajl-test.pravila';
 import { vremeIzIso } from '../../data-access/online.pravila';
 import { OcenaZahteva } from './ocena-zahteva';
+import { OznakeFajla } from './oznake-fajla';
 import { RadnjeFajla } from './radnje-fajla';
 
 /** Rad jednog studenta (spec 8.4): levo dokument i sve verzije, desno zahtevi sa nalazom, ručnim poenima i žalbama. */
 @Component({
   selector: 'app-rad-u-pregledu',
-  imports: [ErrorPanel, MatButton, OcenaZahteva, RadStudenta, SkeletonRows, ZahteviIzvestaj],
+  imports: [ErrorPanel, MatButton, OcenaZahteva, OznakeFajla, RadStudenta, SkeletonRows, ZahteviIzvestaj],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (greska(); as g) {
@@ -29,8 +30,7 @@ import { RadnjeFajla } from './radnje-fajla';
       <header class="glava">
         <h2 tabindex="-1" data-rad-ime>{{ ime(p.student) }} <span class="tiho">{{ p.student.indeks }}/{{ p.student.godina }}</span></h2>
         <strong class="zbir" data-rad-zbir>{{ p.stanje === 'PREDAO' ? poeni(zbir()) : '—' }} / {{ poeni(max()) }}</strong>
-        @for (o of pecat(); track o) { <span class="znak" data-pecat>⚠ {{ o }}</span> }
-        @if (p.pecatTudji.length) { <span class="znak">veza sa fajlom: {{ tudji() }}</span> }
+        <app-oznake-fajla [oznake]="oznakeRada()" />
       </header>
       @if (greskaRadnje(); as g) { <p class="greska" role="alert" data-rad-radnja-greska>{{ g }}</p> }
       <div class="dvoje">
@@ -76,7 +76,6 @@ import { RadnjeFajla } from './radnje-fajla';
     h2:focus { outline: none; }
     .zbir { font-family: var(--font-mono); font-size: 18px; }
     .tiho { color: var(--ink-2); font-size: 14px; font-weight: 400; }
-    .znak { padding: 1px 8px; border: 1px solid var(--danger); border-radius: 999px; color: var(--danger); font-size: 13px; font-weight: 700; }
     .greska { margin: 0; padding: 10px 12px; border: 1px solid var(--danger); border-radius: var(--radius-sm); }
     .dvoje { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
     .levo { display: flex; flex-direction: column; gap: 10px; }
@@ -112,8 +111,10 @@ export class RadUPregledu {
   });
   protected readonly zbir = computed(() => zbirPoena(this.primerak()?.zahtevi ?? []));
   protected readonly max = computed(() => (this.primerak()?.zahtevi ?? []).reduce((s, z) => s + z.maxPoena, 0));
-  protected readonly pecat = computed(() => oznakePecata({ pecat: this.primerak()?.pecat ?? null, pokusajTudjeg: false }));
-  protected readonly tudji = computed(() => (this.primerak()?.pecatTudji ?? []).map(imePrezime).join(', '));
+  protected readonly oznakeRada = computed(() => {
+    const p = this.primerak();
+    return p ? oznakeFajla(p, p.pecatTudji) : [];
+  });
   /** Samo pri otvaranju rada; rešena žalba ne sme da prebaci otvoren zahtev. */
   protected readonly prvaZalba = signal<number | null>(null);
   protected readonly oznake = computed(() => {

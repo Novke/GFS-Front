@@ -37,7 +37,9 @@ interface Primerak {
   primerakId: number;
   fajlovi: PredatiFajl[];
   preuzet: string | null;
-  pokusajTudjeg: boolean;
+  otpremioTudji: boolean;
+  njegovFajlKodDrugog: boolean;
+  pecatTudji: PrimerakFajlTesta['pecatTudji'];
   bezPecataDozvoljeno: boolean;
   zahtevi: ZahtevPrimerka[];
 }
@@ -79,7 +81,7 @@ export class MockFajlTest {
     this.traziPdf = o.traziPdf ?? true;
     this.testId = mock.online.napravi(stanje, {}, { ...NOVA_PODESAVANJA, samoRacunar: false, potvrdaIdentiteta: false, ...o.podesavanja });
     for (const p of mock.online.testovi.get(this.testId)!.primerci) {
-      this.primerci.set(p.primerakId, { primerakId: p.primerakId, fajlovi: [], preuzet: null, pokusajTudjeg: false, bezPecataDozvoljeno: false, zahtevi: [] });
+      this.primerci.set(p.primerakId, { primerakId: p.primerakId, fajlovi: [], preuzet: null, otpremioTudji: false, njegovFajlKodDrugog: false, pecatTudji: [], bezPecataDozvoljeno: false, zahtevi: [] });
     }
     this.student();
     this.nastavnik();
@@ -177,7 +179,7 @@ export class MockFajlTest {
       if (this.odbij) {
         const o = greska(409, this.odbij);
         this.odbij = null;
-        this.moj().pokusajTudjeg = true;
+        this.moj().otpremioTudji = true;
         return o;
       }
       const telo = String(z.telo ?? '');
@@ -212,6 +214,14 @@ export class MockFajlTest {
 
   // -------------------------------------------------------------------------------------------- nastavnik
 
+  /** Prvi je otpremio fajl drugog, i odbijen je. */
+  razmena(prvi: Primerak, vlasnik: Primerak): void {
+    prvi.otpremioTudji = true;
+    prvi.pecatTudji.push({ ...this.osoba(vlasnik.primerakId), smer: 'OTPREMIO_NJEGOV' });
+    vlasnik.njegovFajlKodDrugog = true;
+    vlasnik.pecatTudji.push({ ...this.osoba(prvi.primerakId), smer: 'ON_OTPREMIO_MOJ' });
+  }
+
   private osoba(primerakId: number) {
     const s = this.mock.online.testovi.get(this.testId)!.primerci.find(p => p.primerakId === primerakId)!.studentId;
     const x = this.mock.podaci.studenti.find(y => y.id === s)!;
@@ -225,8 +235,9 @@ export class MockFajlTest {
       const zahtevi = p.zahtevi.length ? p.zahtevi : ZAHTEVI.map(z => ({ rb: z.rb, stanje: null, udeo: null, poeni: null, rucniPoeni: null, zalba: null }));
       return {
         primerakId: q.primerakId, student: this.osoba(q.primerakId), stanje: q.stanje, identitetPotvrdjen: true,
-        poeni: q.stanje === 'PREDAO' ? zahtevi.reduce((s, z) => s + (vazeci(z) ?? 0), 0) : null, privremeno: zahtevi.some(z => vazeci(z) === null),
-        pecat: p.fajlovi.find(f => f.vazeci && f.vrsta === 'DOCX')?.pecat ?? null, pokusajTudjeg: p.pokusajTudjeg, imaFajl: p.fajlovi.length > 0,
+        poeni: q.stanje === 'PREDAO' ? zahtevi.reduce((s, z) => s + (vazeci(z) ?? 0), 0) : null, privremeno: q.stanje === 'PREDAO',
+        nepotpuno: q.stanje === 'PREDAO' && zahtevi.some(z => vazeci(z) === null),
+        pecat: p.fajlovi.find(f => f.vazeci && f.vrsta === 'DOCX')?.pecat ?? null, otpremioTudji: p.otpremioTudji, njegovFajlKodDrugog: p.njegovFajlKodDrugog, imaFajl: p.fajlovi.length > 0,
         zalbeOtvorene: zahtevi.filter(z => z.zalba?.stanje === 'PODNETA').length,
         zahtevi: zahtevi.map(z => ({ rb: z.rb, stanje: z.stanje, udeo: z.udeo, poeni: z.poeni, rucniPoeni: z.rucniPoeni })),
       };
@@ -238,8 +249,8 @@ export class MockFajlTest {
     const p = this.primerci.get(pid)!;
     const q = this.mock.online.testovi.get(this.testId)!.primerci.find(x => x.primerakId === pid)!;
     return {
-      primerakId: pid, student: this.osoba(pid), stanje: q.stanje, poeni: zbir(p.zahtevi), pecat: p.fajlovi.at(-1)?.pecat ?? null, pecatTudji: [],
-      fajlovi: p.fajlovi, zahtevi: p.zahtevi,
+      primerakId: pid, student: this.osoba(pid), stanje: q.stanje, poeni: zbir(p.zahtevi), pecat: p.fajlovi.at(-1)?.pecat ?? null, pecatTudji: p.pecatTudji,
+      otpremioTudji: p.otpremioTudji, njegovFajlKodDrugog: p.njegovFajlKodDrugog, fajlovi: p.fajlovi, zahtevi: p.zahtevi,
       metapodaci: { autor: 'Ana', poslednjiIzmenio: 'Ana', napravljen: '2026-12-21T10:03:00', izmenjen: '2026-12-21T10:40:00', minutaUredjivanja: 37, revizija: 4 },
     };
   }
@@ -259,7 +270,7 @@ export class MockFajlTest {
           const p = this.primerci.get(s.primerakId)!;
           const docx = p.fajlovi.filter(f => f.vrsta === 'DOCX');
           return { ...s, popunjeno: 0, ukupnoPolja: 0, fajl: { preuzet: p.preuzet, otpremljeno: docx.at(-1)?.otpremljen ?? null, brojOtpremanja: docx.length,
-            pecat: docx.at(-1)?.pecat ?? null, pokusajTudjeg: p.pokusajTudjeg, bezPecataDozvoljeno: p.bezPecataDozvoljeno } };
+            pecat: docx.at(-1)?.pecat ?? null, otpremioTudji: p.otpremioTudji, njegovFajlKodDrugog: p.njegovFajlKodDrugog, bezPecataDozvoljeno: p.bezPecataDozvoljeno } };
         }) });
       }
       return ok({ ...t, maxPoena: 40, sablonId: null, stavke: [], izbor: [], fajl: {
@@ -319,8 +330,10 @@ export class MockFajlTest {
       return ponovo('online');
     });
     // zadaci sa fajlom
-    this.mock.na('GET', 'fajl-zadaci', z => (z.query.get('predmetId') ? ok(this.zadaci.filter(x => x.predmetId === Number(z.query.get('predmetId'))))
-      : greska(400, 'Nedostaje parametar predmetId.')));
+    this.mock.na('GET', 'fajl-zadaci', z => {
+      const predmet = z.query.get('predmetId');
+      return ok(predmet ? this.zadaci.filter(x => x.predmetId === Number(predmet)) : this.zadaci);
+    });
     this.mock.na('GET', 'fajl-zadaci/:id', (_z, p) => {
       const x = this.zadaci.find(y => y.id === Number(p['id']));
       return x ? ok(x) : greska(404, 'Nije pronađeno.');

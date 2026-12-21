@@ -3,7 +3,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 
 import { StatusChip } from '../../../../shared/ui/status-chip';
-import { oznakePecata, tokFajla } from '../../data-access/fajl-test/fajl-test.pravila';
+import { oznakeFajla, tokFajla } from '../../data-access/fajl-test/fajl-test.pravila';
 import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
 import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, jeVanTestaSada, vanTestaTekst, vremeIzIso } from '../../data-access/online.pravila';
 import {
@@ -283,7 +283,7 @@ export class Ucionica {
   protected opis(c: Celija, s: StudentKonzole): string {
     const delovi = [`${c.naziv}: ${s.ime} ${s.prezime}`, s.indeks, `grupa ${s.grupaTesta ?? 'nema'}`, this.stanje(s)];
     if (s.fajl) {
-      if (s.stanje !== 'NIJE_USAO') delovi.push(tokFajla(s.fajl), ...oznakePecata(s.fajl), this.vreme()(s));
+      if (s.stanje !== 'NIJE_USAO') delovi.push(tokFajla(s.fajl), ...oznakeFajla(s.fajl).map(o => o.tekst), this.vreme()(s));
     } else if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') delovi.push(`popunjeno ${s.popunjeno} od ${s.ukupnoPolja}`, this.vreme()(s));
     if (s.napustanja) delovi.push(`izašao ${s.napustanja} puta, ukupno ${s.napustanjaSekundi} sekundi`);
     if (this.van(s)) delovi.push(`SADA van testa, ${this.vanTekst()(s).replace('Van testa ', '')}`);

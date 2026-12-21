@@ -73,7 +73,10 @@ export interface FajlStudentaKonzole {
   otpremljeno: string | null;
   brojOtpremanja: number;
   pecat: StanjePecata | null;
-  pokusajTudjeg: boolean;
+  /** Otpremao je fajl drugog studenta (i odbijeno), ili mu je važeći fajl `MESANO`. */
+  otpremioTudji: boolean;
+  /** Njegov fajl je u otpremanju drugog studenta; to nije njegov prekršaj. */
+  njegovFajlKodDrugog: boolean;
   bezPecataDozvoljeno: boolean;
 }
 
@@ -86,8 +89,11 @@ export interface StudentPregleda {
   identitetPotvrdjen: boolean;
   poeni: number | null;
   privremeno: boolean;
+  /** Neki zahtev nema ni automatske ni ručne poene, pa `poeni` nisu ceo zbir. */
+  nepotpuno: boolean;
   pecat: StanjePecata | null;
-  pokusajTudjeg: boolean;
+  otpremioTudji: boolean;
+  njegovFajlKodDrugog: boolean;
   imaFajl: boolean;
   zalbeOtvorene: number;
   zahtevi: CelijaPregleda[];
@@ -134,13 +140,19 @@ export interface MetapodaciFajla {
   revizija: number | null;
 }
 
+/** Smer gledan iz ovog primerka: otpremio je njegov fajl, ili je on otpremio moj. */
+export interface VezaFajla extends StudentKratko { smer: 'OTPREMIO_NJEGOV' | 'ON_OTPREMIO_MOJ'; }
+
 export interface PrimerakFajlTesta {
   primerakId: number;
   student: StudentKratko;
   stanje: StanjePrimerka;
   poeni: number | null;
   pecat: StanjePecata | null;
-  pecatTudji: StudentKratko[];
+  otpremioTudji: boolean;
+  njegovFajlKodDrugog: boolean;
+  /** Isti student može biti tu dva puta, po jednom za svaki smer. */
+  pecatTudji: VezaFajla[];
   fajlovi: PredatiFajl[];
   metapodaci: MetapodaciFajla | null;
   zahtevi: ZahtevPrimerka[];

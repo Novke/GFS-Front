@@ -85,11 +85,12 @@ test.describe('test sa fajlom: nastavnik', () => {
     const f = new MockFajlTest(mock);
     const p = f.predao();
     p.preuzet = '2026-12-21T10:03:00';
-    p.pokusajTudjeg = true;
+    f.razmena(p, f.predaoDrugi());
     await page.goto(`testovi/${f.testId}?tab=uzivo`);
     const red = page.locator('tr', { has: page.locator('[data-pecat]') });
     await expect(red.locator('[data-tok-fajla]')).toContainText(/preuzeo 10:03 · otpremio \d\d:\d\d/);
-    await expect(red.locator('[data-pecat]')).toHaveText('⚠ razmena fajla');
+    await expect(red.locator('[data-pecat]')).toHaveText('⚠ otpremio tuđ fajl');
+    await expect(page.locator('[data-vlasnik]')).toHaveText('njegov fajl kod drugog');
     await expect(page.getByRole('button', { name: /Izlazili/ })).toHaveCount(0);
     await bezOzbiljnihKrsenja(page);
 
@@ -116,9 +117,13 @@ test.describe('test sa fajlom: nastavnik', () => {
     const ja = f.predao();
     const drugi = f.predaoDrugi();
     f.zalba(ja, 1, 'Font je svuda isti, molim proveru.');
+    f.razmena(ja, drugi);
     f.zadatakIzmenjen = '2026-12-21T18:00:00';
     await page.goto(`testovi/${f.testId}`);
     await expect(page.locator('[data-zalbe-ukupno]')).toHaveText('Žalbe: 1 nerešena');
+    await expect(page.locator(`[data-red="${ja.primerakId}"] [data-pecat]`).first()).toHaveText('⚠ otpremio tuđ fajl');
+    await expect(page.locator(`[data-red="${drugi.primerakId}"] [data-vlasnik]`)).toHaveText('njegov fajl kod drugog');
+    await expect(page.locator(`[data-red="${drugi.primerakId}"] .zbir`)).toContainText('nepotpuno');
     await bezOzbiljnihKrsenja(page);
     await page.locator('[data-samo-zalbe] input').check();
     await expect(page.locator('[data-red]')).toHaveCount(1);
@@ -129,6 +134,7 @@ test.describe('test sa fajlom: nastavnik', () => {
     await expect(page.locator('[data-metapodaci]')).toContainText('uređivan 37 min');
     await page.reload();
     await expect(page.locator('[data-metapodaci]')).toBeVisible();
+    await expect(page.locator('.glava [data-pecat]')).toHaveText(/^⚠ otpremio tuđ fajl: \S+ \S+/);
     const prvi = page.locator('[data-zahtev="1"]');
     await expect(prvi.locator('[data-zalba]')).toContainText('Font je svuda isti');
     await expect(page.locator('app-dokument-prikaz iframe').contentFrame().locator('.docx').first()).toBeVisible();

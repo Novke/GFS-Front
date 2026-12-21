@@ -28,8 +28,9 @@ export class FajlTestApi {
 
   // ------------------------------------------------------------------------------------------------ zadaci
 
-  zadaci(predmetId: number, o: OpcijeZahteva = {}): Observable<FajlZadatakInfo[]> {
-    const params = new HttpParams().set('predmetId', predmetId);
+  /** `null`: zadaci svih predmeta. */
+  zadaci(predmetId: number | null, o: OpcijeZahteva = {}): Observable<FajlZadatakInfo[]> {
+    const params = predmetId === null ? new HttpParams() : new HttpParams().set('predmetId', predmetId);
     return this.http.get<FajlZadatakInfo[]>(this.zadaciUrl, { params, ...this.k(o) });
   }
 

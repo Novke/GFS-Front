@@ -1,12 +1,12 @@
 import { CelijaPregleda, PregledFajlTesta, StudentPregleda, ZahtevPrimerka } from './fajl-test.models';
 import {
-  filtrirani, greskaUsvajanja, grupeNalaza, oznakePecata, oznakeReda, parametriTekst, rucniPoeni, sledecaZalba, tekstPreocene, tokFajla, zadatakNoviji,
+  filtrirani, greskaUsvajanja, grupeNalaza, oznakeFajla, oznakeReda, parametriTekst, rucniPoeni, sledecaZalba, tekstPreocene, tokFajla, zadatakNoviji,
 } from './fajl-test.pravila';
 
 const celija = (o: Partial<CelijaPregleda> = {}): CelijaPregleda => ({ rb: 1, stanje: 'OCENJENO', udeo: 0.5, poeni: 5, rucniPoeni: null, ...o });
 const student = (id: number, prezime: string, o: Partial<StudentPregleda> = {}): StudentPregleda => ({
   primerakId: id, student: { id, ime: 'Ime', prezime, indeks: `GD${id}`, godina: 2026, stariji: false }, stanje: 'PREDAO', identitetPotvrdjen: true,
-  poeni: 5, privremeno: false, pecat: 'SVOJ', pokusajTudjeg: false, imaFajl: true, zalbeOtvorene: 0, zahtevi: [celija()], ...o,
+  poeni: 5, privremeno: false, nepotpuno: false, pecat: 'SVOJ', otpremioTudji: false, njegovFajlKodDrugog: false, imaFajl: true, zalbeOtvorene: 0, zahtevi: [celija()], ...o,
 });
 const pregled = (...studenti: StudentPregleda[]): PregledFajlTesta => ({ zahtevi: [{ rb: 1, naziv: 'Strana', maxPoena: 10 }], zalbeOtvorene: 0, studenti });
 const zahtev = (o: Partial<ZahtevPrimerka> = {}): ZahtevPrimerka => ({
@@ -33,15 +33,26 @@ describe('pravila testa sa fajlom (nastavnik)', () => {
   it('tok fajla i oznake pečata', () => {
     expect(tokFajla({ preuzet: null, otpremljeno: null, brojOtpremanja: 0 })).toBe('nije preuzeo');
     expect(tokFajla({ preuzet: '2026-12-22T10:03:00', otpremljeno: '2026-12-22T10:41:05', brojOtpremanja: 3 })).toBe('preuzeo 10:03 · otpremio 10:41 (×3)');
-    expect(oznakePecata({ pecat: 'SVOJ', pokusajTudjeg: false })).toEqual([]);
-    expect(oznakePecata({ pecat: 'BEZ_PECATA', pokusajTudjeg: true })).toEqual(['razmena fajla', 'bez pečata']);
+  });
+
+  it('oznake fajla: prekršaj je crven, vlasnik neutralan, a uz rad stoji i ko je drugi', () => {
+    const svoj = { pecat: 'SVOJ', otpremioTudji: false, njegovFajlKodDrugog: false } as const;
+    expect(oznakeFajla(svoj)).toEqual([]);
+    expect(oznakeFajla({ ...svoj, pecat: 'BEZ_PECATA', otpremioTudji: true })).toEqual([{ tekst: 'otpremio tuđ fajl' }, { tekst: 'bez pečata' }]);
+    expect(oznakeFajla({ ...svoj, njegovFajlKodDrugog: true })).toEqual([{ tekst: 'njegov fajl kod drugog', neutralna: true }]);
+    // MESANO nosi i `otpremioTudji`: jedna, preciznija oznaka
+    expect(oznakeFajla({ ...svoj, pecat: 'MESANO', otpremioTudji: true })).toEqual([{ tekst: 'tuđi pečat u fajlu' }]);
+    // isti student u oba smera
+    const ana = { id: 1, ime: 'Ana', prezime: 'Kiš', indeks: 'GD1', godina: 2025, stariji: false };
+    expect(oznakeFajla({ ...svoj, otpremioTudji: true, njegovFajlKodDrugog: true }, [{ ...ana, smer: 'OTPREMIO_NJEGOV' }, { ...ana, smer: 'ON_OTPREMIO_MOJ' }]))
+      .toEqual([{ tekst: 'otpremio tuđ fajl: Kiš Ana' }, { tekst: 'njegov fajl kod drugog: Kiš Ana', neutralna: true }]);
   });
 
   it('greška provere je oznaka dok nema ručnih poena; filteri i redosled po prezimenu', () => {
     const greska = { stanje: 'GRESKA_PROVERE', poeni: null, udeo: null } as const;
     const a = student(1, 'Žarić', { zahtevi: [celija(greska)] });
     const b = student(2, 'Antić', { zahtevi: [celija({ ...greska, rucniPoeni: 3 })], zalbeOtvorene: 1 });
-    expect(oznakeReda(a)).toEqual(['greška provere']);
+    expect(oznakeReda(a)).toEqual([{ tekst: 'greška provere' }]);
     expect(oznakeReda(b)).toEqual([]);
     const ids = (f: { zalbe: boolean; oznake: boolean }) => filtrirani(pregled(a, b), f).map(s => s.primerakId);
     expect(ids({ zalbe: false, oznake: false })).toEqual([2, 1]);

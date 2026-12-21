@@ -13,8 +13,9 @@ import { ErrorPanel, SkeletonRows } from '../../../../shared/ui/list-states';
 import { sRecju } from '../../../../shared/util/mnozina';
 import { FajlTestApi } from '../../data-access/fajl-test/fajl-test.api';
 import { CelijaPregleda, FajlOnlineTesta, PregledFajlTesta, StudentPregleda } from '../../data-access/fajl-test/fajl-test.models';
-import { NacrtOcene, filtrirani, imaPregled, imePrezime, nepotpunZbir, oznakeReda, razlogGreske, sledecaZalba } from '../../data-access/fajl-test/fajl-test.pravila';
+import { NacrtOcene, filtrirani, imaPregled, imePrezime, oznakeReda, razlogGreske, sledecaZalba } from '../../data-access/fajl-test/fajl-test.pravila';
 import { OceniPonovoDialog } from './oceni-ponovo.dialog';
+import { OznakeFajla } from './oznake-fajla';
 import { PoZahtevu } from './po-zahtevu';
 import { RadUPregledu } from './rad-u-pregledu';
 
@@ -24,7 +25,7 @@ import { RadUPregledu } from './rad-u-pregledu';
  */
 @Component({
   selector: 'app-pregled-fajl-testa',
-  imports: [ErrorPanel, MatButton, MatCheckbox, PoZahtevu, RadUPregledu, SkeletonRows],
+  imports: [ErrorPanel, MatButton, MatCheckbox, OznakeFajla, PoZahtevu, RadUPregledu, SkeletonRows],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (greska(); as g) {
@@ -71,8 +72,8 @@ import { RadUPregledu } from './rad-u-pregledu';
                     @let c = celija(s, z.rb);
                     <td>@if (c && ima(s)) { <span class="celija" [class]="ton(c, z.maxPoena)">{{ vazeci(c) === null ? '?' : poeni(vazeci(c)) }}@if (c.rucniPoeni !== null) {<span title="ručni poeni">*<span class="sr"> ručno</span></span>}</span> } @else { — }</td>
                   }
-                  <td class="zbir">{{ ima(s) ? poeni(s.poeni) : '—' }}@if (ima(s) && nepotpun(s)) { <span class="tiho razdvojen">nepotpuno</span> }</td>
-                  <td>@for (o of oznake(s); track o) { <span class="znak">⚠ {{ o }}</span> } @empty { @if (s.stanje !== 'PREDAO') { <span class="tiho">nije predao</span> } }</td>
+                  <td class="zbir">{{ ima(s) ? poeni(s.poeni) : '—' }}@if (ima(s) && s.nepotpuno) { <span class="tiho razdvojen">nepotpuno</span> }</td>
+                  <td>@let o = oznake(s);@if (o.length) { <app-oznake-fajla [oznake]="o" /> } @else if (s.stanje !== 'PREDAO') { <span class="tiho">nije predao</span> }</td>
                   <td>@if (s.zalbeOtvorene) { <strong class="ima">{{ s.zalbeOtvorene }}</strong> } @else { 0 }</td>
                 </tr>
               } @empty { <tr><td [attr.colspan]="p.zahtevi.length + 4">Nema studenata za ovaj filter.</td></tr> }
@@ -107,7 +108,6 @@ import { RadUPregledu } from './rad-u-pregledu';
     .zbir { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
     .tiho { color: var(--ink-2); font-family: var(--font-body, inherit); font-size: 12.5px; font-weight: 400; }
     .razdvojen { margin-left: 6px; }
-    .znak { display: inline-block; margin: 1px 4px 1px 0; padding: 0 6px; border: 1px solid var(--danger); border-radius: 999px; color: var(--danger); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   `,
 })
@@ -150,7 +150,6 @@ export class PregledFajlTestaComponent {
   protected readonly vazeci = vazeciPoeni;
   protected readonly oznake = oznakeReda;
   protected readonly ima = imaPregled;
-  protected readonly nepotpun = nepotpunZbir;
   private zahtevPregleda?: Subscription;
 
   constructor() {

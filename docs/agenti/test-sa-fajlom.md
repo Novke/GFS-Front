@@ -14,6 +14,8 @@ smena, rokovi, identitet, računar i objava rade postojećim kodom.
 - **Nastavnik** (`features/testovi/{data-access,ui,pages}/fajl-test/`): `FajlTestApi`, `fajl-test.pravila`; strane `/testovi/fajl-zadaci`,
   `/novo`, `/:id` (sa probom provere); forma `/testovi/novo?nacin=fajl`; tab **Pregled** (`pregled-fajl-testa`, `?rad=<primerak>` i
   `?zahtev=<rb>`); `RadnjeFajla` = „Otpremi umesto studenta“ i „Dozvoli bez pečata“ za konzolu i pregled.
+- Razmena fajla ima smer: `otpremioTudji` je crvena oznaka, `njegovFajlKodDrugog` (vlasnik) neutralna; oznake pravi samo `oznakeFajla`, crta
+  `ui/fajl-test/oznake-fajla`. Polje `pokusajTudjeg` je zastarelo, ne koristi ga.
 
 ## Pravila
 - **Tuđ dokument se crta samo u izolovanom okviru:** `<iframe sandbox="allow-scripts" srcdoc>` bez `allow-same-origin`, sa svojim CSP-om;

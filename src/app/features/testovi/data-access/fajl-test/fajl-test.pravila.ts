@@ -6,7 +6,7 @@ import { sRecju } from '../../../../shared/util/mnozina';
 import type { StudentKonzole, StudentKratko } from '../online.models';
 import { vremeIzIso } from '../online.pravila';
 import type {
-  CelijaPregleda, FajlOnlineTesta, FajlStudentaKonzole, PregledFajlTesta, PreocenaFajlTesta, StudentPregleda, ZahtevPrimerka,
+  CelijaPregleda, FajlOnlineTesta, FajlStudentaKonzole, PregledFajlTesta, PreocenaFajlTesta, StudentPregleda, VezaFajla, ZahtevPrimerka,
 } from './fajl-test.models';
 
 /* Čista pravila testa sa fajlom, nastavnik (spec 8). */
@@ -28,16 +28,23 @@ export function tokFajla(f: Pick<FajlStudentaKonzole, 'preuzet' | 'otpremljeno' 
   return delovi.join(' · ') || 'nije preuzeo';
 }
 
+export interface OznakaFajla { tekst: string; /** Obaveštenje, ne upozorenje. */ neutralna?: boolean; }
+
 /**
- * Crvene oznake pečata; uredan fajl (`SVOJ`) nema nijednu. `pokusajTudjeg` server daje i onome ko je otpremio tuđ fajl i onome čiji je fajl,
- * pa natpis ne sme da okrivi jednog od njih.
+ * Oznake fajla; uredan fajl (`SVOJ`) nema nijednu. Vlasnik fajla koji je otpremio neko drugi dobija neutralnu oznaku: on nije prekršilac.
+ * `MESANO` je preciznije od „otpremio tuđ fajl“ (fajl je možda otpremio nastavnik), pa ga zamenjuje. Uz rad studenta (`veze`) stoji i ko je drugi.
  */
-export function oznakePecata(f: Pick<FajlStudentaKonzole, 'pecat' | 'pokusajTudjeg'>): string[] {
-  return [
-    f.pokusajTudjeg ? 'razmena fajla' : null,
-    f.pecat === 'MESANO' ? 'i tuđi pečat u fajlu' : null,
-    f.pecat === 'BEZ_PECATA' ? 'bez pečata' : null,
-  ].filter((x): x is string => x !== null);
+export function oznakeFajla(f: Pick<FajlStudentaKonzole, 'pecat' | 'otpremioTudji' | 'njegovFajlKodDrugog'>, veze: readonly VezaFajla[] = []): OznakaFajla[] {
+  const sa = (tekst: string, smer: VezaFajla['smer']) => {
+    const imena = veze.filter(v => v.smer === smer).map(imePrezime).join(', ');
+    return imena ? `${tekst}: ${imena}` : tekst;
+  };
+  const o: OznakaFajla[] = [];
+  if (f.pecat === 'MESANO') o.push({ tekst: sa('tuđi pečat u fajlu', 'OTPREMIO_NJEGOV') });
+  else if (f.otpremioTudji) o.push({ tekst: sa('otpremio tuđ fajl', 'OTPREMIO_NJEGOV') });
+  if (f.pecat === 'BEZ_PECATA') o.push({ tekst: 'bez pečata' });
+  if (f.njegovFajlKodDrugog) o.push({ tekst: sa('njegov fajl kod drugog', 'ON_OTPREMIO_MOJ'), neutralna: true });
+  return o;
 }
 
 export function jeTestSaFajlom(studenti: readonly StudentKonzole[]): boolean {
@@ -45,11 +52,11 @@ export function jeTestSaFajlom(studenti: readonly StudentKonzole[]): boolean {
 }
 
 /** Oznake reda u pregledu: pečat, greška provere, bez fajla. */
-export function oznakeReda(s: StudentPregleda): string[] {
+export function oznakeReda(s: StudentPregleda): OznakaFajla[] {
   return [
-    ...oznakePecata(s),
-    ...(s.zahtevi.some(z => z.stanje === 'GRESKA_PROVERE' && z.rucniPoeni === null) ? ['greška provere'] : []),
-    ...(s.stanje === 'PREDAO' && !s.imaFajl ? ['bez fajla'] : []),
+    ...oznakeFajla(s),
+    ...(s.zahtevi.some(z => z.stanje === 'GRESKA_PROVERE' && z.rucniPoeni === null) ? [{ tekst: 'greška provere' }] : []),
+    ...(s.stanje === 'PREDAO' && !s.imaFajl ? [{ tekst: 'bez fajla' }] : []),
   ];
 }
 
@@ -64,11 +71,6 @@ export function filtrirani(p: PregledFajlTesta, f: FilterPregleda): StudentPregl
 /** Pregledan je tek predat rad; pre toga zahtevi nemaju šta da pokažu. */
 export function imaPregled(s: StudentPregleda): boolean {
   return s.stanje === 'PREDAO' && s.zahtevi.length > 0;
-}
-
-/** Neki zahtev nema ni automatske ni ručne poene, pa zbir nije potpun. */
-export function nepotpunZbir(s: StudentPregleda): boolean {
-  return s.zahtevi.some(z => vazeciPoeni(z) === null);
 }
 
 /** Sledeći primerak sa nerešenom žalbom posle datog, ukrug. */
