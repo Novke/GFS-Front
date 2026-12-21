@@ -71,7 +71,7 @@ import { RadUPregledu } from './rad-u-pregledu';
                     @let c = celija(s, z.rb);
                     <td>@if (c && ima(s)) { <span class="celija" [class]="ton(c, z.maxPoena)">{{ vazeci(c) === null ? '?' : poeni(vazeci(c)) }}@if (c.rucniPoeni !== null) {<span title="ručni poeni">*<span class="sr"> ručno</span></span>}</span> } @else { — }</td>
                   }
-                  <td class="zbir">{{ ima(s) ? poeni(s.poeni) : '—' }}@if (ima(s) && s.privremeno) { <span class="tiho">privremeno</span> }</td>
+                  <td class="zbir">{{ ima(s) ? poeni(s.poeni) : '—' }}@if (ima(s) && s.privremeno) { <span class="tiho razdvojen">privremeno</span> }</td>
                   <td>@for (o of oznake(s); track o) { <span class="znak">⚠ {{ o }}</span> } @empty { @if (s.stanje !== 'PREDAO') { <span class="tiho">nije predao</span> } }</td>
                   <td>@if (s.zalbeOtvorene) { <strong class="ima">{{ s.zalbeOtvorene }}</strong> } @else { 0 }</td>
                 </tr>
@@ -106,6 +106,7 @@ import { RadUPregledu } from './rad-u-pregledu';
     .nula { --ton: var(--danger); }
     .zbir { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
     .tiho { color: var(--ink-2); font-family: var(--font-body, inherit); font-size: 12.5px; font-weight: 400; }
+    .razdvojen { margin-left: 6px; }
     .znak { display: inline-block; margin: 1px 4px 1px 0; padding: 0 6px; border: 1px solid var(--danger); border-radius: 999px; color: var(--danger); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   `,
@@ -113,7 +114,6 @@ import { RadUPregledu } from './rad-u-pregledu';
 export class PregledFajlTestaComponent {
   readonly testId = input.required<number>();
   readonly fajl = input.required<FajlOnlineTesta>();
-  readonly evidentiran = input(false);
   /** Poeni ili pravila testa su promenjeni. */
   readonly promena = output<void>();
 

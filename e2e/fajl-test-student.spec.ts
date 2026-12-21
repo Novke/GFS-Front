@@ -105,6 +105,15 @@ test.describe('test sa fajlom: student', () => {
     await expect(page.locator('[data-primljen="DOCX"]')).toBeVisible();
     await page.locator('[data-fajl="PDF"]').setInputFiles({ name: 'rad.pdf', mimeType: 'application/pdf', buffer: PDF });
     await expect(page.locator('[data-primljen="DOCX"]')).toBeVisible();
+
+    // predat PDF se otvara u svom jezičku, pod CSP-om kontejnera
+    const krsenja: string[] = [];
+    page.on('console', m => { if (/Content Security Policy/iu.test(m.text())) krsenja.push(m.text()); });
+    await page.locator('[data-predaj]').click();
+    await page.locator('[data-potvrdi]').click();
+    await page.locator('[data-jezicak="PDF"]').click();
+    await expect(page.locator('iframe[data-pdf]')).toHaveAttribute('src', /^blob:/);
+    expect(krsenja).toEqual([]);
   });
 
   test('rezultat u nalogu na telefonu: zahtevi prvo, rad sklopljen', async ({ page, mock }) => {

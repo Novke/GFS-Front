@@ -47,6 +47,7 @@ import { UvozIzvestaj } from '../../ui/fajl-test/uvoz-izvestaj';
   `,
   styles: `
     :host { display: block; }
+    [akcije] { display: flex; flex-wrap: wrap; gap: 8px; }
     .forma { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
     label { display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); }
     select { min-height: 44px; min-width: 260px; max-width: 100%; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }

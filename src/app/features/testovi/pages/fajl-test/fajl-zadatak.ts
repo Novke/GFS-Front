@@ -99,6 +99,7 @@ import { UvozIzvestaj } from '../../ui/fajl-test/uvoz-izvestaj';
   `,
   styles: `
     :host { display: block; }
+    [akcije] { display: flex; flex-wrap: wrap; gap: 8px; }
     .kartica { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; padding: 16px; border: 1px solid var(--line);
       border-radius: var(--radius); background: var(--surface); }
     h2, h3, p, dl, dd { margin: 0; }

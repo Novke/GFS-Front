@@ -141,7 +141,7 @@ const TABOVI_FAJLA: typeof TABOVI = [TABOVI[0], TABOVI[1], { id: 'pregled', nazi
           }
         }
         @case ('studenti') { <app-online-rezultati [test]="t" /> }
-        @case ('pregled') { @if (t.fajl; as f) { @defer (on immediate) { <app-pregled-fajl-testa [testId]="t.testId" [fajl]="f" [evidentiran]="t.pregledan" (promena)="ucitaj()" /> } @placeholder { <app-skeleton-rows [redovi]="6" /> } } }
+        @case ('pregled') { @if (t.fajl; as f) { @defer (on immediate) { <app-pregled-fajl-testa [testId]="t.testId" [fajl]="f" (promena)="ucitaj()" /> } @placeholder { <app-skeleton-rows [redovi]="6" /> } } }
         @case ('zadaci') { <app-online-odgovori [testId]="t.testId" /> }
       }
     } @else if (greska(); as g) {

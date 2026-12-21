@@ -72,3 +72,4 @@ Otvori relevantnu temu pre nego što menjaš kod u toj oblasti:
 | docs/agenti/brza-anketa.md | Pročitaj kad: radiš na `features/ankete` (panel za nastavnika, prečice, istorija, projektor ankete, studentski pop-up i kartice, e2e anketa). |
 | docs/agenti/online-testovi-osnova.md | Pročitaj kad: radiš na online testovima (faze 1 i 2): nastavničke/studentske rute i store-ovi, prekid servera i nadoknada zastoja, budžeti i ugovor. |
 | docs/agenti/online-testovi-dorade-i-ucionica.md | Pročitaj kad: radiš na doradama online testova (4.12, 8.12), Učionici uživo (`/testovi/ucionica`, 9.12), režimu računar = samo test, drugom testu na računaru ili e2e testovima. |
+| docs/agenti/test-sa-fajlom.md | Pročitaj kad: radiš na testu sa fajlom (Word): preuzimanje, otpremanje i žalba kod studenta, `fajl-zadaci`, pregled po zahtevima, prikaz `.docx`-a u izolovanom okviru. |
