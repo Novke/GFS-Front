@@ -193,7 +193,7 @@ describe('računar u učionici: samo test', () => {
       trenutnaSmena: '10:10', stanje,
     });
 
-    it('tuđa smena: ekran čekanja, pita na 5 s, posle 204 nastavlja na test', async () => {
+    it('tuđa smena: ekran čekanja, pita na 5 s, odbijen na dugme, posle 204 nastavlja na test', async () => {
       sesija.ja.set(ja('RACUNAR'));
       await harness.navigateByUrl('/student/test');
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -209,8 +209,11 @@ describe('računar u učionici: samo test', () => {
       expect(tekst()).toContain('Nastavnik te nije pustio u ovu smenu.');
       expect(tekst()).toContain('Dođi u svoju smenu u 11:40 (učionica 12).');
 
-      vi.advanceTimersByTime(5_000);
+      // odbijen ne pita sam (svako čitanje posle pauze bi bio nov zahtev nastavniku), nego na dugme
+      vi.advanceTimersByTime(600_000);
+      http.expectNone(`${K}/ispiti/ulaz`);
       vi.useRealTimers();
+      document.querySelector<HTMLButtonElement>('[data-ulaz-ponovo]')!.click();
       bezUlaza();
       http.expectOne(`${K}/testovi`).flush([test(11, 'ULAZ')]);
       await harness.fixture.whenStable();

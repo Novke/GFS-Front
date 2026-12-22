@@ -24,7 +24,8 @@ type Korak = 'ucitavanje' | 'ceka' | 'ispit' | 'greska';
  * {@link IZBOR_TESTA_MS}, pa ulazi čim nastavnik otvori ulaz. Na strani su samo ime studenta i „Odjavi se“ (vraća na `/r`).
  * Sesija koja nije RACUNAR (telefon) ide na Početnu; bez sesije na `/r`. Zove samo `api/public/nalog/*`.
  * Zakazivanje ispita (spec, odeljak 6): pre spiska testova pita `GET ispiti/ulaz`; telo znači da je student u tuđoj smeni
- * (ili nije na spisku, ili ga je nastavnik odbio): strana piše zašto čeka i pita ponovo na {@link ULAZ_MS}; 204 = nastavlja
+ * (ili nije na spisku, ili ga je nastavnik odbio): strana piše zašto čeka i pita ponovo na {@link ULAZ_MS} (odbijen
+ * tek na dugme); 204 = nastavlja
  * kao pre. Greška tog upita (osim 401) ne zaustavlja test: strana nastavlja na spisak testova.
  */
 @Component({
@@ -46,7 +47,11 @@ type Korak = 'ucitavanje' | 'ceka' | 'ispit' | 'greska';
               <p class="cekanje">{{ tekst(u).naslov }}</p>
               <p>{{ tekst(u).tekst }}</p>
             </div>
-            <p class="tiho">Ova strana sama ulazi u test kad te nastavnik pusti.</p>
+            @if (u.stanje === 'ODBIJEN') {
+              <button mat-stroked-button type="button" class="dugme" (click)="ponovo()" data-ulaz-ponovo>Pokušaj ponovo</button>
+            } @else {
+              <p class="tiho">Ova strana sama ulazi u test kad te nastavnik pusti.</p>
+            }
           }
         }
         @case ('ceka') {
@@ -119,6 +124,12 @@ export class TestNaRacunaruPage {
     this.nalog.odjavi().subscribe({ next: kraj, error: kraj });
   }
 
+  /** Odbijen student traži ulaz ponovo (ili je u međuvremenu počela njegova smena). */
+  protected ponovo(): void {
+    this.korak.set('ucitavanje');
+    this.upit();
+  }
+
   /** Samo računar bira test ovde; telefon (KOD, LTI) ide na svoju Početnu. */
   private proveriNacin(): void {
     if (this.sesija.ja()?.nacin !== 'RACUNAR') {
@@ -144,7 +155,8 @@ export class TestNaRacunaruPage {
         this.ulaz.set(u);
         this.greska.set(null);
         this.korak.set('ispit');
-        this.zakazi(ULAZ_MS);
+        // odbijen ne pita sam: čitanje posle pauze pravi nov zahtev, pa bi nastavniku stizao bez kraja
+        if (u.stanje !== 'ODBIJEN') this.zakazi(ULAZ_MS);
       },
       error: (e: unknown) => {
         if (status(e) === 401) {

@@ -96,7 +96,7 @@ test.describe('ispiti na nalogu studenta (telefon)', () => {
 test.describe('ulaz u smenu na računaru', () => {
   test.use({ dozvoljeniApi: API });
 
-  test('pogrešna smena -> čeka; nastavnik odbije -> tekst; nastavnik pusti (204) -> strana sama ulazi u test', async ({ page, mock }) => {
+  test('pogrešna smena -> čeka; nastavnik odbije -> tekst; ponovo na dugme (204) -> ulazi u test', async ({ page, mock }) => {
     test.slow();
     mock.studentPrijavljen = true;
     mock.podaci.nalogStudenta.nacin = 'RACUNAR';
@@ -118,6 +118,7 @@ test.describe('ulaz u smenu na računaru', () => {
     await expect(ekran).toContainText('Dođi u svoju smenu u 11:40 (učionica 12).');
 
     mock.ispiti.ulaz = null;
+    await page.locator('[data-ulaz-ponovo]').click();
     await expect(page).toHaveURL(new RegExp(`/student/test/${id}$`), { timeout: 12_000 });
     await expect(page.locator('app-test-zadatak')).toBeVisible();
   });

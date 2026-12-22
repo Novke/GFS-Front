@@ -23,7 +23,7 @@ Pročitaj kad: radiš na `features/ispiti`, traci „Zahtevi za ulaz”, kartici
 - `IspitiStudenta` (root store, `data-access/ispiti/`) je jedan spisak za karticu „Ispiti” i kalendar „Naredni časovi”. Briše se na 401 i pri odjavi (`zaboravi()`): više studenata koristi isti telefon ili računar.
 - Kartica: prijava sa izborom testova, izmena i odjava dok je `prijava.otvorena`, `napomenaPrijave` ispod dugmeta. Smena se vidi tek posle objave.
 - Kalendar: ispit je okvir u boji naglaska i prvi red dana. Čas istog predmeta tog dana se ne prikazuje; poredi se **naziv predmeta**, jer `IspitStudenta` nema id.
-- Računar (`student/test`, `test-na-racunaru.page`): prvo `GET ispiti/ulaz`. Telo = ekran „Tvoja smena je u …” i novi upit na `ULAZ_MS`; 204 = spisak testova kao pre. Greška tog upita (osim 401) **ne zaustavlja test**.
+- Računar (`student/test`, `test-na-racunaru.page`): prvo `GET ispiti/ulaz`. Telo = ekran „Tvoja smena je u …” i novi upit na `ULAZ_MS` (odbijen pita samo na „Pokušaj ponovo”, inače bi nastavniku stizali zahtevi bez kraja); 204 = spisak testova kao pre. Greška tog upita (osim 401) **ne zaustavlja test**.
 - Zvono: `ISPIT_NAJAVA`, `ISPIT_PROMENA`, `ISPIT_SMENA`, `ISPIT_OTKAZAN`; push prekidač `pushIspiti` u podešavanjima.
 - Sve ide kroz `api/public/nalog/ispiti*` (pravilo `gfs/javna-ruta-uvozi`).
 
