@@ -286,6 +286,21 @@ describe('TestPage na računaru', () => {
     await vi.waitFor(() => expect(router.url).toBe('/r'));
   });
 
+  it('sesija ugašena usred testa: računar na /r (QR), telefon na prijavu sa povratkom', async () => {
+    const istekla = () => http.expectOne(`${K}/testovi/11`).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
+    localStorage.setItem('gfs-racunar', '1');
+    await harness.navigateByUrl('/student/test/11');
+    istekla();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/r');
+    expect(localStorage.getItem('gfs-racunar')).toBeNull();
+
+    await harness.navigateByUrl('/student/test/11');
+    istekla();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student?nazad=student%2Ftest%2F11');
+  });
+
   describe('prekid servera tokom testa', () => {
     const polje = { kljuc: 'a', oznaka: 'a', tip: 'BROJ', odstupanje: null, odstupanjeTip: null, jedinica: null, zanemariVelicinu: null,
       zanemariRazmake: null, opcije: null, poeniPolja: 2 };

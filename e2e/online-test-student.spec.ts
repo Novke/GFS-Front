@@ -997,6 +997,31 @@ test.describe('prijava računara (/r)', () => {
     expect(mock.online.unetoStudenta(id, 1)).toEqual({ a: '14' });
   });
 
+  test.describe('sesija ugašena usred testa', () => {
+    test.use({ dozvoljeni401: /^\/api\/public\/nalog\// });
+
+    test('računar ide na QR, a posle nove prijave pravo u test koji teče; uneto je tu', async ({ page, mock }) => {
+      mock.studentPrijavljen = true;
+      mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+      const id = mock.online.napravi('U_TOKU', {}, bezPotvrde);
+      mock.online.napravi('ULAZ', { tipTestaId: 2 }, bezPotvrde);
+      await page.goto('student/test');
+      await stavka(page, id).locator('[data-pocni]').click();
+      await page.locator('input[data-polje="a"]').fill('13');
+      await expect(page.locator('[data-cuvanje]')).toContainText(/Poslato/, { timeout: 5_000 });
+      mock.studentPrijavljen = false;
+      await page.locator('input[data-polje="a"]').fill('14');
+      await expect(page).toHaveURL(/\/r$/, { timeout: 8_000 });
+      await expect(page.locator('[data-broj]')).toBeVisible();
+      mock.online.odobriZahtev();
+      await expect(page).toHaveURL(new RegExp(`/student/test/${id}$`), { timeout: 8_000 });
+      // nova prijava je nov uređaj; ono što nije stiglo do servera šalje se posle preuzimanja
+      await page.locator('[data-nastavi-ovde]').click();
+      await expect(page.locator('input[data-polje="a"]')).toHaveValue('14');
+      await expect.poll(() => mock.online.unetoStudenta(id, 1)).toEqual({ a: '14' });
+    });
+  });
+
   test('između testova, ulaz drugog još zatvoren: odjava traži potvrdu; posle nove prijave „Sledi“, pa sam ulaz', async ({ page, mock }) => {
     test.slow();
     mock.studentPrijavljen = true;

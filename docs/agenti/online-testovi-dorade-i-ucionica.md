@@ -119,5 +119,7 @@ Pročitaj kad: radiš na doradama online testova (4.12, 8.12), Učionici uživo 
     without the field gives „Uđi") is used by `student/test` (poll every 5 s) and by `ui/ostali-testovi.component` below the waiting room and the
     entry card of `test.page`. A click enters on the server (which frees the other waiting room), then opens the page; a refused entry shows the
     server's reason and re-reads the list.
+  - A session that ends during a test (401): a computer goes to `/r` (QR), and after the new login the choice page leads back to the running test;
+    a phone still goes to `student?nazad=…`.
   - On a computer `sledeci` only drives the text and the self logout; where to go next is decided from `GET testovi`.
   - Teacher: `StudentKonzole.biraTest` -> „Na računaru, bira test" (`stanjeUKonzoli`) in the console, Učionica and Učionica uživo.

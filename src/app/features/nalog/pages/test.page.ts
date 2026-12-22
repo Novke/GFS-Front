@@ -509,10 +509,18 @@ export class TestPage {
         if (aktivno && this.zadatakEl()?.nativeElement.contains(aktivno)) this.poljeIznadTrake(aktivno);
       }, { injector: this.injector }));
     });
+    // istekla ili ugašena sesija: računar ide na svoju prijavu (QR), a izbor testa posle nje vraća u test koji teče
     effect(() => {
-      if (this.store.odjavljen()) {
-        void this.router.navigateByUrl(putanjaPrijave(this.router.url));
-      }
+      if (!this.store.odjavljen()) return;
+      untracked(() => {
+        if (!this.naRacunaru()) {
+          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+          return;
+        }
+        this.sesija.ja.set(null);
+        this.sesija.oznaciRacunar(false);
+        void this.router.navigateByUrl('r', { replaceUrl: true });
+      });
     });
     // ulazni kod i trajanje (PolaganjeStudenta ih nema): iz spiska otvorenih testova
     effect(() => {
