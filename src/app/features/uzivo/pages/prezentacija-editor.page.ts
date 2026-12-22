@@ -154,8 +154,9 @@ const STATUS: Record<string, string> = { miruje: '', cuva: 'Čuva se…', sacuva
                      (change)="sacuvajVezbu($any($event.target))" (keydown.enter)="$any($event.target).blur()">
               <span class="uz-ed-napomena" id="uz-ed-vezba-napomena">Redosled u listi i predlog „sledeće“ za grupu; 0 = uvod, prazno = bez broja.</span>
             </div>
-            <app-ispit-podesavanje [ispit]="p.ispit" [ispitDatum]="p.ispitDatum"
-                                   (promena)="store.postaviIspit($event.ispit, $event.datum)" />
+            <app-ispit-podesavanje [ispit]="p.ispit" [ispitDatum]="p.ispitDatum" [predmetId]="p.predmet.id"
+                                   [ispitTipTesta]="p.ispitTipTesta" [ispitVidljiv]="p.ispitVidljiv"
+                                   (promena)="store.postaviIspit($event.ispit, $event.datum, $event.tipTestaId)" />
             <mat-slide-toggle [checked]="p.takmicenje" (change)="podesi({ takmicenje: $event.checked })">
               Takmičenje: poeni za brzinu i rang-lista
             </mat-slide-toggle>

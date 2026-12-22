@@ -4,9 +4,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { danIDatum, dodajDane, isoDatum } from '../../../shared/util/termin';
 import { StudentskiTermin } from '../data-access/casovi.models';
+import type { IspitStudenta } from '../data-access/ispiti/ispiti-studenta.models';
 import { NaredniCasovi } from './naredni-casovi.component';
 
 const URL = 'api/public/nalog/casovi';
+const ISPITI = 'api/public/nalog/ispiti';
 const danas = isoDatum(new Date());
 
 function termin(p: Partial<StudentskiTermin> = {}): StudentskiTermin {
@@ -28,10 +30,11 @@ describe('NaredniCasovi', () => {
     fixture.detectChanges();
   }
 
-  async function otvori(termini: StudentskiTermin[]): Promise<void> {
+  async function otvori(termini: StudentskiTermin[], ispiti: IspitStudenta[] = []): Promise<void> {
     fixture = TestBed.createComponent(NaredniCasovi);
     fixture.detectChanges();
     http.expectOne(URL).flush({ termini });
+    http.expectOne(ISPITI).flush(ispiti);
     await stabilno();
   }
 
@@ -173,11 +176,41 @@ describe('NaredniCasovi', () => {
     fixture = TestBed.createComponent(NaredniCasovi);
     fixture.detectChanges();
     http.expectOne(URL).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne(ISPITI).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
     await stabilno();
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('Potrebna je prijava.');
     [...el().querySelectorAll('button')].find(b => b.textContent?.includes('Pokušaj ponovo'))!.click();
     http.expectOne(URL).flush({ termini: [] });
     await stabilno();
     expect(el().querySelector('[data-naredni-casovi]')).toBeNull();
+  });
+
+  describe('ispit u kalendaru (zakazivanje ispita)', () => {
+    const sutra = dodajDane(danas, 1);
+    const ispit = (p: Partial<IspitStudenta> = {}): IspitStudenta => ({
+      id: 3, naziv: '1. kolokvijum', predmet: 'Geodezija 1', datum: sutra, mesto: 'učionica 12', napomena: null, otkazan: false,
+      testovi: [{ id: 1, naziv: 'Teorija' }], naSpisku: true, mojiTestovi: [1], smena: '10:10', prijava: null, ...p,
+    });
+
+    it('dan sa ispitom ima okvir i red ispita umesto časa istog predmeta; drugi predmet ostaje', async () => {
+      await otvori([termin(), termin({ stavkaId: 9, datum: sutra }), termin({ stavkaId: 10, datum: sutra, predmet: 'Matematika' })],
+        [ispit()]);
+      const dan = el().querySelector<HTMLButtonElement>(`[data-dan="${sutra}"]`)!;
+      expect(dan.classList).toContain('ispit');
+      expect(dan.getAttribute('aria-label')).toContain('ispit 1. kolokvijum');
+      dan.click();
+      await stabilno();
+      expect(el().querySelector('[data-ispit-dana="3"]')!.textContent).toContain('1. kolokvijum · 10:10 · učionica 12');
+      expect(el().querySelector(`[data-termin="9:${sutra}"]`)).toBeNull();
+      expect(el().querySelector(`[data-termin="10:${sutra}"]`)).not.toBeNull();
+      expect(el().textContent).toContain('Ispit');
+    });
+
+    it('samo ispit, bez časova: kartica postoji; bez smene „smena se objavljuje uskoro”; otkazan i bez datuma nisu u kalendaru', async () => {
+      await otvori([], [ispit({ smena: null, mesto: null }), ispit({ id: 4, otkazan: true }), ispit({ id: 5, datum: null })]);
+      expect(el().querySelector('[data-naredni-casovi]')).not.toBeNull();
+      expect(el().querySelector('[data-ispit-dana="3"]')!.textContent).toContain('1. kolokvijum · smena se objavljuje uskoro');
+      expect(el().querySelectorAll('[data-ispit-dana]').length).toBe(1);
+    });
   });
 });

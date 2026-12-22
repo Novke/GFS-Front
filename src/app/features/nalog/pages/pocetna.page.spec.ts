@@ -22,6 +22,7 @@ function ja(izmene: Partial<StudentJa> = {}): StudentJa {
 
 /** Tab Početna: pozdrav, WhatsApp grupa (samo kanonski link), "Naredni časovi" i mesto za instalaciju; 401 vodi na prijavu. */
 const TESTOVI = 'api/public/nalog/testovi';
+const ISPITI = 'api/public/nalog/ispiti';
 
 describe('PocetnaPage', () => {
   let fixture: ComponentFixture<PocetnaPage>;
@@ -39,6 +40,8 @@ describe('PocetnaPage', () => {
     http.match(CASOVI).filter(r => !r.cancelled).forEach(r => r.flush({ termini: [] }));
     // kartica testa (online testovi) pita svoje na Početnoj; ovi testovi je ne gledaju
     http.match(TESTOVI).filter(r => !r.cancelled).forEach(r => r.flush([]));
+    // ispiti (zakazivanje ispita): kartica i kalendar dele jedan spisak; ovde se ne gledaju
+    http.match(ISPITI).filter(r => !r.cancelled).forEach(r => r.flush([]));
     fixture?.destroy();
     http.verify();
   });

@@ -208,4 +208,6 @@ export interface PodesavanjaNaloga {
   zvonoPosleCasa?: boolean;
   /** Push brze ankete (na času i za grupu; podrazumevano uključen). Stariji backend ga nema. */
   pushAnkete?: boolean;
+  /** Push ispita (najava, promena, smena, otkazan; u zvonu su uvek). Stariji backend ga nema. */
+  pushIspiti?: boolean;
 }

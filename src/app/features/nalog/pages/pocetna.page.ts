@@ -12,6 +12,7 @@ import { porukaGreske } from '../data-access/nalog.pravila';
 import { trebaPrijava } from '../data-access/portal.pravila';
 import { AnketeKarticeComponent } from '../ui/ankete-kartice.component';
 import { InstalacijaKartica } from '../ui/instalacija-kartica.component';
+import { IspitiKartica } from '../ui/ispiti/ispiti-kartica.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 import { NaredniCasovi } from '../ui/naredni-casovi.component';
 import { TestKarticaComponent } from '../ui/test-kartica.component';
@@ -21,7 +22,8 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
  * Tab **Početna** (`/student/pocetna`, prvi tab posle prijave): pozdrav po imenu sa grupom i generacijom
  * (`GET api/public/nalog/ja`), dugme **WhatsApp grupa** sopstvene grupe kad je nastavnik postavio link (stoji i posle
  * pridruživanja, kao prečica; samo kanonski `https://chat.whatsapp.com/<kod>`, `waLinkZaPrikaz`), kartica "Naredni časovi"
- * (`ui/naredni-casovi`, sama čita `api/public/nalog/casovi`), iznad nje kartice anketa za celu grupu (`AnketeKarticeComponent`,
+ * (`ui/naredni-casovi`, sama čita `api/public/nalog/casovi`), kartica „Ispiti” (`ui/ispiti`, kad ima ispita), iznad nje
+ * kartice anketa za celu grupu (`AnketeKarticeComponent`,
  * podatke donosi ljuska kroz `AnketeStudentaStore`) i u mestu `[data-instalacija-mesto]` ponuda za instalaciju
  * aplikacije (`InstalacijaKartica`, spec „Aplikacija i obaveštenja“ 4.3: samo na telefonu bez instalirane aplikacije, dok je
  * student ne sakrije). Traku "Predavanje je u toku" i "Prezentacija je počela" crta ljuska (`NalogTabovi`). 401
@@ -29,7 +31,7 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
  */
 @Component({
   selector: 'app-pocetna-page',
-  imports: [AnketeKarticeComponent, InstalacijaKartica, TestKarticaComponent, MatButton, MatProgressSpinner, NalogOkvir, NaredniCasovi],
+  imports: [AnketeKarticeComponent, InstalacijaKartica, IspitiKartica, TestKarticaComponent, MatButton, MatProgressSpinner, NalogOkvir, NaredniCasovi],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-nalog-okvir naslov="Studentski portal">
@@ -64,6 +66,8 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
       @if (ja()) {
         <!-- kartica testa pita tek kad je student poznat (bez 401 pre preusmerenja na prijavu) -->
         <app-test-kartica />
+        <!-- ispiti (zakazivanje ispita): iznad kalendara, samo kad ima šta da pokaže -->
+        <app-ispiti-kartica />
       }
       <app-ankete-kartice mesto="pocetna" />
       <div class="naredni"><app-naredni-casovi /></div>

@@ -64,7 +64,7 @@ const IVICA = 8;
                 </div>
               }
               <div class="akcije">
-                @if (o.studentId !== null) {
+                @if (o.studentId !== null && o.vrsta !== 'ULAZ_VAN_SMENE') {
                   <button matButton type="button" data-kod-za-diktiranje [disabled]="izdaje() !== null"
                           [attr.aria-label]="'Kod za diktiranje: ' + tekst(o)" (click)="kodZaDiktiranje(o)">Kod za diktiranje</button>
                 }

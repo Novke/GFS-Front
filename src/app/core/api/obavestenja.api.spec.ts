@@ -40,6 +40,22 @@ describe('tekstObavestenja', () => {
   });
 });
 
+describe('ULAZ_VAN_SMENE', () => {
+  const ulaz = (podaci: ObavestenjeInfo['podaci']) => obavestenje({ vrsta: 'ULAZ_VAN_SMENE', podaci });
+
+  it('tekst: ime, ispit i zašto čeka', () => {
+    expect(tekstObavestenja(ulaz({ ispitId: 3, ispit: '1. kolokvijum', naSpisku: true, smenaStudenta: '11:40', trenutnaSmena: '10:10' })))
+      .toBe('Čeka ulaz: Ana Primerović · 1. kolokvijum · raspoređen u 11:40');
+    expect(tekstObavestenja(ulaz({ ispitId: 3, ispit: '1. kolokvijum', naSpisku: false, smenaStudenta: null })))
+      .toBe('Čeka ulaz: Ana Primerović · 1. kolokvijum · nije na spisku');
+  });
+
+  it('veza vodi na dan ispita, a bez id-ja na spisak ispita (ne na karticu studenta)', () => {
+    expect(vezaObavestenja(ulaz({ ispitId: 3 }))).toEqual({ putanja: ['/ispiti', 3], query: { k: 'dan' }, oznaka: 'Ispit' });
+    expect(vezaObavestenja(ulaz(null))).toEqual({ putanja: ['/ispiti'], query: null, oznaka: 'Ispiti' });
+  });
+});
+
 const mnogoNajava = (podaci: ObavestenjeInfo['podaci']): ObavestenjeInfo => obavestenje({
   vrsta: 'MNOGO_NAJAVA', studentId: null, studentIme: null, indeks: null, podaci,
 });

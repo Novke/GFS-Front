@@ -5,7 +5,7 @@ import { MockApi } from './mock-api';
  * Link iz mejla dobrodošlice (`student/dobrodoslica#<token>`, spec 2026-12-16): javna stranica, student bez sesije nastavnika.
  * Otvaranje strane NE troši token (skeneri pošte otvaraju linkove); `POST api/public/nalog/poziv` šalje tek klik na dugme.
  */
-const API = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|poziv|ja|odjava|odjava-svuda|cas|casovi|podesavanja|obavestenja|obavestenja\/otvoreno|push|ankete|ankete\/\d+\/glas)$/;
+const API = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|poziv|ja|odjava|odjava-svuda|cas|casovi|ispiti|podesavanja|obavestenja|obavestenja\/otvoreno|push|ankete|ankete\/\d+\/glas)$/;
 
 test.describe('mejl dobrodošlice (telefon, bez sesije nastavnika)', () => {
   test.use({
