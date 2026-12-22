@@ -72,6 +72,7 @@ describe('online.pravila', () => {
     expect(podrazumevaniTab('ULAZ')).toBe('uzivo');
     expect(podrazumevaniTab('U_TOKU')).toBe('uzivo');
     expect(podrazumevaniTab('ZAVRSEN')).toBe('studenti');
+    expect(podrazumevaniTab('ZAVRSEN', true)).toBe('pregled');
     expect(tabIzUpita('zadaci')).toBe('zadaci');
     expect(tabIzUpita('x')).toBeNull();
   });

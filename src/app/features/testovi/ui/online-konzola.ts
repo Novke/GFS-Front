@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -8,11 +9,16 @@ import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/m
 import { Observable, Subscription } from 'rxjs';
 
 import { StatusChip } from '../../../shared/ui/status-chip';
+import { ZahteviUlaza } from '../../../shared/ui/zahtevi-ulaza';
+import { BezPecata } from '../data-access/fajl-test/fajl-test.models';
+import { jeTestSaFajlom } from '../data-access/fajl-test/fajl-test.pravila';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
-  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, jeVanTestaSada, vanTestaTekst, vremeIzIso,
+  KONZOLA_MS, PRAG_IZLASKA_S, formatPoena, formatSata, jeVanTestaSada, stanjeUKonzoli, vanTestaTekst, vremeIzIso,
 } from '../data-access/online.pravila';
+import { FajlUKonzoli } from './fajl-test/fajl-u-konzoli';
+import { RadnjeFajla } from './fajl-test/radnje-fajla';
 import { RacunarDialog } from './racunar-dialog';
 import { RadnjeTesta } from './radnje-testa';
 import { PonudaMesta } from './ucionica/ponuda-mesta';
@@ -54,9 +60,11 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
  */
 @Component({
   selector: 'app-online-konzola',
-  imports: [MatButton, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac, PonudaMesta],
+  imports: [FajlUKonzoli, MatButton, MatButtonToggle, MatButtonToggleGroup, MatCheckbox, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, Ucionica, UcionicaPrekidac, PonudaMesta, ZahteviUlaza],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- zakazivanje ispita: studenti van svoje smene čekaju ovde (traka se ne crta bez zahteva) -->
+    <app-zahtevi-ulaza (promena)="posleZahteva()" />
     @if (k(); as k) {
       <div class="vrh">
         <p class="zbir" data-zbir>Ušlo {{ k.usli }} · predalo {{ k.predalo }} od {{ k.ukupno }}</p>
@@ -66,10 +74,19 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
             Čekaju potvrdu: {{ k.cekajuPotvrdu }}
           </button>
         }
+        @if (!saFajlom()) {
         <button matButton="outlined" type="button" class="cekaju" [class.ukljuceno]="filter() === 'izlazili'"
                 [attr.aria-pressed]="filter() === 'izlazili'" (click)="prebaci('izlazili')" data-izlazili>
           Izlazili: {{ izlazili() }}
         </button>
+        } @else if (bezPecata(); as b) {
+          <mat-button-toggle-group class="pecat" [value]="b" (change)="promenaPecata.emit($event.value)" aria-label="Fajl bez pečata"
+                                   [hideSingleSelectionIndicator]="true" data-bez-pecata>
+            <span class="pecat-naziv" aria-hidden="true">Fajl bez pečata:</span>
+            <mat-button-toggle value="PRIMI_SA_OZNAKOM" data-pecat-primi>primi sa oznakom</mat-button-toggle>
+            <mat-button-toggle value="ODBIJ" data-pecat-odbij>odbij</mat-button-toggle>
+          </mat-button-toggle-group>
+        }
         <span class="razmak"></span>
         <app-ucionica-prekidac [prikaz]="prikaz()" (promena)="prikaz.set($event)" />
         @if (k.stanje !== 'ZAVRSEN') {
@@ -85,7 +102,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
       </div>
       @if (prikaz() === 'ucionica') {
         <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
-                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
+                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" [samoRacunar]="samoRacunar()" (radnja)="ucionicaRadnja($event)" />
       } @else {
       <div class="tabela-okvir">
         <table class="tabela">
@@ -94,7 +111,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
             <tr>
               <th scope="col">Student</th>
               @if (k.potvrdaIdentiteta) { <th scope="col">Indeks</th> }
-              <th scope="col" class="siroko">Grupa</th><th scope="col">Stanje</th><th scope="col" class="siroko">Popunjeno</th>
+              @if (!saFajlom()) { <th scope="col" class="siroko">Grupa</th> }<th scope="col">Stanje</th><th scope="col" class="siroko">{{ saFajlom() ? 'Fajl' : 'Popunjeno' }}</th>
               <th scope="col" class="siroko">Vreme</th><th scope="col" class="siroko">Znaci</th><th scope="col" class="siroko">Prepisivao</th>
               @if (k.stanje === 'ZAVRSEN') { <th scope="col" class="siroko">Poeni</th> }
               <th scope="col"><span class="sr-only">Radnje</span></th>
@@ -118,9 +135,10 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                     }
                   </td>
                 }
-                <td class="siroko">{{ s.grupaTesta ?? '—' }}</td>
-                <td><app-status-chip [tekst]="stanjePrimerka(s)" [ton]="ton(s)" /></td>
-                <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td>
+                @if (!saFajlom()) { <td class="siroko">{{ s.grupaTesta ?? '—' }}</td> }
+                <td><app-status-chip [tekst]="stanje(s).tekst" [ton]="stanje(s).ton" /></td>
+                @if (s.fajl; as f) { <td class="siroko"><app-fajl-u-konzoli [fajl]="f" /></td> }
+                @else { <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td> }
                 <td class="broj siroko">{{ vreme(s) }}@if (s.produzenjeMin) { <span class="tiho"> (+{{ s.produzenjeMin }})</span> }</td>
                 <td class="siroko" data-znaci>
                   <div class="znaci">
@@ -128,7 +146,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                     @if (s.napustanja) {
                       <span class="znak" [class.jako]="dugoIzlazio(s)" data-napustanja>@if (dugoIzlazio(s)) {<span aria-hidden="true">⚠ </span>}izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span>
                     }
-                    @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
+                    @if (s.promenaUredjaja && !samoRacunar()) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
                     @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
                   </div>
                 </td>
@@ -141,6 +159,10 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                   }
                   @if (s.stanje === 'PREDAO' && k.stanje === 'U_TOKU') {
                     <button matButton type="button" (click)="vrati(s)" data-vrati>Vrati</button>
+                  }
+                  @if (s.fajl) {
+                    <button matButton type="button" [matMenuTriggerFor]="meniFajla" [matMenuTriggerData]="{ s }"
+                            [attr.aria-label]="'Fajl: ' + s.ime + ' ' + s.prezime" data-meni-fajla>Fajl ▾</button>
                   }
                   @if (s.stanje !== 'PONISTEN' && s.stanje !== 'NIJE_USAO') {
                     <button matButton type="button" class="opasno" (click)="ponisti(s)" data-ponisti>Poništi</button>
@@ -171,11 +193,22 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
           @if (s.stanje === 'PREDAO' && k.stanje === 'U_TOKU') {
             <button mat-menu-item type="button" (click)="vrati(s)">Vrati u rad</button>
           }
+          @if (s.fajl) { <button mat-menu-item type="button" [matMenuTriggerFor]="meniFajla" [matMenuTriggerData]="{ s }">Fajl</button> }
           <button mat-menu-item type="button" (click)="prepisivao(s, !s.prepisivao)">
             {{ s.prepisivao ? 'Skini „prepisivao“' : 'Označi „prepisivao“' }}
           </button>
           @if (s.stanje !== 'PONISTEN' && s.stanje !== 'NIJE_USAO') {
             <button mat-menu-item type="button" class="opasno" (click)="ponisti(s)">Poništi</button>
+          }
+        </ng-template>
+      </mat-menu>
+      <mat-menu #meniFajla="matMenu">
+        <ng-template matMenuContent let-s="s">
+          <button mat-menu-item type="button" (click)="otpremiUmesto(s)" data-otpremi-umesto>Otpremi umesto studenta</button>
+          @if (bezPecata() === 'ODBIJ' || s.fajl.bezPecataDozvoljeno) {
+            <button mat-menu-item type="button" (click)="dozvoliBezPecata(s, !s.fajl.bezPecataDozvoljeno)" data-dozvoli-bez-pecata>
+              {{ s.fajl.bezPecataDozvoljeno ? 'Povuci dozvolu bez pečata' : 'Dozvoli bez pečata' }}
+            </button>
           }
         </ng-template>
       </mat-menu>
@@ -198,6 +231,8 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
     .znak { padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); }
     .radnje { white-space: nowrap; }
     .razmak { flex: 1; }
+    .pecat { align-items: center; }
+    .pecat-naziv { padding: 0 8px 0 12px; font-size: 14px; }
     .cekaju.ukljuceno { background: var(--warn-soft); }
     .izlazio td { background: var(--warn-soft); }
     .izlazio td:first-child { box-shadow: inset 4px 0 var(--warn); }
@@ -228,10 +263,16 @@ export class OnlineKonzola {
   readonly stanjeTesta = input.required<StanjeOnline>();
   /** naziv testa za traku prikaza „Učionica“ preko celog ekrana */
   readonly naziv = input('');
+  /** Test samo na računaru: nova prijava na računaru je nov uređaj, pa broj uređaja ništa ne govori (ostaje u dnevniku primerka). */
+  readonly samoRacunar = input(false);
   readonly promenaStanja = output<void>();
+  /** Test sa fajlom: šta server radi sa fajlom bez pečata. */
+  readonly bezPecata = input<BezPecata | null>(null);
+  readonly promenaPecata = output<BezPecata>();
 
   private readonly api = inject(OnlineTestoviApi);
   private readonly radnje = inject(RadnjeTesta);
+  private readonly radnjeFajla = inject(RadnjeFajla);
   private readonly dialog = inject(MatDialog);
   private readonly dokument = inject(DOCUMENT);
   protected readonly k = signal<KonzolaTesta | null>(null);
@@ -239,8 +280,7 @@ export class OnlineKonzola {
   private readonly sada = signal(Date.now());
   protected readonly formatPoena = formatPoena;
   private zahtev?: Subscription;
-  protected readonly stanjePrimerka = (s: StudentKonzole) => NAZIV_STANJA_PRIMERKA[s.stanje];
-  protected readonly ton = (s: StudentKonzole) => TON_STANJA_PRIMERKA[s.stanje];
+  protected readonly stanje = stanjeUKonzoli;
   private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());
@@ -262,6 +302,8 @@ export class OnlineKonzola {
   protected readonly josPonude = computed(() => (this.ponudjen() ? this.redPonude().length - 1 : 0));
   protected readonly vremeStudenta = (s: StudentKonzole): string => this.vreme(s);
   protected readonly vanTekstStudenta = (s: StudentKonzole): string => this.vanTekst(s);
+  /** Test sa fajlom: student mora u Word, pa izlasci nisu znak (spec 7.2). */
+  protected readonly saFajlom = computed(() => jeTestSaFajlom(this.k()?.studenti ?? []));
   protected readonly dugoIzlazio = dugoIzlazio;
   protected readonly vanSada = vanSada;
   /** filter „Čekaju potvrdu“ ili „Izlazili“ (jedan u isto vreme; drugi klik na isti ga skida) */
@@ -297,6 +339,11 @@ export class OnlineKonzola {
       this.testId();
       queueMicrotask(upit);
     });
+  }
+
+  /** Posle „Pusti u ovu smenu” konzola odmah čita novi primerak. */
+  protected posleZahteva(): void {
+    this.api.konzola(this.testId(), { tiho: true }).subscribe({ next: k => this.primi(k), error: () => undefined });
   }
 
   private primi(k: KonzolaTesta): void {
@@ -379,6 +426,20 @@ export class OnlineKonzola {
       case 'ponisti': this.ponisti(r.student); break;
       case 'prepisivao': this.prepisivao(r.student, r.vrednost ?? false); break;
     }
+  }
+
+  protected otpremiUmesto(s: StudentKonzole): void {
+    this.radnjeFajla.otpremiUmesto(this.testId(), s, s.stanje === 'PREDAO').subscribe(() => this.osvezi());
+  }
+
+  protected dozvoliBezPecata(s: StudentKonzole, da: boolean): void {
+    this.akcija(this.radnjeFajla.bezPecata(this.testId(), s.primerakId, da));
+  }
+
+  /** Posle radnje čiji odgovor nije konzola: čitaj odmah, ne tek na 3 s. */
+  private osvezi(): void {
+    this.zahtev?.unsubscribe();
+    this.zahtev = this.api.konzola(this.testId(), { tiho: true }).subscribe({ next: k => this.primi(k), error: () => undefined });
   }
 
   protected prijaviRacunar(): void {

@@ -14,6 +14,7 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { StudentJa } from '../data-access/nalog.models';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { status, trebaPrijava } from '../data-access/portal.pravila';
+import { IspitiStudenta } from '../data-access/ispiti/ispiti-studenta.store';
 import { PredmetiStudenta } from '../data-access/predmeti-studenta';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 import { NalogPregled } from '../ui/nalog-pregled.component';
@@ -76,6 +77,7 @@ export class JaPage {
   protected readonly ja = signal<StudentJa | null>(null);
   private readonly sesija = inject(SesijaStudenta);
   private readonly predmeti = inject(PredmetiStudenta);
+  private readonly ispiti = inject(IspitiStudenta);
   protected readonly greskaUcitavanja = signal<string | null>(null);
   protected readonly greska = signal<string | null>(null);
   protected readonly salje = signal(false);
@@ -164,6 +166,7 @@ export class JaPage {
     this.ja.set(null);
     this.sesija.ja.set(null);
     this.predmeti.zaboravi();
+    this.ispiti.zaboravi();
     void this.router.navigateByUrl('student', { replaceUrl: true, state: { info: poruka } });
   }
 }

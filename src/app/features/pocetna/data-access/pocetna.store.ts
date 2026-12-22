@@ -63,7 +63,7 @@ export const PocetnaStore = signalStore(
       nedelja: computed(() => agendaNedelje(lista(tabla()?.nedelja), store.sada())),
       raspored: computed(() => {
         const r = tabla()?.raspored;
-        return { pokrivaDanas: r?.pokrivaDanas === true, naredni: lista(r?.naredni) };
+        return { pokrivaDanas: r?.pokrivaDanas === true, naredni: lista(r?.naredni), ispiti: lista(r?.ispiti) };
       }),
       /** Današnji otkazani termini rasporeda (hero "Sledeće predavanje"). */
       otkazanoDanas: computed(() => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KonzolaTesta, StudentKonzole } from '../data-access/online.models';
 import { PRAG_IZLASKA_S } from '../data-access/online.pravila';
 import { dugoIzlazio, OnlineKonzola } from './online-konzola';
+import { BEZ_ZAHTEVA_ULAZA } from '../../../core/api/zahtevi-ulaza.testing';
 
 function student(id: number, izmena: Partial<StudentKonzole> = {}): StudentKonzole {
   return {
@@ -37,7 +38,7 @@ describe('OnlineKonzola: izlasci', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   async function napravi(studenti: StudentKonzole[]) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), BEZ_ZAHTEVA_ULAZA] });
     const f = TestBed.createComponent(OnlineKonzola);
     f.componentRef.setInput('testId', 5);
     f.componentRef.setInput('stanjeTesta', 'U_TOKU');
@@ -76,6 +77,27 @@ describe('OnlineKonzola: izlasci', () => {
     expect(el.querySelectorAll('[data-primerak]')).toHaveLength(3);
   });
 
+  it('nije ušao, a bira test na računaru: piše u redu; bez oznake servera ostaje „Nije ušao“', async () => {
+    const { el } = await napravi([student(1, { stanje: 'NIJE_USAO', biraTest: true }), student(2, { stanje: 'NIJE_USAO' }), student(3, { biraTest: true })]);
+    const red = (id: number) => el.querySelector(`[data-primerak="${id}"]`)!.textContent;
+    expect(red(1)).toContain('Na računaru, bira test');
+    expect(red(2)).toContain('Nije ušao');
+    expect(red(3)).toContain('Radi');
+  });
+
+  it.each([[true, 0], [false, 1]])('„uređaj N×“ (samo na računaru: %s), u tabeli i u Učionici', async (samoRacunar, oznaka) => {
+    localStorage.setItem('gfs.ucionica.raspored.v1.5', JSON.stringify({ redovi: 1, kolone: 1, tabla: 'levo', mesta: { '1-1': 1 } }));
+    const { f, el } = await napravi([student(1, { promenaUredjaja: 2 })]);
+    f.componentRef.setInput('samoRacunar', samoRacunar);
+    f.detectChanges();
+    expect(el.querySelectorAll('[data-promena-uredjaja]')).toHaveLength(oznaka);
+    el.querySelector<HTMLButtonElement>('[data-prikaz-ucionica]')!.click();
+    f.detectChanges();
+    const ucionica = el.querySelector('app-ucionica')!;
+    expect(ucionica.innerHTML.includes('uređaj 2×')).toBe(!samoRacunar);
+    expect(ucionica.innerHTML.includes('promenio uređaj')).toBe(!samoRacunar);
+  });
+
   it('niko nije izlazio: „Izlazili: 0“, filter kaže da niko nije izlazio', async () => {
     const { f, el } = await napravi([student(1)]);
     el.querySelector<HTMLButtonElement>('[data-izlazili]')!.click();
@@ -94,7 +116,7 @@ describe('OnlineKonzola: ponuda „Gde sedi?“ u prikazu Tabela', () => {
   it('ko je ušao pre otvaranja ne iskače; ko uđe između dva osvežavanja dobija pop-up, klik na mesto ga postavlja', async () => {
     localStorage.clear();
     localStorage.setItem('gfs.ucionica.raspored.v1.5', JSON.stringify({ redovi: 2, kolone: 2, tabla: 'levo', mesta: {} }));
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), BEZ_ZAHTEVA_ULAZA] });
     const http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(OnlineKonzola);
     f.componentRef.setInput('testId', 5);
@@ -133,7 +155,7 @@ describe('OnlineKonzola: ponuda „Gde sedi?“ u prikazu Tabela', () => {
   it('nema slobodnog mesta: nema ponude; „Otvori Učionicu“ prebacuje prikaz', async () => {
     localStorage.clear();
     localStorage.setItem('gfs.ucionica.raspored.v1.5', JSON.stringify({ redovi: 1, kolone: 1, tabla: 'levo', mesta: { '1-1': 1 } }));
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), BEZ_ZAHTEVA_ULAZA] });
     const http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(OnlineKonzola);
     f.componentRef.setInput('testId', 5);

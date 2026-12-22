@@ -1,10 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatCheckbox } from '@angular/material/checkbox';
-import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
-import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatOption, MatSelect } from '@angular/material/select';
@@ -14,10 +11,10 @@ import { Subscription } from 'rxjs';
 import { PORUKA_SISTEM, toApiError } from '../../../core/api/api-error';
 import { ReferenceStore } from '../../../core/state/reference.store';
 import { FormErrorBanner } from '../../../shared/forms/form-error-banner';
-import { StudentPicker } from '../../../shared/ui/student-picker';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
-import { PodesavanjaTesta, Rezim, SablonInfo, StudentKratko } from '../data-access/online.models';
+import { PodesavanjaTesta, Rezim, SablonInfo } from '../data-access/online.models';
 import { NAZIV_REZIMA, formatPoena } from '../data-access/online.pravila';
+import { IzborStudenata } from './izbor-studenata';
 import { PODRAZUMEVANA_PODESAVANJA, PodesavanjaTestaComponent } from './podesavanja-testa';
 
 function danas(d = new Date()): string {
@@ -31,7 +28,7 @@ function danas(d = new Date()): string {
  */
 @Component({
   selector: 'app-novi-online-test',
-  imports: [FormErrorBanner, MatButton, MatCheckbox, MatFormField, MatHint, MatIcon, MatInput, MatLabel, MatOption, MatProgressSpinner, MatSelect, PodesavanjaTestaComponent, RouterLink],
+  imports: [FormErrorBanner, IzborStudenata, MatButton, MatFormField, MatHint, MatInput, MatLabel, MatOption, MatProgressSpinner, MatSelect, PodesavanjaTestaComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="forma" data-online-forma>
@@ -93,26 +90,7 @@ function danas(d = new Date()): string {
 
       <app-podesavanja-testa class="podesavanja" [vrednost]="podesavanja()" (promena)="promeniPodesavanja($event)" />
 
-      <section class="studenti" data-o-studenti>
-        <header class="glava">
-          <strong>Studenti ({{ izabrani().size }})</strong>
-          <button matButton="outlined" type="button" [disabled]="grupaId() === null" (click)="dodaj()" data-o-dodaj-studenta>
-            <mat-icon svgIcon="person_add" aria-hidden="true" />Dodaj studenta
-          </button>
-        </header>
-        @if (grupaId() === null) {
-          <p class="napomena">Izaberi grupu i predmet.</p>
-        }
-        <ul class="lista">
-          @for (s of studenti(); track s.id) {
-            <li>
-              <mat-checkbox [checked]="izabrani().has(s.id)" (change)="prebaci(s.id)" [attr.data-o-student]="s.id">
-                {{ s.prezime }} {{ s.ime }} <span class="tiho">{{ s.indeks }}/{{ s.godina }}@if (s.stariji) { · stariji }</span>
-              </mat-checkbox>
-            </li>
-          }
-        </ul>
-      </section>
+      <app-izbor-studenata [grupaId]="grupaId()" [predmetId]="predmetId()" (dirnuto)="dirnuto = true" (greska)="greska.set($event)" />
 
       <div class="dugmad">
         <a matButton routerLink="/testovi">Odustani</a>
@@ -128,12 +106,8 @@ function danas(d = new Date()): string {
     .forma { display: flex; flex-direction: column; gap: 4px; }
     .polja { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 12px; }
     mat-form-field { width: 100%; }
-    .studenti { margin: 8px 0; }
     .napomena { margin: 0; color: var(--ink-2); }
     .napomena a { color: var(--primary); }
-    .glava { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 12px; margin: 6px 0 0; padding: 0; list-style: none; }
-    .tiho { color: var(--ink-2); }
     .dugmad { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 12px; }
     .dugmad mat-progress-spinner { display: inline-block; margin-right: 8px; }
   `,
@@ -144,8 +118,8 @@ export class NoviOnlineTest {
 
   protected readonly reference = inject(ReferenceStore);
   private readonly api = inject(OnlineTestoviApi);
-  private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
+  private readonly izbor = viewChild.required(IzborStudenata);
 
   protected readonly predmetId = signal<number | null>(null);
   protected readonly grupaId = signal<number | null>(null);
@@ -159,8 +133,6 @@ export class NoviOnlineTest {
   protected readonly podesavanja = signal<PodesavanjaTesta>(PODRAZUMEVANA_PODESAVANJA);
   protected readonly sviSabloni = signal<SablonInfo[]>([]);
   protected readonly sabloniUcitani = signal(false);
-  protected readonly studenti = signal<StudentKratko[]>([]);
-  protected readonly izabrani = signal<ReadonlySet<number>>(new Set());
   protected readonly salje = signal(false);
   protected readonly greska = signal<string | null>(null);
   protected readonly nazivRezima = NAZIV_REZIMA;
@@ -180,7 +152,6 @@ export class NoviOnlineTest {
     return [...this.sviSabloni()].sort((a, b) => svoj(b) - svoj(a) || b.izmenjeno.localeCompare(a.izmenjeno));
   });
   private sabloniSub?: Subscription;
-  private studentiSub?: Subscription;
 
   constructor() {
     effect(() => {
@@ -194,11 +165,6 @@ export class NoviOnlineTest {
     effect(() => {
       const p = this.predmetId();
       untracked(() => this.ucitajSablone(p));
-    });
-    effect(() => {
-      const g = this.grupaId();
-      const p = this.predmetId();
-      untracked(() => this.ucitajStudente(g, p));
     });
   }
 
@@ -214,22 +180,6 @@ export class NoviOnlineTest {
         if (this.sablonId() === null) this.izaberiPoslednji();
       },
       error: () => this.sabloniUcitani.set(true),
-    });
-  }
-
-  private ucitajStudente(g: number | null, p: number | null): void {
-    this.studentiSub?.unsubscribe();
-    if (g === null || p === null) {
-      this.studenti.set([]);
-      this.izabrani.set(new Set());
-      return;
-    }
-    this.studentiSub = this.api.kandidatiStudenti(g, p, { tiho: true }).subscribe({
-      next: k => {
-        this.studenti.set([...k.grupa, ...k.stariji]);
-        this.izabrani.set(new Set(k.grupa.map(s => s.id)));
-      },
-      error: (e: unknown) => this.greska.set(e instanceof HttpErrorResponse ? toApiError(e).reason : PORUKA_SISTEM),
     });
   }
 
@@ -278,31 +228,11 @@ export class NoviOnlineTest {
     this.dirnuto = true;
   }
 
-  protected prebaci(id: number): void {
-    const s = new Set(this.izabrani());
-    if (s.has(id)) s.delete(id); else s.add(id);
-    this.izabrani.set(s);
-    this.dirnuto = true;
-  }
-
-  protected dodaj(): void {
-    const g = this.grupaId();
-    if (g === null) return;
-    StudentPicker.otvori(this.dialog, { grupaId: g, iskljuci: this.studenti().map(s => s.id), naslov: 'Dodaj studenta', pocetniRezim: 'stariji' })
-      .subscribe(lista => {
-        const novi: StudentKratko[] = lista.map(s => ({
-          id: s.id, ime: s.ime, prezime: s.prezime, indeks: s.indeks, godina: s.godina ?? 0, stariji: true,
-        }));
-        this.studenti.update(l => [...l, ...novi.filter(n => !l.some(x => x.id === n.id))]);
-        this.izabrani.update(s => new Set([...s, ...novi.map(n => n.id)]));
-      });
-  }
-
   protected generisi(): void {
     const sablonId = this.sablonId();
     const grupaId = this.grupaId();
     const tipTestaId = this.tipId();
-    const ids = [...this.izabrani()];
+    const ids = [...this.izbor().izabrani()];
     const greska = sablonId === null ? 'Izaberi šablon.'
       : grupaId === null ? 'Izaberi grupu.'
       : tipTestaId === null ? 'Izaberi tip testa.'

@@ -137,6 +137,7 @@ describe('Učionica uživo: spajanje po studentu', () => {
     expect(deloviReda(ana.redovi[0], '23:10')).toEqual(['7/13', '23:10']);
     expect(deloviReda(ana.redovi[1], '')).toEqual(['predao', '18/20']);
     expect(deloviReda({ ...ana.redovi[1], s: stKonzole(1, { stanje: 'NIJE_USAO' }) }, '')).toEqual(['nije ušao']);
+    expect(deloviReda({ ...ana.redovi[1], s: stKonzole(1, { stanje: 'NIJE_USAO', biraTest: true }) }, '')).toEqual(['na računaru, bira test']);
     expect(deloviReda({ ...ana.redovi[1], s: stKonzole(1, { stanje: 'PREDAO', poeni: null, popunjeno: 4 }) }, '')).toEqual(['predao', '4/5']);
   });
 

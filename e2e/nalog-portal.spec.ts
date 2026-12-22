@@ -15,7 +15,7 @@ import { PREDMET, PREDMET_OCENA, PREZENTACIJA, TACNO, TIP } from './mock-portal'
  * banke i statistika vežbanja.
  */
 
-const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|cas|casovi|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas|poseta)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
+const API_PORTALA = /^(GET|POST) \/api\/public\/nalog\/(testovi|stanje|kod|prijava|ja|cas|casovi|ispiti|predmeti(\/\d+\/(prisustvo|vezbanje|moji-zadaci|prezentacije|fajlovi|ocena))?|prezentacije\/\d+|fajlovi\/\d+\/mejl|vezbanje(\/\d+\/(provera|resenje))?|ankete|ankete\/\d+\/glas|poseta)$|^(GET|PUT) \/api\/public\/nalog\/podesavanja$|^GET \/api\/public\/mediji\/[\w-]+$|^(GET \/api\/public\/nalog\/(obavestenja|push)|POST \/api\/public\/nalog\/obavestenja\/otvoreno)$/;
 
 async function posleAnimacija(page: Page): Promise<void> {
   await expect
@@ -189,7 +189,7 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     // PUT nosi ceo objekat (mejl, push i zvono), kao što ga je GET vratio, sa jednom izmenom
     ocekuj(mock.zahteviZa('public/nalog/podesavanja', 'PUT').map(z => z.telo)).toEqual([{
       mejlOtkazanCas: false, pushPodsetnik: true, pushOtkazanCas: true, pushOcene: true, pushPosleCasa: true, zvonoOcene: true,
-      zvonoPosleCasa: true,
+      zvonoPosleCasa: true, pushIspiti: true,
     }]);
     await page.reload();
     await ocekuj(page.getByRole('checkbox', { name: 'Javi mi mejlom kad je čas otkazan' })).not.toBeChecked();
@@ -271,13 +271,13 @@ test.describe('nalog studenta: tabovi, predmet, vežbanje, pregled (telefon)', (
     });
   });
 
-  test('Ja: prekidači telefona i zvona po vrsti; otkazan čas je u zvonu uvek, podsetnik nikad', async ({ page, mock }) => {
+  test('Ja: prekidači telefona i zvona po vrsti; otkazan čas i ispiti su u zvonu uvek, podsetnik nikad', async ({ page, mock }) => {
     mock.studentPrijavljen = true;
     await page.goto('student/ja');
     // headless Chromium unapred odbija dozvolu za obaveštenja (blokirano); stanje servera se svejedno pročita
     await ocekuj(page.locator('[data-push]')).toHaveAttribute('data-stanje', /^(iskljuceno|blokirano|nepodrzano)$/);
     await ocekuj(page.getByRole('checkbox', { name: 'Zvono: Podsetnik dan pre časa' })).toHaveCount(0);
-    await ocekuj(page.getByText('Zvono: uvek')).toBeVisible();
+    await ocekuj(page.getByText('Zvono: uvek')).toHaveCount(2);
     await page.getByRole('checkbox', { name: 'Zvono: Ocene objavljene' }).uncheck();
     await ocekuj(page.locator('[data-sacuvano]')).toHaveText('Sačuvano.');
     await page.getByRole('checkbox', { name: 'Telefon: Podsetnik dan pre časa' }).uncheck();

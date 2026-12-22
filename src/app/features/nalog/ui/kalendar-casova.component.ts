@@ -4,10 +4,14 @@ import { blokVremena, danIDatum, DANI_KRATKO, MESECI } from '../../../shared/uti
 import { kljucTermina, StudentskiTermin } from '../data-access/casovi.models';
 import { DanMreze, meseciDatuma, mrezaMeseca } from './kalendar-casova';
 
+/** Ispit u kalendaru (zakazivanje ispita): dan sa ispitom ima okvir u boji naglaska. */
+export interface IspitUKalendaru { id: number; datum: string; naziv: string }
+
 /** Dan kalendara sa svojim terminima; `stanje` boji ćeliju, a crte ispod broja su po jedna za svaki termin. */
 interface DanKalendara extends DanMreze {
   termini: StudentskiTermin[];
-  stanje: 'cas' | 'otkazan' | 'najavljeno' | null;
+  ispiti: IspitUKalendaru[];
+  stanje: 'cas' | 'otkazan' | 'najavljeno' | 'ispit' | null;
   boja: string | null;
 }
 
@@ -46,7 +50,8 @@ interface DanKalendara extends DanMreze {
               <td>
                 @if (d.stanje) {
                   <button type="button" class="dan" [class.otkazan]="d.stanje === 'otkazan'"
-                          [class.najavljeno]="d.stanje === 'najavljeno'" [class.danas]="d.iso === danas()"
+                          [class.najavljeno]="d.stanje === 'najavljeno'" [class.ispit]="d.ispiti.length > 0"
+                          [class.samo-ispit]="d.stanje === 'ispit'" [class.danas]="d.iso === danas()"
                           [class.izabran]="d.iso === izabrani()" [style.--boja]="d.boja"
                           [attr.aria-label]="opisDana(d)" [attr.aria-pressed]="d.iso === izabrani()"
                           [attr.aria-current]="d.iso === danas() ? 'date' : null" [attr.data-dan]="d.iso"
@@ -70,7 +75,7 @@ interface DanKalendara extends DanMreze {
     </table>
     <ul class="legenda" aria-label="Značenje boja">
       @for (p of legenda(); track p.naziv) {
-        <li><i [style.background]="p.boja"></i>{{ p.naziv }}</li>
+        <li><i [class.okvir]="p.okvir" [style.background]="p.okvir ? null : p.boja"></i>{{ p.naziv }}</li>
       }
     </ul>
   `,
@@ -96,11 +101,14 @@ interface DanKalendara extends DanMreze {
     .dan.otkazan { background: var(--danger-soft); color: var(--danger); }
     .dan.otkazan .broj { text-decoration: line-through; }
     .dan.najavljeno { background: repeating-linear-gradient(135deg, var(--warn-soft) 0 6px, var(--surface) 6px 10px); color: var(--warn); }
+    .dan.ispit { border: 3px solid var(--accent); }
+    .dan.samo-ispit { background: var(--surface); color: var(--ink); }
     .dan.izabran { outline: 2.5px solid var(--ink); outline-offset: -1px; }
     .crte { position: absolute; left: 7px; right: 7px; bottom: 7px; display: flex; gap: 2px; }
     .crte i { flex: 1; height: 5px; border-radius: 3px; }
     .legenda { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 6px 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
     .legenda i { display: inline-block; width: 12px; height: 12px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; }
+    .legenda i.okvir { box-sizing: border-box; border: 3px solid var(--accent); }
   `,
 })
 export class KalendarCasova {
@@ -109,12 +117,14 @@ export class KalendarCasova {
   readonly boje = input.required<Map<string, string>>();
   readonly izabrani = input.required<string>();
   readonly danas = input.required<string>();
+  /** Ispiti sa datumom (zakazivanje ispita); bez njih kalendar je kao pre. */
+  readonly ispiti = input<readonly IspitUKalendaru[]>([]);
   readonly izabran = output<string>();
 
   protected readonly daniNedelje = DANI_KRATKO.slice(1);
 
   private readonly mesec = computed(() => this.izabrani().slice(0, 7));
-  protected readonly meseci = computed(() => meseciDatuma(this.termini().map(t => t.datum)));
+  protected readonly meseci = computed(() => meseciDatuma([...this.termini().map(t => t.datum), ...this.ispiti().map(i => i.datum)]));
   protected readonly prethodni = computed(() => this.meseci()[this.meseci().indexOf(this.mesec()) - 1] ?? null);
   protected readonly sledeci = computed(() => this.meseci()[this.meseci().indexOf(this.mesec()) + 1] ?? null);
   protected readonly naslovMeseca = computed(() => `${MESECI[Number(this.mesec().slice(5)) - 1]} ${this.mesec().slice(0, 4)}`);
@@ -122,9 +132,10 @@ export class KalendarCasova {
 
   /** Predmeti, pa stanja koja se zaista pojavljuju u listi. */
   protected readonly legenda = computed(() => [
-    ...[...this.boje()].map(([naziv, boja]) => ({ naziv, boja })),
-    ...(this.termini().some(t => t.otkazan) ? [{ naziv: 'Otkazan', boja: 'var(--danger)' }] : []),
-    ...(this.termini().some(t => t.najavljeno && !t.otkazan) ? [{ naziv: 'Ne dolaziš', boja: 'var(--warn)' }] : []),
+    ...[...this.boje()].map(([naziv, boja]) => ({ naziv, boja, okvir: false })),
+    ...(this.termini().some(t => t.otkazan) ? [{ naziv: 'Otkazan', boja: 'var(--danger)', okvir: false }] : []),
+    ...(this.termini().some(t => t.najavljeno && !t.otkazan) ? [{ naziv: 'Ne dolaziš', boja: 'var(--warn)', okvir: false }] : []),
+    ...(this.ispiti().length > 0 ? [{ naziv: 'Ispit', boja: 'var(--accent)', okvir: true }] : []),
   ]);
 
   protected kljuc(t: StudentskiTermin): string {
@@ -144,21 +155,25 @@ export class KalendarCasova {
       const stanje = t.otkazan ? ', otkazan' : t.najavljeno ? ', ne dolaziš' : '';
       return `${t.predmet} ${blokVremena(t.pocetak, t.kraj)}${stanje}`;
     });
-    return `${danIDatum(d.iso)}: ${termini.join('; ')}`;
+    const ispiti = d.ispiti.map(i => `ispit ${i.naziv}`);
+    return `${danIDatum(d.iso)}: ${[...ispiti, ...termini].join('; ')}`;
   }
 
   protected idiNaMesec(mesec: string | null): void {
-    const t = mesec ? this.termini().find(x => x.datum.startsWith(mesec)) : null;
-    if (t) {
-      this.izabran.emit(t.datum);
+    const datumi = [...this.termini().map(x => x.datum), ...this.ispiti().map(x => x.datum)].sort();
+    const dan = mesec ? datumi.find(x => x.startsWith(mesec)) : null;
+    if (dan) {
+      this.izabran.emit(dan);
     }
   }
 
   private danKalendara(d: DanMreze): DanKalendara {
     const termini = this.termini().filter(t => t.datum === d.iso);
+    const ispiti = this.ispiti().filter(i => i.datum === d.iso);
     const odrzavaSe = termini.filter(t => !t.otkazan);
-    const stanje = !termini.length ? null : !odrzavaSe.length ? 'otkazan' : odrzavaSe.every(t => t.najavljeno) ? 'najavljeno' : 'cas';
+    const stanjeCasa = !termini.length ? null : !odrzavaSe.length ? 'otkazan' : odrzavaSe.every(t => t.najavljeno) ? 'najavljeno' : 'cas';
+    const stanje = stanjeCasa ?? (ispiti.length ? 'ispit' : null);
     const prvi = odrzavaSe.find(t => !t.najavljeno);
-    return { ...d, termini, stanje, boja: prvi ? this.boje().get(prvi.predmet) ?? null : null };
+    return { ...d, termini, ispiti, stanje, boja: prvi ? this.boje().get(prvi.predmet) ?? null : null };
   }
 }

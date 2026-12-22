@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ariaSata, oznakaSpiska, PORUKA_NIJE_SACUVANO, porukaBezVeze, tekstOznakeSpiska, tekstSlanja, tekstTrake, zadataka, zadatakCekaVezu,
-  cekaJosRezultata, drugiTestZaUlaz, formatPoena, josTestNaslov, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, ostaliRezultatiDana, procenat, ukupnoDana, zbirSaProcentom, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
+  cekaJosRezultata, drugiTestZaUlaz, dugmeNaIzboru, imaDrugihTestova, IZBOR_TESTA, stanjeNaIzboru, formatPoena, josTestNaslov, formatSata, istiUnos, NAJKRACI_IZLAZAK_MS, ostaliRezultatiDana, procenat, ukupnoDana, zbirSaProcentom, odlaganjePonovo, popunjenost, popunjenoPolje, PORUKA_IZLASKA, praznihPolja,
   preostaloMs, samaOdjavaKrece, serverNedostupan, testNaRacunaru, testZaUlazNaRacunaru, udjiSamNaRacunaru, upozoriPosleIzlaska,
-  UPOZORENJE_IZLASKA_MS, vremeIzIso,
+  UPOZORENJE_IZLASKA_MS, vremeIzIso, praznaPoljaTekst,
 } from './testovi-studenta.pravila';
 import type { FazaTesta, PolaganjeStudenta, SledeciTest } from './testovi-studenta.models';
 
@@ -122,13 +122,16 @@ describe('procenat i rezultati dana', () => {
 describe('računar u učionici: samo test (9.12.2026)', () => {
   const t = (testId: number, faza: FazaTesta) => ({ testId, faza });
 
-  it('izbor testa: jedan po jedan, najmanji id sa otvorenim ulazom', () => {
+  it('računar ulazi sam samo u jedini nepredat test; kad ih je više, student bira', () => {
     expect(testZaUlazNaRacunaru([])).toBeNull();
-    expect(testZaUlazNaRacunaru([t(12, 'ULAZ'), t(11, 'ULAZ')])).toBe(11);
+    expect(testZaUlazNaRacunaru([t(11, 'ULAZ')])).toBe(11);
+    expect(testZaUlazNaRacunaru([t(12, 'ULAZ'), t(11, 'ULAZ')])).toBe(IZBOR_TESTA);
+    // 22.12.2026: čekaonica starog testa ne sme da sakrije pokrenut test
+    expect(testZaUlazNaRacunaru([t(81, 'CEKANJE'), t(98, 'ULAZ')])).toBe(IZBOR_TESTA);
     // predat se preskače: sledeći nepredat
     expect(testZaUlazNaRacunaru([t(11, 'PREDATO'), t(12, 'ULAZ')])).toBe(12);
     expect(testZaUlazNaRacunaru([t(11, 'ZAVRSEN'), t(12, 'ULAZ')])).toBe(12);
-    // započet test ima prednost (ne pali se drugi sat), i kad ima manji id test sa otvorenim ulazom
+    // test koji teče ima prednost nad svime (ne pali se drugi sat)
     expect(testZaUlazNaRacunaru([t(11, 'ULAZ'), t(12, 'U_TOKU')])).toBe(12);
     expect(testZaUlazNaRacunaru([t(11, 'ULAZ'), t(13, 'CEKANJE'), t(12, 'U_TOKU')])).toBe(12);
     expect(testZaUlazNaRacunaru([t(11, 'PREDATO'), t(12, 'PREDATO')])).toBeNull();
@@ -140,7 +143,8 @@ describe('računar u učionici: samo test (9.12.2026)', () => {
     expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'U_TOKU')], 15, true)).toBe(17);
     expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'CEKANJE')], 15, true)).toBe(17);
     expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'ULAZ'), s(18, 'U_TOKU')], 15, true)).toBe(18);
-    expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'ULAZ'), s(16, 'ULAZ')], 15, true)).toBe(16);
+    expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(17, 'ULAZ'), s(16, 'ULAZ')], 15, true)).toBe(IZBOR_TESTA);
+    expect(drugiTestZaUlaz([s(15, 'PREDATO', false), s(17, 'ULAZ', false), s(16, 'ULAZ', false)], 15, false)).toBe(16);
     // trenutni se nikad ne bira, ni kad bi po fazi mogao
     expect(drugiTestZaUlaz([s(15, 'U_TOKU')], 15, true)).toBeNull();
     expect(drugiTestZaUlaz([s(15, 'PREDATO'), s(16, 'PREDATO')], 15, true)).toBeNull();
@@ -148,6 +152,26 @@ describe('računar u učionici: samo test (9.12.2026)', () => {
     // telefon: test „samo na računaru“ ne može da otvori
     expect(drugiTestZaUlaz([s(15, 'PREDATO', false), s(17, 'ULAZ')], 15, false)).toBeNull();
     expect(drugiTestZaUlaz([s(15, 'PREDATO', false), s(17, 'ULAZ', false)], 15, false)).toBe(17);
+  });
+
+  it('stanje i dugme na izboru; stariji server bez „pokrenut“ ostavlja „Uđi“', () => {
+    expect(stanjeNaIzboru({ faza: 'ULAZ', pokrenut: true })).toBe('Možeš da počneš');
+    expect(dugmeNaIzboru({ faza: 'ULAZ', pokrenut: true })).toBe('Počni');
+    for (const faza of ['ULAZ', 'CEKANJE'] as const) {
+      expect(stanjeNaIzboru({ faza, pokrenut: false })).toBe('Čeka početak');
+      expect(dugmeNaIzboru({ faza, pokrenut: false })).toBeNull();
+    }
+    expect(stanjeNaIzboru({ faza: 'U_TOKU', pokrenut: true })).toBe('U toku');
+    expect(stanjeNaIzboru({ faza: 'PREDATO', pokrenut: true })).toBe('Predat');
+    expect(dugmeNaIzboru({ faza: 'PREDATO', pokrenut: true })).toBeNull();
+    expect(stanjeNaIzboru({ faza: 'ULAZ' })).toBe('Ulaz je otvoren');
+    expect(dugmeNaIzboru({ faza: 'ULAZ' })).toBe('Uđi');
+  });
+
+  it('čekaonica pokazuje ostale testove samo dok ima drugih nepredatih', () => {
+    expect(imaDrugihTestova([t(11, 'CEKANJE'), t(12, 'ULAZ')], 11)).toBe(true);
+    expect(imaDrugihTestova([t(11, 'CEKANJE'), t(12, 'PREDATO')], 11)).toBe(false);
+    expect(imaDrugihTestova([t(11, 'CEKANJE')], 11)).toBe(false);
   });
 
   it('potvrda odjave dok čeka još jedan test', () => {
@@ -158,19 +182,24 @@ describe('računar u učionici: samo test (9.12.2026)', () => {
     expect(testNaRacunaru([t(11, 'PREDATO'), t(12, 'PREDATO')])).toBe(12);
     expect(testNaRacunaru([t(11, 'PREDATO'), t(12, 'ULAZ')])).toBe(12);
     expect(testNaRacunaru([t(12, 'ZAVRSEN')])).toBe(12);
+    expect(testNaRacunaru([t(10, 'PREDATO'), t(11, 'ULAZ'), t(12, 'ULAZ')])).toBe(IZBOR_TESTA);
     expect(testNaRacunaru([])).toBeNull();
   });
 
   it('sam ulazak: samo računar, faza ULAZ, test na spisku bez ulaznog koda, jednom po testu', () => {
     const p = { testId: 11, faza: 'ULAZ' as FazaTesta, racunar: true };
-    const naSpisku = { testId: 11, trebaKod: false };
+    const stavka = (testId: number, faza: FazaTesta = 'ULAZ', trebaKod = false) => ({ testId, faza, trebaKod });
+    const naSpisku = [stavka(11), stavka(9, 'PREDATO')];
     expect(udjiSamNaRacunaru(p, naSpisku, false)).toBe(true);
     expect(udjiSamNaRacunaru(p, naSpisku, true)).toBe(false);
     expect(udjiSamNaRacunaru({ ...p, racunar: false }, naSpisku, false)).toBe(false);
     expect(udjiSamNaRacunaru({ ...p, faza: 'CEKANJE' }, naSpisku, false)).toBe(false);
-    expect(udjiSamNaRacunaru(p, { testId: 11, trebaKod: true }, false)).toBe(false);
-    expect(udjiSamNaRacunaru(p, undefined, false)).toBe(false);
-    expect(udjiSamNaRacunaru(p, { testId: 12, trebaKod: false }, false)).toBe(false);
+    expect(udjiSamNaRacunaru(p, [stavka(11, 'ULAZ', true)], false)).toBe(false);
+    expect(udjiSamNaRacunaru(p, [], false)).toBe(false);
+    expect(udjiSamNaRacunaru(p, [stavka(12)], false)).toBe(false);
+    // više nepredatih: ni u jedan sam
+    expect(udjiSamNaRacunaru(p, [stavka(11), stavka(12)], false)).toBe(false);
+    expect(udjiSamNaRacunaru(p, [stavka(11), stavka(12, 'CEKANJE')], false)).toBe(false);
     expect(udjiSamNaRacunaru(null, naSpisku, false)).toBe(false);
   });
 
@@ -270,4 +299,14 @@ describe('prekid servera: istinita stanja slanja', () => {
     expect(ariaSata('17:44', true)).toBe('Preostalo vreme 17:44, sat stoji dok server ne odgovara');
     expect(ariaSata('17:44', false)).toBe('Preostalo vreme 17:44');
   });
+});
+
+describe('praznaPoljaTekst („Predaj“)', () => {
+  it.each([
+    [1, 'Prazno je još 1 polje.'], [21, 'Prazno je još 21 polje.'], [31, 'Prazno je još 31 polje.'],
+    [2, 'Prazna su još 2 polja.'], [3, 'Prazna su još 3 polja.'], [4, 'Prazna su još 4 polja.'], [22, 'Prazna su još 22 polja.'],
+    [24, 'Prazna su još 24 polja.'],
+    [5, 'Prazno je još 5 polja.'], [11, 'Prazno je još 11 polja.'], [12, 'Prazno je još 12 polja.'], [14, 'Prazno je još 14 polja.'],
+    [20, 'Prazno je još 20 polja.'], [25, 'Prazno je još 25 polja.'], [30, 'Prazno je još 30 polja.'],
+  ])('%i', (n, tekst) => expect(praznaPoljaTekst(n)).toBe(tekst));
 });

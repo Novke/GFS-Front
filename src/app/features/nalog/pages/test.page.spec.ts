@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,6 +45,7 @@ describe('TestPage na računaru', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
+          { path: 'student/test', pathMatch: 'full', component: Strana },
           { path: 'student/test/:id', component: TestPage },
           { path: 'student', component: Strana },
           { path: 'r', component: Strana },
@@ -67,16 +69,74 @@ describe('TestPage na računaru', () => {
     harness.detectChanges();
   }
 
+  /** Spisak koji čekaonica računara traži za „Ostali testovi“. */
+  function ostali(lista: TestNaNalogu[]): void {
+    http.expectOne(`${K}/testovi`).flush(lista);
+    harness.detectChanges();
+  }
+
+  it('„Predaj“ sa tri prazna polja: „Prazna su još 3 polja“', async () => {
+    const zadaci = [1, 2, 3].map(id => ({ zadatakId: id, rb: id, naziv: `Zadatak ${id}`, maxPoena: 2, svgId: null, rucno: false,
+      polja: [{ kljuc: 'a', oznaka: 'a', tip: 'BROJ', opcije: null, jedinica: null, poeniPolja: 2 }], uneto: null, rev: 0, sacuvano: null }));
+    await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: Date.now() + 600_000, zadaci } as never));
+    for (const r of http.match(() => true)) r.flush([naSpisku(11, 'U_TOKU')]);
+    document.querySelector<HTMLButtonElement>('[data-predaj]')!.click();
+    harness.detectChanges();
+    expect(document.querySelector('mat-dialog-container')!.textContent).toContain('Prazna su još 3 polja. Posle predaje');
+    TestBed.inject(MatDialog).closeAll();
+  });
+
   it('računar ulazi sam jednom, bez koda: konzola odmah vidi studenta', async () => {
     await otvori(11, polaganje());
-    http.expectOne(`${K}/testovi`).flush([naSpisku(11), naSpisku(12)]);
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11), naSpisku(10, 'PREDATO')]);
     const ulaz = http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/11/ulaz`);
     expect(ulaz.request.body).toEqual({ kod: null, preuzmi: false });
     ulaz.flush(polaganje({ faza: 'CEKANJE' }));
     harness.detectChanges();
     expect(document.querySelector('[data-cekaonica]')).not.toBeNull();
-    // drugi test se ne dira (ulaz pokreće studentov sat)
-    http.expectNone(`${K}/testovi/12/ulaz`);
+    ostali([naSpisku(11, 'CEKANJE'), naSpisku(10, 'PREDATO')]);
+    expect(document.querySelector('[data-ostali-testovi]')).toBeNull();
+  });
+
+  it('više nepredatih: ne ulazi sam ni u test čiju je stranu otvorio, nego nudi izbor', async () => {
+    await otvori(11, polaganje());
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11), naSpisku(12)]);
+    harness.detectChanges();
+    ostali([naSpisku(11), naSpisku(12)]);
+    http.expectNone(r => r.method === 'POST');
+    expect(document.querySelector('[data-udji]')).not.toBeNull();
+    expect(document.querySelector('[data-ostali-testovi] [data-izbor="12"]')).not.toBeNull();
+  });
+
+  it('iz čekaonice prelazi na pokrenut test', async () => {
+    await otvori(11, polaganje({ faza: 'CEKANJE' }));
+    ostali([{ ...naSpisku(11, 'CEKANJE'), pokrenut: false }, { ...naSpisku(12), pokrenut: true }]);
+    expect(document.querySelector('[data-cekaonica]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ostali-testovi] [data-izbor]')).toHaveLength(1);
+    const pocni = document.querySelector<HTMLButtonElement>('[data-ostali-testovi] [data-pocni]')!;
+    expect(pocni.textContent).toBe('Počni');
+    pocni.click();
+    http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/12/ulaz`).flush(polaganje({ testId: 12, faza: 'U_TOKU' }));
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student/test/12');
+    http.expectOne(`${K}/testovi/12`).flush(polaganje({ testId: 12, faza: 'U_TOKU', rokMs: Date.now() + 600_000 }));
+  });
+
+  it('čekaonica: drugi test koji studentu već teče otvara se sam', async () => {
+    await otvori(11, polaganje({ faza: 'CEKANJE' }));
+    ostali([naSpisku(11, 'CEKANJE'), naSpisku(12, 'U_TOKU')]);
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student/test/12');
+    http.expectOne(`${K}/testovi/12`).flush(polaganje({ testId: 12, faza: 'U_TOKU', rokMs: Date.now() + 600_000 }));
+  });
+
+  it('posle predaje sa više preostalih testova: na izbor, ne u onaj koji server nudi kao sledeći', async () => {
+    await otvori(11, polaganje({
+      faza: 'PREDATO', predato: '2026-12-22T10:20:00', sledeci: { testId: 12, naziv: 'Zadaci', ulazOtvoren: true },
+    }));
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO'), naSpisku(12), naSpisku(13)]);
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student/test');
   });
 
   it('telefon ne ulazi sam', async () => {
@@ -90,6 +150,7 @@ describe('TestPage na računaru', () => {
     await otvori(11, polaganje());
     http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'ULAZ', true)]);
     harness.detectChanges();
+    ostali([naSpisku(11, 'ULAZ', true)]);
     http.expectNone(`${K}/testovi/11/ulaz`);
     expect(document.querySelector('[data-kod]')).not.toBeNull();
   });
@@ -159,6 +220,7 @@ describe('TestPage na računaru', () => {
     expect(ulaz.request.body).toEqual({ kod: null, preuzmi: true });
     ulaz.flush(polaganje({ testId: 17, faza: 'CEKANJE' }));
     harness.detectChanges();
+    ostali([naSpisku(17, 'CEKANJE')]);
     expect(document.querySelector('[data-drugi-uredjaj]')).toBeNull();
     expect(document.querySelector('[data-cekaonica]')).not.toBeNull();
     localStorage.removeItem('gfs-racunar');
@@ -224,6 +286,21 @@ describe('TestPage na računaru', () => {
     await vi.waitFor(() => expect(router.url).toBe('/r'));
   });
 
+  it('sesija ugašena usred testa: računar na /r (QR), telefon na prijavu sa povratkom', async () => {
+    const istekla = () => http.expectOne(`${K}/testovi/11`).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
+    localStorage.setItem('gfs-racunar', '1');
+    await harness.navigateByUrl('/student/test/11');
+    istekla();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/r');
+    expect(localStorage.getItem('gfs-racunar')).toBeNull();
+
+    await harness.navigateByUrl('/student/test/11');
+    istekla();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student?nazad=student%2Ftest%2F11');
+  });
+
   describe('prekid servera tokom testa', () => {
     const polje = { kljuc: 'a', oznaka: 'a', tip: 'BROJ', odstupanje: null, odstupanjeTip: null, jedinica: null, zanemariVelicinu: null,
       zanemariRazmake: null, opcije: null, poeniPolja: 2 };
@@ -233,11 +310,14 @@ describe('TestPage na računaru', () => {
     const PUT = (r: { method: string; url: string }) => r.method === 'PUT' && /zadaci\/1$/.test(r.url);
 
     /** Strana u toku testa (rok za `rokZa` ms), student upiše odgovor, a PUT visi 15 s: prekid. Vreme teče samo kroz `advanceTimersByTime`. */
-    async function doPrekida(rokZa: number): Promise<number> {
+    async function doPrekida(rokZa: number, svgId: string | null = null): Promise<number> {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
       const rok = Date.now() + rokZa;
-      await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: rok, serverVremeMs: Date.now(), zadaci: [z(1), z(2)] } as never));
-      for (const r of http.match(() => true)) r.flush(r.request.url.endsWith('/testovi') ? [naSpisku(11, 'U_TOKU')] : {});
+      await otvori(11, polaganje({ faza: 'U_TOKU', rokMs: rok, serverVremeMs: Date.now(), zadaci: [{ ...z(1), svgId }, z(2)] } as never));
+      for (const r of http.match(() => true)) {
+        if (svgId && r.request.url.endsWith(svgId)) r.error(new ProgressEvent('error'));
+        else r.flush(r.request.url.endsWith('/testovi') ? [naSpisku(11, 'U_TOKU')] : {});
+      }
       harness.detectChanges();
       const unos = document.querySelector<HTMLInputElement>('input[data-polje="a"]')!;
       unos.value = '7';
@@ -281,6 +361,22 @@ describe('TestPage na računaru', () => {
       expect(document.querySelector('[data-bez-veze]')).toBeNull();
       expect(document.querySelector('[data-sat-stoji]')).toBeNull();
       expect(text('[data-sat]')).toBe(formatSata(rok + 300_000 - sada));
+    });
+
+    it('slika tekućeg zadatka: tokom prekida kaže da čeka vezu, a čim se veza vrati traži se odmah', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.999); // njen sopstveni ponovni pokušaj je tek za ~3 s
+      const rok = await doPrekida(600_000, 'svg-1');
+      const slika = (r: { url: string }) => r.url === 'api/public/mediji/svg-1';
+      expect(text('[data-slika-ceka]')).toBe('Slika zadatka će se učitati kad se veza vrati.');
+      expect(http.match(slika)).toEqual([]);
+      vi.advanceTimersByTime(25_000);
+      const citanje = http.match(r => r.method === 'GET' && r.url === `${K}/testovi/11`);
+      citanje[0].flush(polaganje({ faza: 'U_TOKU', rokMs: rok, serverVremeMs: Date.now(),
+        zadaci: [{ ...z(1), svgId: 'svg-1' }, z(2)] } as never));
+      harness.detectChanges();
+      expect(http.match(slika).length).toBe(1);
+      expect(text('[data-slika-ceka]')).toBe('Slika zadatka se učitava…');
+      vi.restoreAllMocks();
     });
 
     it('kad pravi rok istekne usred prekida, 0:00 i dalje čuva (logika roka je netaknuta), a prikaz ostaje zamrznut', async () => {

@@ -3,6 +3,8 @@ import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { Subscription, timeout, TimeoutError } from 'rxjs';
 
+import { FajlPolaganja } from './fajl-test/fajl-test.models';
+import { novijiFajl } from './fajl-test/fajl-test.pravila';
 import { razlogServera } from './nalog.pravila';
 import { TestoviStudentaApi } from './testovi-studenta.api';
 import {
@@ -215,8 +217,9 @@ export const PolaganjeStore = signalStore(
       }
       // prvo stanje posle neuspelog učitavanja strane (zastoj): poruka „Test nije učitan.“ više ne važi
       const prvo = store.polaganje() === null ? { greska: null } : {};
+      const fajl = p.fajl ? novijiFajl(store.polaganje()?.fajl, p.fajl) : p.fajl;
       patchState(store, {
-        testId, polaganje: p, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, racunar: p.racunar,
+        testId, polaganje: fajl === p.fajl ? p : { ...p, fajl }, zadaci, pomak: pomakSata(p.serverVremeMs, Date.now()), zakljucano: false, racunar: p.racunar,
         satStojiOd: null, ...prvo,
       });
       zaSlanje.forEach(id => zakazi(id, 0));
@@ -418,6 +421,20 @@ export const PolaganjeStore = signalStore(
             }
           },
         }));
+      },
+
+      /** Test sa fajlom: odgovor na otpremanje (zakasneo odgovor za test sa koga je strana prešla se odbacuje). */
+      primiFajl(testId: number, fajl: FajlPolaganja): void {
+        const p = store.polaganje();
+        if (p?.testId === testId) patchState(store, { polaganje: { ...p, fajl } });
+      },
+
+      /** Preuzimanje ili otpremanje fajla je odbijeno: drugi uređaj, istekla sesija, ili se stanje testa promenilo. */
+      odbijenFajl(e: unknown): void {
+        const s = statusGreske(e);
+        if (s === 401) patchState(store, { odjavljen: true });
+        else if (s === 409 && razlogServera(e) === PORUKA_DRUGI_UREDJAJ) zakljucaj();
+        else if (s === 409) ucitajTiho();
       },
 
       /** Poruka u baneru strane (ulaz, predaja). */

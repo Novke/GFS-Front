@@ -62,6 +62,19 @@ describe('PodesavanjaObavestenja', () => {
     expect(el.querySelector<HTMLInputElement>('[data-prekidac="pushAnkete"]')!.checked).toBe(false);
   });
 
+  it('ispiti (zakazivanje ispita): red "Ispiti" sa prekidačem Telefon (pushIspiti) i "Zvono: uvek"; bez polja reda nema', async () => {
+    const { f, el } = await napravi({ ...SVE, pushIspiti: true });
+    const red = [...el.querySelectorAll('.vrsta')].find(v => v.querySelector('.naziv')?.textContent?.trim() === 'Ispiti')!;
+    expect(red.textContent).toContain('Zvono: uvek');
+    red.querySelector<HTMLInputElement>('[data-prekidac="pushIspiti"]')!.click();
+    await f.whenStable();
+    const put = http.expectOne(r => r.method === 'PUT');
+    expect(put.request.body).toEqual({ ...SVE, pushIspiti: false });
+    put.flush({ ...SVE, pushIspiti: false });
+    await f.whenStable();
+    expect(el.querySelector('[data-prekidac="pushIspiti"]')).not.toBeNull();
+  });
+
   it('greška vraća prethodno stanje i prikazuje poruku servera', async () => {
     const { f, el } = await napravi(SVE);
     el.querySelector<HTMLInputElement>('[data-prekidac="pushPodsetnik"]')!.click();

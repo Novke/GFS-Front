@@ -3,12 +3,14 @@ import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 
 import { StatusChip } from '../../../../shared/ui/status-chip';
+import { oznakeFajla, tokFajla } from '../../data-access/fajl-test/fajl-test.pravila';
 import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
-import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, jeVanTestaSada, vanTestaTekst, vremeIzIso } from '../../data-access/online.pravila';
+import { formatPoena, jeVanTestaSada, stanjeUKonzoli, vanTestaTekst, vremeIzIso } from '../../data-access/online.pravila';
 import {
   CelijaMreze, MAX_DIMENZIJA, MIN_DIMENZIJA, PrikazKonzole, Raspored, celijeMreze, dimenzijeEkrana, indeksCeka, napoljuDugo,
   sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, usliBezMesta,
 } from './ucionica.model';
+import { FajlUKonzoli } from '../fajl-test/fajl-u-konzoli';
 import { FlipRotacija } from './flip-rotacija';
 import { UcionicaPonuda } from './ponuda-mesta';
 import { PunEkran } from './pun-ekran';
@@ -69,7 +71,7 @@ type Celija = CelijaMreze<StudentKonzole>;
  */
 @Component({
   selector: 'app-ucionica',
-  imports: [MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, UcionicaPonuda],
+  imports: [FajlUKonzoli, MatIcon, MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, StatusChip, UcionicaPonuda],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="koren" [class.pun]="pun()" [attr.data-pun]="pun() ? '' : null">
@@ -130,18 +132,20 @@ type Celija = CelijaMreze<StudentKonzole>;
                         [attr.data-mesto]="c.kljuc" [attr.data-student]="s.studentId" [attr.data-napolju]="napolju(s) ? '' : null" [attr.data-van-testa]="van(s) ? '' : null">
                   <span class="kl">{{ c.naziv }}</span>
                   <strong class="ime">{{ s.prezime }} {{ s.ime }}</strong>
-                  <span class="indeks">{{ s.indeks }} · grupa {{ s.grupaTesta ?? '—' }}</span>
+                  <span class="indeks">{{ s.indeks }}@if (!s.fajl) { · grupa {{ s.grupaTesta ?? '—' }} }</span>
                   @if (van(s)) { <span class="van-sada" data-van-sada><span aria-hidden="true">● </span>{{ vanTekst()(s) }}</span> }
-                  <span class="red"><app-status-chip class="chip" [tekst]="stanje(s)" [ton]="ton(s)" />
+                  <span class="red"><app-status-chip class="chip" [tekst]="stanje(s).tekst" [ton]="stanje(s).ton" />
                     <span class="broj">{{ vreme()(s) }}</span></span>
-                  @if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') {
+                  @if (s.fajl; as f) {
+                    @if (s.stanje !== 'NIJE_USAO') { <app-fajl-u-konzoli [fajl]="f" /> }
+                  } @else if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') {
                     <span class="popuna"><progress [max]="s.ukupnoPolja || 1" [value]="s.popunjeno" aria-hidden="true"></progress>
                       <span class="broj">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</span></span>
                   }
-                  @if (s.napustanja || s.promenaUredjaja || s.drugaMreza) {
+                  @if (s.napustanja || noviUredjaji(s) || s.drugaMreza) {
                     <span class="znaci">
                       @if (s.napustanja) { <span class="znak" [class.jak]="napolju(s)">izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span> }
-                      @if (s.promenaUredjaja) { <span class="znak sporedan">uređaj {{ s.promenaUredjaja }}×</span> }
+                      @if (noviUredjaji(s)) { <span class="znak sporedan">uređaj {{ s.promenaUredjaja }}×</span> }
                       @if (s.drugaMreza) { <span class="znak sporedan">druga mreža</span> }
                     </span>
                   }
@@ -220,6 +224,7 @@ export class Ucionica {
   readonly studenti = input.required<readonly StudentKonzole[]>();
   readonly stanjeTesta = input.required<StanjeOnline>();
   readonly potvrdaIdentiteta = input(false);
+  readonly samoRacunar = input(false);
   /** preostalo vreme studenta, isti sat kao tabela (funkcija roditelja) */
   readonly vreme = input.required<(s: StudentKonzole) => string>();
   /** „Van testa 0:42“ po satu servera (funkcija roditelja); bez nje lokalni sat */
@@ -271,18 +276,21 @@ export class Ucionica {
     this.izmene.rotirajTablu();
   }
 
-  protected stanje(s: StudentKonzole): string { return NAZIV_STANJA_PRIMERKA[s.stanje]; }
-  protected ton(s: StudentKonzole) { return TON_STANJA_PRIMERKA[s.stanje]; }
+  protected readonly stanje = stanjeUKonzoli;
   protected napolju(s: StudentKonzole): boolean { return napoljuDugo(s); }
+  /** Oznaka „uređaj N×“ ima smisla samo na testu koji sme i na telefonu. */
+  protected noviUredjaji(s: StudentKonzole): boolean { return s.promenaUredjaja > 0 && !this.samoRacunar(); }
   protected van(s: StudentKonzole): boolean { return jeVanTestaSada(s); }
 
   protected opis(c: Celija, s: StudentKonzole): string {
-    const delovi = [`${c.naziv}: ${s.ime} ${s.prezime}`, s.indeks, `grupa ${s.grupaTesta ?? 'nema'}`, this.stanje(s)];
-    if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') delovi.push(`popunjeno ${s.popunjeno} od ${s.ukupnoPolja}`, this.vreme()(s));
+    const delovi = [`${c.naziv}: ${s.ime} ${s.prezime}`, s.indeks, `grupa ${s.grupaTesta ?? 'nema'}`, this.stanje(s).tekst];
+    if (s.fajl) {
+      if (s.stanje !== 'NIJE_USAO') delovi.push(tokFajla(s.fajl), ...oznakeFajla(s.fajl).map(o => o.tekst), this.vreme()(s));
+    } else if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') delovi.push(`popunjeno ${s.popunjeno} od ${s.ukupnoPolja}`, this.vreme()(s));
     if (s.napustanja) delovi.push(`izašao ${s.napustanja} puta, ukupno ${s.napustanjaSekundi} sekundi`);
     if (this.van(s)) delovi.push(`SADA van testa, ${this.vanTekst()(s).replace('Van testa ', '')}`);
     if (this.napolju(s)) delovi.push('dugo napolju');
-    if (s.promenaUredjaja) delovi.push('promenio uređaj');
+    if (this.noviUredjaji(s)) delovi.push('promenio uređaj');
     if (s.drugaMreza) delovi.push('druga mreža');
     if (this.potvrdaIdentiteta()) delovi.push(s.identitetPotvrdjen ? 'indeks potvrđen' : 'indeks nije potvrđen');
     if (s.prepisivao) delovi.push('označen kao prepisivao');

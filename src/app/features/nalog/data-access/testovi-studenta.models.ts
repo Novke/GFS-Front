@@ -1,3 +1,4 @@
+import type { FajlPolaganja, RezultatFajlTesta } from './fajl-test/fajl-test.models';
 import type { OdgovorPolja, PoljeZadatka, TipPoljaZadatka } from '../../uzivo/ui/polja-zadatka';
 
 /*
@@ -21,6 +22,8 @@ export interface TestNaNalogu {
   trebaKod: boolean;
   /** Test se radi samo na računaru (spec 24.2): kartica na telefonu nema dugme za ulaz. */
   samoRacunar: boolean;
+  /** Nastavnik je pritisnuo „Pokreni“: uz `faza` ULAZ „možeš da počneš“, inače „čeka početak“. Stariji server ga ne šalje. */
+  pokrenut?: boolean;
 }
 
 /** Drugi online test istog dana koji student još nije predao (spec 24.14): ekran „Predato“ čeka njegov ulaz. */
@@ -68,6 +71,8 @@ export interface PolaganjeStudenta {
   /** u fazi PREDATO: rezultat se sme pročitati (`GET .../rezultat`) */
   rezultatDostupan: boolean;
   sledeci: SledeciTest | null;
+  /** Test sa fajlom, posle „Pokreni“ i ulaska; `null` (ili bez polja, stariji backend) za običan online test. */
+  fajl?: FajlPolaganja | null;
 }
 
 export interface UlazCmd { kod: string | null; preuzmi: boolean; }
@@ -134,6 +139,8 @@ export interface RezultatTestaStudenta {
    * RACUNAR ne vidi. Stari backend ga ne šalje.
    */
   predmetId?: number | null;
+  /** Test sa fajlom: predati fajlovi i nalaz po zahtevima; `null` za ostale testove. */
+  fajl?: RezultatFajlTesta | null;
 }
 
 // ------------------------------------------------------------------------------------------------ prijava računara (faza 2)

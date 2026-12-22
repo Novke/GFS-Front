@@ -8,6 +8,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
+import { obrisiKvacice, obrisiNacrteZalbi, porukaBezVezeFajl, tekstPredaje } from '../data-access/fajl-test/fajl-test.pravila';
 import { NalogApi } from '../data-access/nalog.api';
 import { PolaganjeStore } from '../data-access/polaganje.store';
 import { SlikeTesta } from '../data-access/slike-testa';
@@ -16,13 +17,16 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
-  ariaSata, CEKAONICA_MS, drugiTestZaUlaz, formatPoena, formatSata, JOS_TEST_TEKST, josTestNaslov, OSVEZAVANJE_TESTA_MS, popunjenost,
-  PORUKA_IZLASKA, porukaBezVeze, POSLE_ROKA_MS, preostaloMs, RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS,
+  ariaSata, CEKAONICA_MS, drugiTestZaUlaz, formatPoena, formatSata, IZBOR_TESTA, JOS_TEST_TEKST, josTestNaslov, OSVEZAVANJE_TESTA_MS, popunjenost,
+  PORUKA_IZLASKA, porukaBezVeze, POSLE_ROKA_MS, praznaPoljaTekst, preostaloMs, RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS,
   oznakaSpiska, tekstOznakeSpiska, tekstTrake, udjiSamNaRacunaru, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
   zadatakCekaVezu,
 } from '../data-access/testovi-studenta.pravila';
+import { OstaliTestovi } from '../ui/ostali-testovi.component';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { RezultatiDana } from '../ui/rezultati-dana.component';
+import { RadSaFajlom } from '../ui/fajl-test/rad-sa-fajlom.component';
+import { RezultatFajla } from '../ui/fajl-test/rezultat-fajla.component';
 import { IzmenaPolja, TestZadatak } from '../ui/test-zadatak.component';
 
 /** Razmak (px) između polja u fokusu i donje trake („Prethodni“, „Sledeći“, „Predaj test“; N6). */
@@ -49,7 +53,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
  */
 @Component({
   selector: 'app-test-page',
-  imports: [RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
+  imports: [OstaliTestovi, RadSaFajlom, RezultatFajla, RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
   providers: [PolaganjeStore, SlikeTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -58,10 +62,13 @@ const RAZMAK_IZNAD_TRAKE = 12;
     '(window:focus)': 'vrati()',
     '(window:beforeunload)': 'preIzlaska($event)',
     '(window:resize)': 'promenaSirine()',
+    '(document:pointerdown)': 'aktivnost()',
+    '(document:keydown)': 'aktivnost()',
+    '(document:wheel)': 'aktivnost()',
   },
   template: `
     @let p = store.polaganje();
-    <div class="strana">
+    <div class="strana" [class.siroka]="saFajlom()">
       <header class="vrh" [class.s-obavestenjem]="!!bezVeze()">
         <div class="naslov">
           <p class="nad">{{ p?.predmet ?? 'Online test' }}</p>
@@ -128,6 +135,10 @@ const RAZMAK_IZNAD_TRAKE = 12;
             </section>
           }
           @case ('U_TOKU') {
+            @if (p.fajl; as f) {
+              <app-rad-sa-fajlom [polaganje]="p" [fajl]="f" [preostalo]="preostaloPrikaz()" [predaje]="store.predaje()"
+                                 [blokirano]="store.zakljucano()" (predaj)="predajFajl()" />
+            } @else {
             <div class="veza" role="status" aria-live="polite">
               @if (izasao()) {
                 <div class="baner upozorenje" data-izasao>
@@ -152,7 +163,8 @@ const RAZMAK_IZNAD_TRAKE = 12;
                   </button>
                 }
               </nav>
-              <main class="zadatak" #zadatakEl [style.min-height.px]="najvisiZadatak() || null" (focusin)="iznadTrake($event)">
+              <main class="zadatak" #zadatakEl [style.min-height.px]="najvisiZadatak() || null" [style.--visina-trake]="visinaTrake() + 'px'"
+                    (focusin)="iznadTrake($event)">
                 @if (trenutni(); as z) {
                   @let s = store.zadaci()[z.zadatakId];
                   <app-test-zadatak [zadatak]="z" [uneto]="s?.uneto ?? {}" [status]="s?.status ?? 'cisto'" [poruka]="s?.poruka ?? null"
@@ -175,6 +187,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 </button>
               </div>
             </footer>
+            }
           }
           @default {
             @if (cekaPotvrdu()) {
@@ -185,16 +198,24 @@ const RAZMAK_IZNAD_TRAKE = 12;
                 <p class="potvrda-poziv">Pozovi nastavnika i pokaži indeks. Rezultat stiže čim nastavnik potvrdi.</p>
               </section>
             } @else {
-              <section class="kartica" data-predato>
+              <section class="kartica" [class.siroka]="!!rezultat()?.fajl" data-predato>
                 @if (p.predato) { <h2>Predato u {{ vreme(p.predato) }}</h2> } @else { <h2>Test je završen</h2> }
                 @if (p.rezultatDostupan) {
                   @if (rezultat(); as r) {
-                    <app-rezultat-testa [rezultat]="r" [saSlikom]="false">
-                      <app-rezultati-dana [rezultat]="r" [josTestova]="!!p.sledeci" />
-                    </app-rezultat-testa>
+                    @if (r.fajl) {
+                      <app-rezultat-fajla [rezultat]="r" (novo)="noviRezultat($event)">
+                        <app-rezultati-dana [rezultat]="r" [josTestova]="!!p.sledeci" />
+                      </app-rezultat-fajla>
+                    } @else {
+                      <app-rezultat-testa [rezultat]="r" [saSlikom]="false">
+                        <app-rezultati-dana [rezultat]="r" [josTestova]="!!p.sledeci" />
+                      </app-rezultat-testa>
+                    }
                   } @else {
                     <p class="tiho">Učitavam rezultat…</p>
                   }
+                } @else if (saFajlom()) {
+                  <p>{{ p.predato ? 'Tvoj fajl je sačuvan.' : 'Vreme je isteklo; važi poslednji fajl koji si otpremio.' }} Rezultate ćeš videti kad ih nastavnik objavi.</p>
                 } @else if (p.predato) {
                   <p>Tvoji odgovori su sačuvani. Rezultate ćeš videti kad ih nastavnik objavi.</p>
                 } @else {
@@ -224,12 +245,14 @@ const RAZMAK_IZNAD_TRAKE = 12;
             </div>
           }
         }
+        @if (p.racunar && (p.faza === 'CEKANJE' || (p.faza === 'ULAZ' && spisakStigao()))) { <app-ostali-testovi [trenutni]="p.testId" /> }
       }
     </div>
   `,
   styles: `
     :host { display: block; }
     .strana { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; margin: 0 auto; padding: 16px; }
+    .strana.siroka { max-width: 1600px; }
     /* zaglavlje: naslov levo i sat desno uvek u istom redu; obaveštenje o prekidu je srednja kolona samo kad sve troje staje u
        jedan red (široka strana, viewport od 1084 px), inače svoj red ispod naslova i sata, celom širinom; prazan živi region je van toka */
     .vrh { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 16px;
@@ -264,6 +287,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
     .kartica, .zadatak { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius);
       background: var(--surface); }
     .kartica { gap: 12px; max-width: 560px; padding: 20px; }
+    .kartica.siroka { max-width: none; }
     .kartica h2 { margin: 0; font-size: 20px; }
     .kartica p, .baner p { margin: 0; }
     .ulaz { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -343,11 +367,15 @@ export class TestPage {
   private sirinaProzora = this.dokument.defaultView?.innerWidth ?? 0;
   private ponovoIzmeri: (() => void) | null = null;
   private readonly dno = viewChild<ElementRef<HTMLElement>>('dno');
+  /** Visina donje trake (px): iznad nje stoji lepljivi red o slanju ispod zadatka. */
+  protected readonly visinaTrake = signal(0);
   private readonly zadatakEl = viewChild<ElementRef<HTMLElement>>('zadatakEl');
   protected readonly kod = signal('');
   protected readonly salje = signal(false);
   protected readonly trebaKod = signal(false);
   protected readonly trajanje = signal<number | null>(null);
+  /** U fazi ULAZ: spisak je pročitan, pa se zna da li strana ulazi sama; tada ispod mogu da stoje ostali testovi. */
+  protected readonly spisakStigao = signal(false);
   private readonly sada = signal(Date.now());
   private napustioMs: number | null = null;
   private potvrdaOtvorena = false;
@@ -376,11 +404,15 @@ export class TestPage {
   });
   /** Obaveštenje o prekidu servera (samo tokom rada na testu), ili `null`. */
   protected readonly bezVeze = computed(() =>
-    this.store.faza() === 'U_TOKU' && this.store.nedostupan() && !this.store.zakljucano() ? porukaBezVeze(this.naRacunaru()) : null);
+    this.store.faza() === 'U_TOKU' && this.store.nedostupan() && !this.store.zakljucano()
+      ? this.store.polaganje()?.fajl ? porukaBezVezeFajl() : porukaBezVeze(this.naRacunaru()) : null);
+  private readonly vidjenFajl = signal(false);
+  /** Test sa fajlom (i posle predaje, kad stanje više ne nosi zahteve). */
+  protected readonly saFajlom = computed(() => this.vidjenFajl() || !!this.store.polaganje()?.fajl || !!this.rezultat()?.fajl);
   /** Sat stoji od pojave obaveštenja do prvog novog stanja sa servera (prikaz; ne i logika roka). */
   protected readonly satStoji = computed(() => this.store.satStojiOd() !== null);
   /** Prikazano preostalo vreme: zamrznuto u trenutku prekida, pa vrednost iz novog stanja (rok pomeren nadoknadom). */
-  private readonly preostaloPrikaz = computed(() => {
+  protected readonly preostaloPrikaz = computed(() => {
     const p = this.store.polaganje();
     return p ? preostaloMs(p.rokMs, this.store.pomak(), this.store.satStojiOd() ?? this.sada()) : null;
   });
@@ -425,6 +457,10 @@ export class TestPage {
         this.rezultat.set(null);
         // N1: izbor zadatka ne prelazi u sledeći test (drugi test može imati manje zadataka)
         this.izabran.set(0);
+        this.vidjenFajl.set(false);
+        this.spisakStigao.set(false);
+        // povratak u test čiju je čekaonicu student napustio: opet sme sam da uđe
+        this.samUsao.clear();
         this.najvisiZadatak.set(0);
         this.prekiniOdjavu();
         this.osvezenoPosleRoka = false;
@@ -433,6 +469,13 @@ export class TestPage {
         this.zahtevSpiska = undefined;
         this.store.ucitaj(id);
       });
+    });
+    effect(() => {
+      const p = this.store.polaganje();
+      if (p?.testId !== this.id()) return;
+      if (p.fajl) this.vidjenFajl.set(true);
+      // računar deli više studenata: precrtani zahtevi ne ostaju posle predaje (ni posle isteka)
+      if (p.faza === 'PREDATO' || p.faza === 'ZAVRSEN') obrisiKvacice(p.testId, p.indeks);
     });
     // merenje kartice zadatka: samo rast (vidi `najvisiZadatak`)
     effect(onCleanup => {
@@ -451,6 +494,13 @@ export class TestPage {
         this.ponovoIzmeri = null;
       });
     });
+    effect(onCleanup => {
+      const el = this.dno()?.nativeElement;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(() => this.visinaTrake.set(el.offsetHeight));
+      ro.observe(el);
+      onCleanup(() => ro.disconnect());
+    });
     // obaveštenje o prekidu menja visinu zaglavlja (telefon): polje u fokusu ostaje iznad donje trake
     effect(() => {
       this.bezVeze();
@@ -459,10 +509,18 @@ export class TestPage {
         if (aktivno && this.zadatakEl()?.nativeElement.contains(aktivno)) this.poljeIznadTrake(aktivno);
       }, { injector: this.injector }));
     });
+    // istekla ili ugašena sesija: računar ide na svoju prijavu (QR), a izbor testa posle nje vraća u test koji teče
     effect(() => {
-      if (this.store.odjavljen()) {
-        void this.router.navigateByUrl(putanjaPrijave(this.router.url));
-      }
+      if (!this.store.odjavljen()) return;
+      untracked(() => {
+        if (!this.naRacunaru()) {
+          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+          return;
+        }
+        this.sesija.ja.set(null);
+        this.sesija.oznaciRacunar(false);
+        void this.router.navigateByUrl('r', { replaceUrl: true });
+      });
     });
     // ulazni kod i trajanje (PolaganjeStudenta ih nema): iz spiska otvorenih testova
     effect(() => {
@@ -474,8 +532,9 @@ export class TestPage {
             const t = l.find(x => x.testId === id);
             this.trebaKod.set(t?.trebaKod ?? false);
             this.trajanje.set(t?.trajanjeMin ?? null);
-            // računar u učionici ulazi sam (konzola odmah vidi studenta); test sa ulaznim kodom čeka da ga student ukuca
-            if (udjiSamNaRacunaru(this.store.polaganje(), t, this.samUsao.has(id))) {
+            this.spisakStigao.set(true);
+            // računar u učionici sam ulazi u jedini test (konzola odmah vidi studenta); test sa ulaznim kodom čeka da ga student ukuca
+            if (udjiSamNaRacunaru(this.store.polaganje(), l, this.samUsao.has(id))) {
               this.samUsao.add(id);
               void this.udji();
             }
@@ -497,10 +556,11 @@ export class TestPage {
         });
       }
     });
-    // drugi test istog termina: kad nastavnik otvori ulaz, pređi na njega (spec 24.14.2)
+    // drugi test istog termina: kad nastavnik otvori ulaz, pređi na njega (spec 24.14.2); računar odlučuje po spisku (`proveriDrugiTest`)
     effect(() => {
-      const s = this.store.polaganje()?.sledeci;
-      if (s?.ulazOtvoren && s.testId !== this.id()) {
+      const p = this.store.polaganje();
+      const s = p?.sledeci;
+      if (s?.ulazOtvoren && !p?.racunar && s.testId !== this.id()) {
         untracked(() => void this.router.navigateByUrl(`/student/test/${s.testId}`, { replaceUrl: true }));
       }
     });
@@ -532,6 +592,15 @@ export class TestPage {
         });
       }
     });
+    // kraj zastoja: slika zadatka koji student gleda ide odmah, zajedno sa nestankom obaveštenja
+    let bioNedostupan = false;
+    effect(() => {
+      const nedostupan = this.store.nedostupan();
+      untracked(() => {
+        if (bioNedostupan && !nedostupan) this.slike.vezaVracena(this.trenutni()?.svgId);
+        bioNedostupan = nedostupan;
+      });
+    });
     const tik = setInterval(() => this.otkucaj(), 1_000);
     const cekaonica = setInterval(() => {
       const f = this.store.faza();
@@ -562,7 +631,8 @@ export class TestPage {
 
   /**
    * Posle predaje: ima li drugi test u koji se ulazi (započet, i na drugom uređaju, pa otvoren ulaz; {@link drugiTestZaUlaz}).
-   * Ima: pređi na njega (strana testa ulazi sama ili nudi „Nastavi na ovom računaru“). Jedan upit u letu.
+   * Ima: pređi na njega (strana testa ulazi sama ili nudi „Nastavi na ovom računaru“), a sa više njih računar na izbor. Jedan
+   * upit u letu.
    */
   private proveriDrugiTest(): void {
     if (this.zahtevSpiska && !this.zahtevSpiska.closed) return;
@@ -572,7 +642,8 @@ export class TestPage {
         const p = this.store.polaganje();
         if (!p || this.cekaDrugi() !== id || this.id() !== id) return;
         const drugi = drugiTestZaUlaz(l ?? [], id, p.racunar);
-        if (drugi !== null) void this.router.navigateByUrl(`/student/test/${drugi}`, { replaceUrl: true });
+        if (drugi === null) return;
+        void this.router.navigateByUrl(drugi === IZBOR_TESTA ? '/student/test' : `/student/test/${drugi}`, { replaceUrl: true });
       },
       error: () => undefined,
     });
@@ -585,7 +656,7 @@ export class TestPage {
   private osveziRezultat(): void {
     const r = this.rezultat();
     const p = this.store.polaganje();
-    if (!r || r.detaljiVidljivi || (this.zahtevRezultata && !this.zahtevRezultata.closed) || this.dokument.visibilityState === 'hidden') return;
+    if (!r || r.detaljiVidljivi || r.fajl?.zahtevi.length || (this.zahtevRezultata && !this.zahtevRezultata.closed) || this.dokument.visibilityState === 'hidden') return;
     if (p?.testId !== this.id() || r.testId !== this.id()) return;
     const id = r.testId;
     this.zahtevRezultata = this.api.rezultat(id).subscribe({
@@ -594,6 +665,22 @@ export class TestPage {
       },
       error: () => undefined,
     });
+  }
+
+  /** Rezultat posle žalbe; čitanje koje je još u letu nosi stanje od pre nje, pa se odbacuje. */
+  protected noviRezultat(r: RezultatTestaStudenta): void {
+    if (r.testId !== this.id()) return;
+    this.zahtevRezultata?.unsubscribe();
+    this.rezultat.set(r);
+  }
+
+  /** Test sa fajlom: student čita nalaz i piše žalbu, pa rok same odjave računara kreće iznova sa svakim znakom rada. */
+  protected aktivnost(): void {
+    if (this.krajOdjave === null || this.krajOdjave === Number.POSITIVE_INFINITY || !this.rezultat()?.fajl) return;
+    const kraj = Date.now() + SAMOSTALNA_ODJAVA_MS;
+    if (kraj - this.krajOdjave < 1_000) return;
+    this.krajOdjave = kraj;
+    this.krajOdjaveSignal.set(kraj);
   }
 
   private prekiniOdjavu(): void {
@@ -638,8 +725,9 @@ export class TestPage {
   }
 
   /**
-   * N6: polje u fokusu (klik, Tab) nikad ne ostaje ispod lepljive trake „Predaj test“: ako je donja ivica polja ispod gornje
-   * ivice trake, strana se pomeri tačno toliko (plus mali razmak).
+   * N6: polje u fokusu (klik, Tab) nikad ne ostaje ispod lepljive trake „Predaj test“ ni ispod reda o slanju koji stoji na
+   * njoj: ako je donja ivica polja (kod unosa i poruke „Unesi broj.“ ispod njega) niže, strana se pomeri tačno toliko (plus
+   * mali razmak).
    */
   protected iznadTrake(e: FocusEvent): void {
     this.poljeIznadTrake(e.target as HTMLElement | null);
@@ -648,7 +736,10 @@ export class TestPage {
   private poljeIznadTrake(polje: HTMLElement | null): void {
     const traka = this.dno()?.nativeElement;
     if (!polje || !traka || typeof polje.getBoundingClientRect !== 'function') return;
-    const visak = polje.getBoundingClientRect().bottom + RAZMAK_IZNAD_TRAKE - traka.getBoundingClientRect().top;
+    const red = this.zadatakEl()?.nativeElement.querySelector<HTMLElement>('[data-cuvanje]');
+    const granica = traka.getBoundingClientRect().top - (red?.getBoundingClientRect().height ?? 0);
+    const celo = (polje.matches('input') && polje.closest('.polje')) || polje;
+    const visak = celo.getBoundingClientRect().bottom + RAZMAK_IZNAD_TRAKE - granica;
     if (visak > 0) this.dokument.defaultView?.scrollBy({ top: visak });
   }
 
@@ -690,9 +781,24 @@ export class TestPage {
       naslov: 'Predati test?',
       tekst: n === 0
         ? 'Sva polja su popunjena. Posle predaje odgovori ne mogu da se menjaju.'
-        : `Prazno je još ${n} ${n === 1 ? 'polje' : 'polja'}. Posle predaje odgovori ne mogu da se menjaju.`,
+        : `${praznaPoljaTekst(n)} Posle predaje odgovori ne mogu da se menjaju.`,
       potvrdi: 'Predaj',
       dnevni: true,
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(async da => {
+      this.potvrdaOtvorena = false;
+      if (!da) return;
+      const g = await this.store.predaj();
+      if (g) patchGreska(this.store, g);
+    });
+  }
+
+  /** Predaja testa sa fajlom (spec 7.2): potvrda kaže koji fajl se predaje i kad je primljen. */
+  protected predajFajl(): void {
+    const f = this.store.polaganje()?.fajl;
+    if (!f?.docx || this.potvrdaOtvorena || this.store.predaje()) return;
+    this.potvrdaOtvorena = true;
+    ConfirmDialog.otvori(this.dialog, {
+      naslov: 'Predati test?', tekst: tekstPredaje(f), potvrdi: 'Predaj', dnevni: true,
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(async da => {
       this.potvrdaOtvorena = false;
       if (!da) return;
@@ -728,6 +834,7 @@ export class TestPage {
 
   private odjavljen(): void {
     const racunar = this.store.polaganje()?.racunar ?? false;
+    obrisiNacrteZalbi();
     this.sesija.ja.set(null);
     this.sesija.oznaciRacunar(false);
     void this.router.navigateByUrl(racunar ? 'r' : 'student', { replaceUrl: true, state: { info: 'Odjavljen si sa ovog uređaja.' } });
@@ -745,7 +852,8 @@ export class TestPage {
   }
 
   protected napusti(): void {
-    if (this.napustioMs !== null || this.store.faza() !== 'U_TOKU') return;
+    // test sa fajlom se radi u Wordu: izlazak iz pregledača je deo posla
+    if (this.napustioMs !== null || this.store.faza() !== 'U_TOKU' || this.store.polaganje()?.fajl) return;
     this.napustioMs = Date.now();
     this.store.dogadjaj('NAPUSTIO', null);
   }

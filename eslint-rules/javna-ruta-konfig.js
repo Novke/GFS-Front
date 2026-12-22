@@ -82,6 +82,7 @@ const DOZVOLJENO_PO_FEATURE = {
     'shared/ui/confirm-dialog', // "Odjavi sve uređaje": uvozi samo @angular/core, @angular/material (button, dialog) i rxjs
     'shared/util/datum.pipe', // formatDatum (uređaji): uvozi samo @angular/core
     'shared/util/termin', // naredni časovi (dan, datum, vreme termina): bez ijednog uvoza
+    'shared/util/mnozina', // oblik reči uz broj (potvrda predaje online testa): bez ijednog uvoza
     // Šifra predmeta u adresi `/student/<šifra>` (spec šifre predmeta i adrese `/student`, 2026-12): pravilo, rezervisane reči i
     // `uAdresu`; bez ijednog uvoza (deli ga nastavnički dijalog predmeta).
     'shared/util/sifra-predmeta',
@@ -108,6 +109,20 @@ const DOZVOLJENO_PO_FEATURE = {
     // `shared/util/termin` (gore); `shared/ui/anketa-trake.component` uvozi samo @angular/core i `shared/util/ankete`. Bez HTTP-a.
     'shared/util/ankete',
     'shared/ui/anketa-trake.component',
+    // Test sa fajlom (spec testa iz Worda 7.2 i 7.3, 2026-12-21). Pregledano sa svim uvozima, nijedan ne zove HTTP:
+    // - `shared/ui/fajl-test/fajl-nalaz`: tipovi i čiste funkcije, uvozi samo `shared/util/broj` (bez uvoza);
+    // - `shared/ui/fajl-test/zahtevi-izvestaj`: @angular/core, @angular/common i `fajl-nalaz`;
+    // - `shared/ui/fajl-test/rad-studenta`: prikaz predatog rada; fajl mu daje feature kroz ulaz `ucitaj` (student samo
+    //   `api/public/nalog/testovi/*`); uvozi `dokument-prikaz` (samo @angular/core; dokument crta
+    //   izolovan okvir nad `assets/docx/`, bez mreže) i
+    //   `shared/util/preuzimanje`;
+    // - `shared/util/preuzimanje`: ime iz zaglavlja i čuvanje na disk; samo `import type` iz @angular/common/http;
+    // - `features/uzivo/ui/markdown` (uputstvo testa): paket marked i `ui/tekst-formule` (gore, isti modul kao za uzivo/javno).
+    'shared/ui/fajl-test/fajl-nalaz',
+    'shared/ui/fajl-test/zahtevi-izvestaj',
+    'shared/ui/fajl-test/rad-studenta',
+    'shared/util/preuzimanje',
+    'features/uzivo/ui/markdown',
   ],
 };
 
