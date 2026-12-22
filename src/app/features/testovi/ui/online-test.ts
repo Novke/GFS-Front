@@ -130,7 +130,7 @@ const TABOVI_FAJLA: typeof TABOVI = [TABOVI[0], TABOVI[1], { id: 'pregled', nazi
       @switch (tab()) {
         @case ('priprema') { <app-online-priprema [test]="t" (promena)="test.set($event)" /> }
         @case ('uzivo') {
-          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" [naziv]="t.tipTesta + ' · ' + t.predmet + ' · ' + t.grupa" (promenaStanja)="ucitaj()"
+          <app-online-konzola [testId]="t.testId" [stanjeTesta]="t.stanje" [samoRacunar]="t.samoRacunar" [naziv]="t.tipTesta + ' · ' + t.predmet + ' · ' + t.grupa" (promenaStanja)="ucitaj()"
                               [bezPecata]="t.fajl?.bezPecata ?? null" (promenaPecata)="promeniPecat($event)" />
           @if (usko()) {
             <!-- telefon nastavnika (N5): spisak sa „Potvrdi“ prvi, podešavanja ispod i skupljena -->

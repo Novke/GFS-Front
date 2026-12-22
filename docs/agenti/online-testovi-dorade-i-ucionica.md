@@ -122,4 +122,6 @@ Pročitaj kad: radiš na doradama online testova (4.12, 8.12), Učionici uživo 
   - A session that ends during a test (401): a computer goes to `/r` (QR), and after the new login the choice page leads back to the running test;
     a phone still goes to `student?nazad=…`.
   - On a computer `sledeci` only drives the text and the self logout; where to go next is decided from `GET testovi`.
+  - „uređaj N×" (table, Učionica and its aria text) only on a test that may also be taken on a phone: on a computer-only test every new login is a
+    new device, so the number says nothing (`samoRacunar` input; the events stay in the primerak's log).
   - Teacher: `StudentKonzole.biraTest` -> „Na računaru, bira test" (`stanjeUKonzoli`) in the console, Učionica and Učionica uživo.

@@ -102,7 +102,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
       </div>
       @if (prikaz() === 'ucionica') {
         <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
-                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
+                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" [samoRacunar]="samoRacunar()" (radnja)="ucionicaRadnja($event)" />
       } @else {
       <div class="tabela-okvir">
         <table class="tabela">
@@ -146,7 +146,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                     @if (s.napustanja) {
                       <span class="znak" [class.jako]="dugoIzlazio(s)" data-napustanja>@if (dugoIzlazio(s)) {<span aria-hidden="true">⚠ </span>}izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span>
                     }
-                    @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
+                    @if (s.promenaUredjaja && !samoRacunar()) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
                     @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
                   </div>
                 </td>
@@ -263,6 +263,8 @@ export class OnlineKonzola {
   readonly stanjeTesta = input.required<StanjeOnline>();
   /** naziv testa za traku prikaza „Učionica“ preko celog ekrana */
   readonly naziv = input('');
+  /** Test samo na računaru: nova prijava na računaru je nov uređaj, pa broj uređaja ništa ne govori (ostaje u dnevniku primerka). */
+  readonly samoRacunar = input(false);
   readonly promenaStanja = output<void>();
   /** Test sa fajlom: šta server radi sa fajlom bez pečata. */
   readonly bezPecata = input<BezPecata | null>(null);

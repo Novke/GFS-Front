@@ -142,10 +142,10 @@ type Celija = CelijaMreze<StudentKonzole>;
                     <span class="popuna"><progress [max]="s.ukupnoPolja || 1" [value]="s.popunjeno" aria-hidden="true"></progress>
                       <span class="broj">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</span></span>
                   }
-                  @if (s.napustanja || s.promenaUredjaja || s.drugaMreza) {
+                  @if (s.napustanja || noviUredjaji(s) || s.drugaMreza) {
                     <span class="znaci">
                       @if (s.napustanja) { <span class="znak" [class.jak]="napolju(s)">izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span> }
-                      @if (s.promenaUredjaja) { <span class="znak sporedan">uređaj {{ s.promenaUredjaja }}×</span> }
+                      @if (noviUredjaji(s)) { <span class="znak sporedan">uređaj {{ s.promenaUredjaja }}×</span> }
                       @if (s.drugaMreza) { <span class="znak sporedan">druga mreža</span> }
                     </span>
                   }
@@ -224,6 +224,7 @@ export class Ucionica {
   readonly studenti = input.required<readonly StudentKonzole[]>();
   readonly stanjeTesta = input.required<StanjeOnline>();
   readonly potvrdaIdentiteta = input(false);
+  readonly samoRacunar = input(false);
   /** preostalo vreme studenta, isti sat kao tabela (funkcija roditelja) */
   readonly vreme = input.required<(s: StudentKonzole) => string>();
   /** „Van testa 0:42“ po satu servera (funkcija roditelja); bez nje lokalni sat */
@@ -277,6 +278,8 @@ export class Ucionica {
 
   protected readonly stanje = stanjeUKonzoli;
   protected napolju(s: StudentKonzole): boolean { return napoljuDugo(s); }
+  /** Oznaka „uređaj N×“ ima smisla samo na testu koji sme i na telefonu. */
+  protected noviUredjaji(s: StudentKonzole): boolean { return s.promenaUredjaja > 0 && !this.samoRacunar(); }
   protected van(s: StudentKonzole): boolean { return jeVanTestaSada(s); }
 
   protected opis(c: Celija, s: StudentKonzole): string {
@@ -287,7 +290,7 @@ export class Ucionica {
     if (s.napustanja) delovi.push(`izašao ${s.napustanja} puta, ukupno ${s.napustanjaSekundi} sekundi`);
     if (this.van(s)) delovi.push(`SADA van testa, ${this.vanTekst()(s).replace('Van testa ', '')}`);
     if (this.napolju(s)) delovi.push('dugo napolju');
-    if (s.promenaUredjaja) delovi.push('promenio uređaj');
+    if (this.noviUredjaji(s)) delovi.push('promenio uređaj');
     if (s.drugaMreza) delovi.push('druga mreža');
     if (this.potvrdaIdentiteta()) delovi.push(s.identitetPotvrdjen ? 'indeks potvrđen' : 'indeks nije potvrđen');
     if (s.prepisivao) delovi.push('označen kao prepisivao');
