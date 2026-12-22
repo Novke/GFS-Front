@@ -3,6 +3,9 @@ import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { IspitiStudentaApi } from '../data-access/ispiti/ispiti-studenta.api';
+import { UlazIspita } from '../data-access/ispiti/ispiti-studenta.models';
+import { tekstUlaza, ULAZ_MS } from '../data-access/ispiti/ispiti-studenta.pravila';
 import { NalogApi } from '../data-access/nalog.api';
 import { porukaGreske } from '../data-access/nalog.pravila';
 import { status } from '../data-access/portal.pravila';
@@ -11,7 +14,7 @@ import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { IZBOR_TESTA_MS, NEMA_OTVORENOG_TESTA, testNaRacunaru } from '../data-access/testovi-studenta.pravila';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
-type Korak = 'ucitavanje' | 'ceka' | 'greska';
+type Korak = 'ucitavanje' | 'ceka' | 'ispit' | 'greska';
 
 /**
  * Izbor testa na računaru u učionici (`student/test`, 9.12.2026): jedina strana naloga koju vidi sesija RACUNAR (ostale vraća
@@ -20,6 +23,10 @@ type Korak = 'ucitavanje' | 'ceka' | 'greska';
  * same odjave); strana testa zatim sama ulazi. Bez otvorenog testa piše {@link NEMA_OTVORENOG_TESTA} i pita na
  * {@link IZBOR_TESTA_MS}, pa ulazi čim nastavnik otvori ulaz. Na strani su samo ime studenta i „Odjavi se“ (vraća na `/r`).
  * Sesija koja nije RACUNAR (telefon) ide na Početnu; bez sesije na `/r`. Zove samo `api/public/nalog/*`.
+ * Zakazivanje ispita (spec, odeljak 6): pre spiska testova pita `GET ispiti/ulaz`; telo znači da je student u tuđoj smeni
+ * (ili nije na spisku, ili ga je nastavnik odbio): strana piše zašto čeka i pita ponovo na {@link ULAZ_MS} (odbijen
+ * tek na dugme); 204 = nastavlja
+ * kao pre. Greška tog upita (osim 401) ne zaustavlja test: strana nastavlja na spisak testova.
  */
 @Component({
   selector: 'app-test-na-racunaru-page',
@@ -33,6 +40,19 @@ type Korak = 'ucitavanje' | 'ceka' | 'greska';
       @switch (korak()) {
         @case ('ucitavanje') {
           <p class="tiho" role="status">Tražim tvoj test…</p>
+        }
+        @case ('ispit') {
+          @if (ulaz(); as u) {
+            <div class="okvir-ispita" role="status" data-ulaz-ispita [attr.data-stanje]="u.stanje">
+              <p class="cekanje">{{ tekst(u).naslov }}</p>
+              <p>{{ tekst(u).tekst }}</p>
+            </div>
+            @if (u.stanje === 'ODBIJEN') {
+              <button mat-stroked-button type="button" class="dugme" (click)="ponovo()" data-ulaz-ponovo>Pokušaj ponovo</button>
+            } @else {
+              <p class="tiho">Ova strana sama ulazi u test kad te nastavnik pusti.</p>
+            }
+          }
         }
         @case ('ceka') {
           <p class="cekanje" role="status" data-nema-testa>{{ nemaTesta }}</p>
@@ -53,11 +73,15 @@ type Korak = 'ucitavanje' | 'ceka' | 'greska';
     .cekanje { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
     .tiho { margin: 8px 0; color: var(--ink-2); }
     .dugme { width: 100%; min-height: 48px; margin-top: 16px; }
+    .okvir-ispita { margin: 0 0 8px; padding: 12px 16px; border: 2px solid var(--warn); border-radius: var(--radius); }
+    .okvir-ispita[data-stanje='ODBIJEN'] { border-color: var(--danger); }
+    .okvir-ispita p { margin: 0 0 6px; }
     .poruka { margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--danger-soft); }
   `,
 })
 export class TestNaRacunaruPage {
   private readonly api = inject(TestoviStudentaApi);
+  private readonly ispiti = inject(IspitiStudentaApi);
   private readonly nalog = inject(NalogApi);
   protected readonly sesija = inject(SesijaStudenta);
   private readonly router = inject(Router);
@@ -66,6 +90,8 @@ export class TestNaRacunaruPage {
   protected readonly korak = signal<Korak>('ucitavanje');
   protected readonly greska = signal<string | null>(null);
   protected readonly odjavljuje = signal(false);
+  protected readonly ulaz = signal<UlazIspita | null>(null);
+  protected readonly tekst = tekstUlaza;
 
   private zahtev?: Subscription;
   private tajmer: ReturnType<typeof setTimeout> | null = null;
@@ -98,6 +124,12 @@ export class TestNaRacunaruPage {
     this.nalog.odjavi().subscribe({ next: kraj, error: kraj });
   }
 
+  /** Odbijen student traži ulaz ponovo (ili je u međuvremenu počela njegova smena). */
+  protected ponovo(): void {
+    this.korak.set('ucitavanje');
+    this.upit();
+  }
+
   /** Samo računar bira test ovde; telefon (KOD, LTI) ide na svoju Početnu. */
   private proveriNacin(): void {
     if (this.sesija.ja()?.nacin !== 'RACUNAR') {
@@ -110,7 +142,34 @@ export class TestNaRacunaruPage {
     this.upit();
   }
 
+  /** Prvo ulaz ispita (čeka li student svoju smenu), pa spisak testova. */
   private upit(): void {
+    if (this.gotovo) return;
+    this.zahtev = this.ispiti.ulaz().subscribe({
+      next: u => {
+        if (!u) {
+          this.ulaz.set(null);
+          this.testovi();
+          return;
+        }
+        this.ulaz.set(u);
+        this.greska.set(null);
+        this.korak.set('ispit');
+        // odbijen ne pita sam: čitanje posle pauze pravi nov zahtev, pa bi nastavniku stizao bez kraja
+        if (u.stanje !== 'ODBIJEN') this.zakazi(ULAZ_MS);
+      },
+      error: (e: unknown) => {
+        if (status(e) === 401) {
+          this.greskaUpita(e);
+          return;
+        }
+        this.ulaz.set(null);
+        this.testovi();
+      },
+    });
+  }
+
+  private testovi(): void {
     if (this.gotovo) return;
     this.zahtev = this.api.testovi().subscribe({
       next: lista => {
@@ -154,13 +213,13 @@ export class TestNaRacunaruPage {
     }
   }
 
-  private zakazi(): void {
+  private zakazi(ms = IZBOR_TESTA_MS): void {
     if (this.gotovo) return;
     if (this.tajmer !== null) clearTimeout(this.tajmer);
     this.tajmer = setTimeout(() => {
       this.tajmer = null;
       this.upit();
-    }, IZBOR_TESTA_MS);
+    }, ms);
   }
 
   private idi(url: string): void {

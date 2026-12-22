@@ -96,6 +96,24 @@ describe('EditorStore', () => {
     expect(store.prezentacija()?.ispitDatum).toBeNull();
   });
 
+  it('postaviIspit sa tipom testa (T14): šalje tipTestaId samo kad se menja; vidljivost iz odgovora', () => {
+    ucitaj();
+    store.postaviIspit('1. kolokvijum', null, 5);
+    expect(store.prezentacija()?.ispitVidljiv).toBe(false);
+    const req = http.expectOne('api/prezentacije/1/ispit');
+    expect(req.request.body).toEqual({ ispit: '1. kolokvijum', datum: null, tipTestaId: 5 });
+    const lista = prezentacija([]);
+    req.flush({ ...lista, ispit: '1. kolokvijum', ispitDatum: null, ispitTipTesta: { id: 5, naziv: 'Kolokvijum 1' }, ispitVidljiv: false });
+    expect(store.prezentacija()?.ispitTipTesta).toEqual({ id: 5, naziv: 'Kolokvijum 1' });
+
+    // promena datuma ne dira tip (ključ se ne šalje)
+    store.postaviIspit('1. kolokvijum', '2026-12-22');
+    const datum = http.expectOne('api/prezentacije/1/ispit');
+    expect(datum.request.body).toEqual({ ispit: '1. kolokvijum', datum: '2026-12-22' });
+    datum.flush({ ...lista, ispit: '1. kolokvijum', ispitDatum: '2026-12-22', ispitTipTesta: { id: 5, naziv: 'Kolokvijum 1' }, ispitVidljiv: true });
+    expect(store.prezentacija()?.ispitVidljiv).toBe(true);
+  });
+
   it('postaviIspit: neuspeh vraća staru oznaku i pokazuje razlog; stariji backend bez polja je „Čas”', () => {
     ucitaj();
     expect(store.prezentacija()?.ispit).toBeUndefined();

@@ -80,6 +80,13 @@ const nastavnickeRute: Routes = [
     loadChildren: () => import('./features/testovi/testovi.routes').then(x => x.TESTOVI_RUTE),
   },
 
+  // Zakazivanje ispita (smene, raspored, testovi po smeni); deca su lenja
+  {
+    path: 'ispiti',
+    title: 'Ispiti',
+    loadChildren: () => import('./features/ispiti/ispiti.routes').then(x => x.ISPITI_RUTE),
+  },
+
   // Ocene (Task 24: predlog ocena; koeficijenti su u hubu predmeta)
   {
     path: 'ocene',

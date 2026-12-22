@@ -71,6 +71,7 @@ describe('Pocetna', () => {
           { path: 'predavanja', component: Stub },
           { path: 'studenti/:id', component: Stub },
           { path: 'raspored/termini', component: Stub },
+          { path: 'ispiti/:id', component: Stub },
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -292,6 +293,22 @@ describe('Pocetna', () => {
       expect(redovi[1].querySelector('[data-najave]')).toBeNull();
       expect(redovi[1].querySelector<HTMLAnchorElement>('a[href="/predavanja/40"]')).not.toBeNull();
       expect(kartica.querySelector<HTMLAnchorElement>('.zaglavlje a')!.getAttribute('href')).toBe('/raspored/termini');
+    });
+
+    it('najavljen ispit (zakazivanje ispita): poseban red sa smenama i vezom na ekran ispita, i bez termina', async () => {
+      await otvori({
+        ...PRAZNA,
+        raspored: {
+          pokrivaDanas: false, naredni: [],
+          ispiti: [{ id: 9, naziv: '1. kolokvijum', predmet: 'Uvod', grupa: 'GD-2025', datum: '2025-10-16', smene: ['10:10', '11:40'],
+            stanje: 'RASPORED_OBJAVLJEN' }],
+        },
+      });
+      const red = el().querySelector('[data-raspored-kartica] [data-ispit-tabla="9"]')!;
+      expect(red.textContent).toContain('četvrtak 16. 10.');
+      expect(red.textContent).toContain('10:10 · 11:40');
+      expect(red.textContent).toContain('Uvod · GD-2025');
+      expect(red.querySelector<HTMLAnchorElement>('a')!.getAttribute('href')).toBe('/ispiti/9');
     });
 
     it('danas nema časa: naslov to kaže, pilula "Sledeći", "Ipak započni danas" pokreće predavanje za taj predmet i grupu', async () => {

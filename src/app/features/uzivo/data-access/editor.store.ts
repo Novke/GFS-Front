@@ -19,7 +19,7 @@ import { novoPlatno, type RasporedNovogPlatna } from './platno-novo';
 import type { Platno } from './platno.models';
 import { vazecaTema } from '../ui/teme';
 import {
-  MedijInfo, PrezentacijaDetails, SlajdCmd, SlajdDetails, TipPitanja, TipSlajda, UpdatePrezentacijaCmd,
+  MedijInfo, PrezentacijaDetails, PrezentacijaInfo, SlajdCmd, SlajdDetails, TipPitanja, TipSlajda, UpdatePrezentacijaCmd,
 } from './uzivo.models';
 
 export type StanjeCuvanja = 'miruje' | 'cuva' | 'sacuvano' | 'greska';
@@ -858,13 +858,21 @@ export const EditorStore = signalStore(
        * za koji je prezentacija priprema, `null` = prezentacija sa časa (tada i `datum` `null`). Optimistično, kao broj vežbe:
        * neuspeh vraća staru oznaku. Proveru (naziv 1-80, datum samo uz naziv) radi forma pre poziva, server je ponavlja.
        */
-      postaviIspit(ispit: string | null, datum: string | null): void {
+      postaviIspit(ispit: string | null, datum: string | null, tipTestaId?: number | null): void {
         const p = store.prezentacija();
         if (!p) return;
-        const staro = { ispit: p.ispit ?? null, ispitDatum: p.ispitDatum ?? null };
-        const novo = { ispit, ispitDatum: ispit === null ? null : datum };
-        if (staro.ispit === novo.ispit && staro.ispitDatum === novo.ispitDatum) return;
-        const primeni = (v: { ispit: string | null; ispitDatum: string | null }) => {
+        type Oznaka = Pick<PrezentacijaInfo, 'ispit' | 'ispitDatum' | 'ispitTipTesta' | 'ispitVidljiv'>;
+        const staro: Oznaka = { ispit: p.ispit ?? null, ispitDatum: p.ispitDatum ?? null, ispitTipTesta: p.ispitTipTesta ?? null,
+          ispitVidljiv: p.ispitVidljiv };
+        const stariTip = staro.ispitTipTesta?.id ?? null;
+        const noviTip = ispit === null ? null : tipTestaId === undefined ? stariTip : tipTestaId;
+        const novo: Oznaka = {
+          ispit, ispitDatum: ispit === null ? null : datum,
+          ispitTipTesta: noviTip === stariTip ? staro.ispitTipTesta : noviTip === null ? null : { id: noviTip, naziv: '' },
+          ispitVidljiv: noviTip === stariTip ? staro.ispitVidljiv : noviTip === null,
+        };
+        if (staro.ispit === novo.ispit && staro.ispitDatum === novo.ispitDatum && stariTip === noviTip) return;
+        const primeni = (v: Oznaka) => {
           const sada = store.prezentacija();
           if (sada) patchState(store, { prezentacija: { ...sada, ...v } });
         };
@@ -872,12 +880,15 @@ export const EditorStore = signalStore(
         const gen = generacija;
         let ishod: string | null | undefined;
         pocni();
-        pratiZahtev(api.postaviIspit(p.id, novo.ispit, novo.ispitDatum))
+        pratiZahtev(api.postaviIspit(p.id, novo.ispit ?? null, novo.ispitDatum ?? null, noviTip === stariTip ? undefined : noviTip))
           .pipe(finalize(() => gen === generacija && zavrsi(ishod)))
           .subscribe({
             next: d => {
               ishod = null;
-              if (gen === generacija) primeni({ ispit: d.ispit ?? null, ispitDatum: d.ispitDatum ?? null });
+              if (gen === generacija) {
+                primeni({ ispit: d.ispit ?? null, ispitDatum: d.ispitDatum ?? null, ispitTipTesta: d.ispitTipTesta ?? null,
+                  ispitVidljiv: d.ispitVidljiv });
+              }
             },
             error: e => {
               ishod = razlogGreske(e, PORUKA_CUVANJE);

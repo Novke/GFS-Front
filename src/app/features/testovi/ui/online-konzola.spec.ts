@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KonzolaTesta, StudentKonzole } from '../data-access/online.models';
 import { PRAG_IZLASKA_S } from '../data-access/online.pravila';
 import { dugoIzlazio, OnlineKonzola } from './online-konzola';
+import { BEZ_ZAHTEVA_ULAZA } from '../../../core/api/zahtevi-ulaza.testing';
 
 function student(id: number, izmena: Partial<StudentKonzole> = {}): StudentKonzole {
   return {
@@ -37,7 +38,7 @@ describe('OnlineKonzola: izlasci', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   async function napravi(studenti: StudentKonzole[]) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), BEZ_ZAHTEVA_ULAZA] });
     const f = TestBed.createComponent(OnlineKonzola);
     f.componentRef.setInput('testId', 5);
     f.componentRef.setInput('stanjeTesta', 'U_TOKU');
@@ -94,7 +95,7 @@ describe('OnlineKonzola: ponuda „Gde sedi?“ u prikazu Tabela', () => {
   it('ko je ušao pre otvaranja ne iskače; ko uđe između dva osvežavanja dobija pop-up, klik na mesto ga postavlja', async () => {
     localStorage.clear();
     localStorage.setItem('gfs.ucionica.raspored.v1.5', JSON.stringify({ redovi: 2, kolone: 2, tabla: 'levo', mesta: {} }));
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), BEZ_ZAHTEVA_ULAZA] });
     const http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(OnlineKonzola);
     f.componentRef.setInput('testId', 5);
@@ -133,7 +134,7 @@ describe('OnlineKonzola: ponuda „Gde sedi?“ u prikazu Tabela', () => {
   it('nema slobodnog mesta: nema ponude; „Otvori Učionicu“ prebacuje prikaz', async () => {
     localStorage.clear();
     localStorage.setItem('gfs.ucionica.raspored.v1.5', JSON.stringify({ redovi: 1, kolone: 1, tabla: 'levo', mesta: { '1-1': 1 } }));
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), BEZ_ZAHTEVA_ULAZA] });
     const http = TestBed.inject(HttpTestingController);
     const f = TestBed.createComponent(OnlineKonzola);
     f.componentRef.setInput('testId', 5);

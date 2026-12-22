@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -37,7 +39,9 @@ describe('IspitPodesavanjeComponent', () => {
 
   beforeEach(() => {
     poslato = [];
-    TestBed.configureTestingModule({ providers: [{ provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } }, provideHttpClient(), provideHttpClientTesting()],
+    });
   });
 
   afterEach(() => fixture?.destroy());
@@ -105,5 +109,43 @@ describe('IspitPodesavanjeComponent', () => {
     radio('cas').click();
     await stabilno();
     expect(poslato).toEqual([]);
+  });
+
+  describe('tip testa (zakazivanje ispita, T14)', () => {
+    async function saTipom(tip: { id: number; naziv: string } | null, vidljiv: boolean): Promise<void> {
+      fixture = TestBed.createComponent(IspitPodesavanjeComponent);
+      fixture.componentRef.setInput('ispit', '1. kolokvijum');
+      fixture.componentRef.setInput('predmetId', 1);
+      fixture.componentRef.setInput('ispitTipTesta', tip);
+      fixture.componentRef.setInput('ispitVidljiv', vidljiv);
+      fixture.componentInstance.promena.subscribe(v => poslato.push(v));
+      fixture.detectChanges();
+      TestBed.inject(HttpTestingController).expectOne(r => r.url.endsWith('predmeti/1/tipovi'))
+        .flush([{ id: 5, naziv: 'Kolokvijum 1' }, { id: 6, naziv: 'Kolokvijum 2' }]);
+      await stabilno();
+    }
+    const tip = () => el().querySelector<HTMLSelectElement>('[data-ispit-tip]')!;
+
+    it('izbor tipa šalje tipTestaId uz naziv; „bez tipa” šalje null', async () => {
+      await saTipom(null, true);
+      expect(el().querySelector('[data-ispit-vidljivost]')).toBeNull();
+      tip().value = '6';
+      tip().dispatchEvent(new Event('change'));
+      expect(poslato.at(-1)).toEqual({ ispit: '1. kolokvijum', datum: null, tipTestaId: 6 });
+
+      fixture.componentRef.setInput('ispitTipTesta', { id: 6, naziv: 'Kolokvijum 2' });
+      await stabilno();
+      tip().value = '';
+      tip().dispatchEvent(new Event('change'));
+      expect(poslato.at(-1)).toEqual({ ispit: '1. kolokvijum', datum: null, tipTestaId: null });
+    });
+
+    it('oznaka: „Vidi se kad zakažeš <tip>” dok nije vidljiva, pa „Vidljivo studentima”', async () => {
+      await saTipom({ id: 5, naziv: 'Kolokvijum 1' }, false);
+      expect(el().querySelector('[data-ispit-vidljivost]')!.textContent!.trim()).toBe('Vidi se kad zakažeš Kolokvijum 1');
+      fixture.componentRef.setInput('ispitVidljiv', true);
+      await stabilno();
+      expect(el().querySelector('[data-ispit-vidljivost]')!.textContent!.trim()).toBe('Vidljivo studentima');
+    });
   });
 });

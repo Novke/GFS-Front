@@ -27,6 +27,7 @@ export const NASTAVA: readonly NavStavka[] = [
   { label: 'Raspored', url: '/raspored', ikona: 'event' },
   { label: 'Domaći', url: '/domaci', ikona: 'description', brojac: 'domaci' },
   { label: 'Testovi', url: '/testovi', ikona: 'assignment', brojac: 'testovi' },
+  { label: 'Ispiti', url: '/ispiti', ikona: 'school' },
   { label: 'Ocene', url: '/ocene', ikona: 'bar_chart' },
 ];
 
