@@ -252,7 +252,7 @@ export class MockPortal {
   /** Podešavanja naloga (tab Ja); PUT ih menja (ceo objekat, kao server). */
   readonly podesavanja: Record<string, boolean> = {
     mejlOtkazanCas: true, pushPodsetnik: true, pushOtkazanCas: true, pushOcene: true, pushPosleCasa: true, zvonoOcene: true,
-    zvonoPosleCasa: true,
+    zvonoPosleCasa: true, pushIspiti: true,
   };
   /** Zvono studenta (spec „Aplikacija i obaveštenja“ 6.8): stavke od najnovije; `otvoreno` gasi tačku. */
   readonly zvono: Zvono = { novo: true, stavke: ZVONO };

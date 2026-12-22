@@ -14,6 +14,7 @@ import type { ZadatakSlajda } from '../src/app/features/uzivo/data-access/uzivo.
 import { MockAnkete } from './mock-ankete';
 import { type BankaGrupa, type BankaPodaci, type BankaTema, type BankaVarijanta, MockBanka } from './mock-banka';
 import { type FiksturaIzvodjenja, MockIzvodjenje } from './mock-izvodjenje';
+import { MockIspiti } from './mock-ispiti';
 import { MockOnlineTestovi } from './mock-online-testovi';
 import { MockPortal } from './mock-portal';
 import { MockRaspored } from './mock-raspored';
@@ -305,6 +306,8 @@ const RACUNAR_SME: [string, RegExp][] = [
   ['POST', /^public\/nalog\/testovi\/\d+\/(ulaz|predaj|dogadjaj)$/u],
   ['PUT', /^public\/nalog\/testovi\/\d+\/zadaci\/\d+$/u],
   ['GET', /^public\/nalog\/predmeti\/\d+\/testovi$/u],
+  // zakazivanje ispita: računar pita da li čeka svoju smenu (`PristupMatrica.racunar()`)
+  ['GET', /^public\/nalog\/ispiti\/ulaz$/u],
 ];
 
 /** Kao `PristupMatrica` na serveru: bez sesije nastavnika prolaze samo `public/*`, `auth/prijava` i `auth/ja`. */
@@ -466,6 +469,19 @@ export class MockApi {
       const t = this.podaci.testovi.find(x => x.id === id);
       if (t) Object.assign(t, izmena);
     },
+  });
+  /**
+   * Zakazivanje ispita (`mock-ispiti.ts`): ispiti nastavnika, zahtevi za ulaz (traka u konzoli testa i Učionici uživo), ispiti na
+   * nalogu studenta i ulaz na računaru. Podrazumevano prazno (zahtevi `[]`, ispiti studenta `[]`, ulaz 204).
+   */
+  readonly ispiti = new MockIspiti({
+    studentPrijavljen: () => this.studentPrijavljen,
+    predmet: id => this.predmet(id)?.naziv ?? '?',
+    grupa: id => this.grupa(id)?.naziv ?? '?',
+    tipTesta: id => this.podaci.tipoviTesta.find(x => x.id === id)?.naziv ?? '?',
+    sablon: id => this.online.sabloni.find(x => x.id === id)?.naziv ?? '?',
+    studentiGrupe: grupaId => this.podaci.studenti.filter(x => x.grupaId === grupaId)
+      .map(x => ({ id: x.id, ime: x.ime, prezime: x.prezime, indeks: x.indeks, godina: x.godina ?? null })),
   });
   /** Ključ obaveštenja (`MNOGO_NAJAVA:<stavka>:<datum>`) -> id; server ga drži u koloni `kljuc`, API ga ne vraća. */
   private readonly kljuceviObavestenja = new Map<string, number>();
@@ -1637,6 +1653,7 @@ export class MockApi {
     this.portal.nastavnickeRute(get, put, del);
     this.ankete.nastavnickeRute(get, post, put, del);
     this.online.nastavnickeRute(get, post, put, patch, del);
+    this.ispiti.nastavnickeRute(get, post, put, del);
     put('banka/grupe/:id', (z, p) => b.izmeniGrupu(Number(p['id']), z.telo as GrupaCmd));
     del('banka/grupe/:id', (_z, p) => b.obrisiGrupu(Number(p['id'])));
     post('banka/grupe/:id/premesti', (z, p) => b.premesti(Number(p['id']), z.telo as PremestiCmd));
@@ -1819,6 +1836,7 @@ export class MockApi {
     this.portal.studentskeRute(get, post, put, del);
     this.ankete.studentskeRute(get, post);
     this.online.studentskeRute(get, post, put);
+    this.ispiti.studentskeRute(get, put, del);
     // ime Moodle naloga iz ulaska (R17): samo čita (par se ne troši), 410 bez `__Host-gfs_lti_par`; ne traži sesiju studenta
     get('public/lti/povezivanje', () =>
       this.moodlePar ? ok({ ime: this.moodleIme }) : greska(410, 'Povezivanje je isteklo. Otvori GFS ponovo iz Moodle-a.'));
