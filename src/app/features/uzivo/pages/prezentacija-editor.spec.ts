@@ -187,6 +187,7 @@ describe('PrezentacijaEditorPage: Pokreni i Dupliraj čekaju čuvanje', () => {
     fixture.detectChanges();
     expect(opis()).toContain('Ispit: 1. kolokvijum');
     expect(el.querySelector<HTMLInputElement>('[data-ispit-naziv]')?.value).toBe('1. kolokvijum');
+    http.expectOne('api/predmeti/7/tipovi').flush([]); // uz „Priprema za ispit” se bira i tip testa
     await pomeriSat(800);
   }));
 
