@@ -35,7 +35,7 @@ import { RadnjeFajla } from './radnje-fajla';
       @if (greskaRadnje(); as g) { <p class="greska" role="alert" data-rad-radnja-greska>{{ g }}</p> }
       <div class="dvoje">
         <div class="levo">
-          <app-rad-studenta [fajlovi]="vazeci()" [ucitaj]="citac" />
+          <app-rad-studenta [fajlovi]="vazeci()" [ucitaj]="citac" [preuzimanje]="true" />
           <details class="verzije" data-verzije>
             <summary>Sve verzije ({{ p.fajlovi.length }})</summary>
             <ul>

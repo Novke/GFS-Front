@@ -24,11 +24,12 @@ export interface ZahtevZadatka {
   opis: string;
   poeni: number;
   zvezdica: boolean;
-  provera: string;
-  parametri: Record<string, unknown>;
-  /** Sa podrazumevanim vrednostima (samo u odgovoru): po njima se ocenjuje. */
-  vazeciParametri?: Record<string, unknown>;
+  /** Iz čega se zahtev ocenjuje; običan zahtev ima jedan deo. */
+  delovi: DeoZahteva[];
 }
+
+/** Jedna provera sa svojim udelom u poenima; `parametri` su važeći, sa podrazumevanim vrednostima. */
+export interface DeoZahteva { provera: string; tezina: number; stavke: string[]; parametri: Record<string, unknown>; }
 
 export interface FajlZadatakDetails extends FajlZadatakInfo {
   uputstvo: string;

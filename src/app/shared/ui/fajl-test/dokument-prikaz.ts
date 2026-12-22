@@ -31,7 +31,7 @@ section{margin:0 auto 16px!important;background:white;outline:1px solid gray}a{c
   template: `
     @if (stanje() === 'ucitava') { <p class="poruka" role="status">Učitavam dokument…</p> }
     @if (stanje() === 'greska') {
-      <p class="poruka" role="alert" data-dokument-greska>Dokument ne može da se prikaže ovde. Preuzmi ga i otvori u Wordu.</p>
+      <p class="poruka" role="alert" data-dokument-greska>Dokument ne može da se prikaže ovde. {{ preuzimanje() ? 'Preuzmi ga i otvori u Wordu.' : 'Na ocenu to ne utiče.' }}</p>
     }
     <div class="mesto" #mesto [class.skriveno]="stanje() !== 'spremno'" [attr.data-dokument]="stanje()"></div>
     @if (stanje() === 'spremno') { <p class="napomena">Prikaz može malo da odstupa od Worda.</p> }
@@ -52,6 +52,8 @@ section{margin:0 auto 16px!important;background:white;outline:1px solid gray}a{c
 export class DokumentPrikaz {
   readonly fajl = input.required<Blob | null>();
   readonly oznaka = input('Prikaz dokumenta');
+  /** Na strani postoji dugme za preuzimanje, pa greška sme da uputi na njega. */
+  readonly preuzimanje = input(false);
 
   protected readonly stanje = signal<'ucitava' | 'spremno' | 'greska'>('ucitava');
   private readonly dokument = inject(DOCUMENT);
