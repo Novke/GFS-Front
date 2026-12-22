@@ -64,7 +64,7 @@ import { UputstvoZahtevi } from './uputstvo-zahtevi.component';
                             [mozePonovo]="store.neposlato()?.vrsta === 'DOCX'" (izbor)="otpremi('DOCX', $event)"
                             (ponovi)="store.ponovi(testId())" />
             @if (f.traziPdf) {
-              <h3>Otpremi PDF (File → Save As → PDF)</h3>
+              <h3>Otpremi PDF</h3>
               <app-otpremanje vrsta="PDF" [primljen]="f.pdf" [salje]="store.salje() === 'PDF'" [napredak]="store.napredak()"
                               [iskljuceno]="store.salje() !== null || blokirano()" [greska]="tekst(store.greska(), 'PDF')"
                               [upozorenje]="tekst(store.upozorenje(), 'PDF')" [mozePonovo]="store.neposlato()?.vrsta === 'PDF'"

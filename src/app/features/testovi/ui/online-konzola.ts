@@ -15,7 +15,7 @@ import { jeTestSaFajlom } from '../data-access/fajl-test/fajl-test.pravila';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
-  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, jeVanTestaSada, vanTestaTekst, vremeIzIso,
+  KONZOLA_MS, PRAG_IZLASKA_S, formatPoena, formatSata, jeVanTestaSada, stanjeUKonzoli, vanTestaTekst, vremeIzIso,
 } from '../data-access/online.pravila';
 import { FajlUKonzoli } from './fajl-test/fajl-u-konzoli';
 import { RadnjeFajla } from './fajl-test/radnje-fajla';
@@ -102,7 +102,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
       </div>
       @if (prikaz() === 'ucionica') {
         <app-ucionica [testId]="testId()" [studenti]="k.studenti" [stanjeTesta]="k.stanje" [potvrdaIdentiteta]="k.potvrdaIdentiteta"
-                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" (radnja)="ucionicaRadnja($event)" />
+                      [vreme]="vremeStudenta" [vanTekst]="vanTekstStudenta" [naziv]="naziv()" [zbir]="k" [pracenje]="pracenje()" [samoRacunar]="samoRacunar()" (radnja)="ucionicaRadnja($event)" />
       } @else {
       <div class="tabela-okvir">
         <table class="tabela">
@@ -136,7 +136,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                   </td>
                 }
                 @if (!saFajlom()) { <td class="siroko">{{ s.grupaTesta ?? '—' }}</td> }
-                <td><app-status-chip [tekst]="stanjePrimerka(s)" [ton]="ton(s)" /></td>
+                <td><app-status-chip [tekst]="stanje(s).tekst" [ton]="stanje(s).ton" /></td>
                 @if (s.fajl; as f) { <td class="siroko"><app-fajl-u-konzoli [fajl]="f" /></td> }
                 @else { <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td> }
                 <td class="broj siroko">{{ vreme(s) }}@if (s.produzenjeMin) { <span class="tiho"> (+{{ s.produzenjeMin }})</span> }</td>
@@ -146,7 +146,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                     @if (s.napustanja) {
                       <span class="znak" [class.jako]="dugoIzlazio(s)" data-napustanja>@if (dugoIzlazio(s)) {<span aria-hidden="true">⚠ </span>}izašao {{ s.napustanja }}× ({{ s.napustanjaSekundi }} s)</span>
                     }
-                    @if (s.promenaUredjaja) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
+                    @if (s.promenaUredjaja && !samoRacunar()) { <span class="znak" data-promena-uredjaja>uređaj {{ s.promenaUredjaja }}×</span> }
                     @if (s.drugaMreza) { <span class="znak" data-druga-mreza>druga mreža</span> }
                   </div>
                 </td>
@@ -263,6 +263,8 @@ export class OnlineKonzola {
   readonly stanjeTesta = input.required<StanjeOnline>();
   /** naziv testa za traku prikaza „Učionica“ preko celog ekrana */
   readonly naziv = input('');
+  /** Test samo na računaru: nova prijava na računaru je nov uređaj, pa broj uređaja ništa ne govori (ostaje u dnevniku primerka). */
+  readonly samoRacunar = input(false);
   readonly promenaStanja = output<void>();
   /** Test sa fajlom: šta server radi sa fajlom bez pečata. */
   readonly bezPecata = input<BezPecata | null>(null);
@@ -278,8 +280,7 @@ export class OnlineKonzola {
   private readonly sada = signal(Date.now());
   protected readonly formatPoena = formatPoena;
   private zahtev?: Subscription;
-  protected readonly stanjePrimerka = (s: StudentKonzole) => NAZIV_STANJA_PRIMERKA[s.stanje];
-  protected readonly ton = (s: StudentKonzole) => TON_STANJA_PRIMERKA[s.stanje];
+  protected readonly stanje = stanjeUKonzoli;
   private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());

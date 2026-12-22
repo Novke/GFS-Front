@@ -81,7 +81,8 @@ Pročitaj kad: radiš na doradama online testova (4.12, 8.12), Učionici uživo 
   call of a RACUNAR session outside its allow-list with 403 `Na računaru je dostupan samo test.` (GFSSystem `PristupMatrica.racunar()`). Front:
   - `nalog/test` (`pages/test-na-racunaru.page`, lazy, in `NALOG_RUTE`) is where `/r` lands after QR approval, "Imam kod" and the teacher's
     "Prijavi računar umesto studenta" (`NA_TEST_RACUNARA`). It reads `GET testovi` and goes to one test: `testNaRacunaru` (`testovi-studenta.pravila`):
-    an entered test (CEKANJE/U_TOKU) first, else the smallest id with an open entry, else the newest submitted (result and self logout). With none:
+    the test already running, else the only unsubmitted one, else the newest submitted (result and self logout); several unsubmitted: the student
+    chooses (see "Choosing a test" below). With none:
     `NEMA_OTVORENOG_TESTA` and a poll every `IZBOR_TESTA_MS` (5 s). Only the name and "Odjavi se" (back to `/r`); a phone session goes to Početna.
   - Guard `samoTestNaRacunaru` (`data-access/racunar.guard.ts`, `canActivateChild` on the tab shell, `canActivate` on `moodle`, `racunar/:token`
     and the HTML material): RACUNAR -> `/nalog/test`, **without a request**: `SesijaStudenta.ja` when known, else the browser mark
@@ -89,20 +90,21 @@ Pročitaj kad: radiš na doradama online testova (4.12, 8.12), Učionici uživo 
     the session is not RACUNAR or is gone). Phones never carry the mark, so their network is unchanged (the strict network e2e specs count calls).
     Second line: the tab shell hides tabs, bell, strips and polls on RACUNAR and navigates to `/nalog/test` as soon as `ja` says RACUNAR.
   - `pages/test.page`: on RACUNAR in ULAZ it enters by itself once per test when the test is in `GET testovi` without an entry code
-    (`udjiSamNaRacunaru`), so the console sees the student. Never two tests at once: only the test of the page, and the next one only via `sledeci`.
+    (`udjiSamNaRacunaru`) and is the only unsubmitted one, so the console sees the student.
     After "Predaj" with `sledeci.ulazOtvoren` the card shows the link "Sledeći test: <naziv>" (`data-sledeci-test`) and the page moves there at once
     (and enters it). Self logout: `samaOdjavaKrece` (never while `sledeci` exists, also before its entry opens, while confirmation is pending or the
     result is loading).
   - `ui/rezultati-dana` takes `RezultatTestaStudenta.predmetId` (new, optional) instead of `GET predmeti`, which RACUNAR may not call.
-  - e2e: `mock-api.ts` answers the same 403 for a RACUNAR session (`RACUNAR_SME`); `online-test-student.spec.ts` covers approval -> straight into
-    the smaller test, the second test after "Predaj", `nalog/predmeti` back to the test and "Nemaš otvoren test" -> entry when it opens.
+  - e2e: `mock-api.ts` answers the same 403 for a RACUNAR session (`RACUNAR_SME`); `online-test-student.spec.ts` covers approval -> choice of
+    the test, the second test after "Predaj", `nalog/predmeti` back to the test and "Nemaš otvoren test" -> entry when it opens.
 - **Second test on the computer (9.12.2026, branch `fix/drugi-test-na-racunaru`):** every computer login (QR or code) is a new device, so a
   test already entered elsewhere answers `GET stanje` 409 `Test je otvoren na drugom uređaju.` Rules:
   - `PolaganjeStore` sets `zakljucano` on that 409 also on the first load (`polaganje` stays null) and in the background refresh; `racunar`
     survives a test switch. `test.page` shows the banner `data-drugi-uredjaj` with „Nastavi na ovom računaru" (`data-nastavi-ovde`, `udji`
     with `preuzmi: true`; the console counts the device change) **before** `@if (!p)`, in ULAZ, CEKANJE and U_TOKU.
   - After „Predaj" (PREDATO/ZAVRSEN with `sledeci` or on a computer) the page also polls `GET testovi` every 5 s and moves to
-    `drugiTestZaUlaz` (another test: entered first, then open entry, smallest id; phone sessions skip `samoRacunar`). So a server `sledeci`
+    `drugiTestZaUlaz` (computer: same rule as the choice page, several left -> back to the choice; phone: entered first, then open entry, smallest
+    id, without `samoRacunar`). So a server `sledeci`
     that points at a test without an entry (older backend ordered by id) never hides an entered or open test.
   - „Odjavi se" while `sledeci` exists asks first (`ConfirmDialog` „Imaš još test: <naziv>", `JOS_TEST_TEKST`, „Ipak se odjavi").
   - Bottom bar (`.dno`, grid): „Sve je poslato." left (during an outage see `docs/agenti/online-testovi-osnova.md` ("Server outage during a test")), „Prethodni" / „Sledeći" (blue) in the middle, „Predaj test" (red) far right behind
@@ -110,3 +112,16 @@ Pročitaj kad: radiš na doradama online testova (4.12, 8.12), Učionici uživo 
   - `ui/test-kartica`: all `samoRacunar` tests that are not PREDATO, on a phone session, are one card `data-test-racunar-kartica`
     („Testovi na računaru", names joined, `li[data-test-stavka]` per test) with one scanner; other tests keep their own cards.
   - The component styles of `test.page` sit right under the 4 kB warning: group shared declarations instead of adding new ones.
+- **Choosing a test (22.12.2026, branch `feature/izbor-testa`):** the computer used to enter the waiting room of an old test by itself, and the
+  started one could be reached only by typing its address. One rule, `testZaUlazNaRacunaru`: a test **running** for the student always wins; one
+  unsubmitted test is entered automatically; several (`IZBOR_TESTA`) are never entered automatically.
+  - `ui/izbor-testa.component` (list with `stanjeNaIzboru`, button `dugmeNaIzboru`: „Počni" only when `TestNaNalogu.pokrenut`; an older backend
+    without the field gives „Uđi") is used by `student/test` (poll every 5 s) and by `ui/ostali-testovi.component` below the waiting room and the
+    entry card of `test.page`. A click enters on the server (which frees the other waiting room), then opens the page; a refused entry shows the
+    server's reason and re-reads the list.
+  - A session that ends during a test (401): a computer goes to `/r` (QR), and after the new login the choice page leads back to the running test;
+    a phone still goes to `student?nazad=…`.
+  - On a computer `sledeci` only drives the text and the self logout; where to go next is decided from `GET testovi`.
+  - „uređaj N×" (table, Učionica and its aria text) only on a test that may also be taken on a phone: on a computer-only test every new login is a
+    new device, so the number says nothing (`samoRacunar` input; the events stay in the primerak's log).
+  - Teacher: `StudentKonzole.biraTest` -> „Na računaru, bira test" (`stanjeUKonzoli`) in the console, Učionica and Učionica uživo.

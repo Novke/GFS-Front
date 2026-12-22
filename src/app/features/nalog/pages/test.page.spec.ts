@@ -45,6 +45,7 @@ describe('TestPage na računaru', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
+          { path: 'student/test', pathMatch: 'full', component: Strana },
           { path: 'student/test/:id', component: TestPage },
           { path: 'student', component: Strana },
           { path: 'r', component: Strana },
@@ -68,6 +69,12 @@ describe('TestPage na računaru', () => {
     harness.detectChanges();
   }
 
+  /** Spisak koji čekaonica računara traži za „Ostali testovi“. */
+  function ostali(lista: TestNaNalogu[]): void {
+    http.expectOne(`${K}/testovi`).flush(lista);
+    harness.detectChanges();
+  }
+
   it('„Predaj“ sa tri prazna polja: „Prazna su još 3 polja“', async () => {
     const zadaci = [1, 2, 3].map(id => ({ zadatakId: id, rb: id, naziv: `Zadatak ${id}`, maxPoena: 2, svgId: null, rucno: false,
       polja: [{ kljuc: 'a', oznaka: 'a', tip: 'BROJ', opcije: null, jedinica: null, poeniPolja: 2 }], uneto: null, rev: 0, sacuvano: null }));
@@ -81,14 +88,55 @@ describe('TestPage na računaru', () => {
 
   it('računar ulazi sam jednom, bez koda: konzola odmah vidi studenta', async () => {
     await otvori(11, polaganje());
-    http.expectOne(`${K}/testovi`).flush([naSpisku(11), naSpisku(12)]);
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11), naSpisku(10, 'PREDATO')]);
     const ulaz = http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/11/ulaz`);
     expect(ulaz.request.body).toEqual({ kod: null, preuzmi: false });
     ulaz.flush(polaganje({ faza: 'CEKANJE' }));
     harness.detectChanges();
     expect(document.querySelector('[data-cekaonica]')).not.toBeNull();
-    // drugi test se ne dira (ulaz pokreće studentov sat)
-    http.expectNone(`${K}/testovi/12/ulaz`);
+    ostali([naSpisku(11, 'CEKANJE'), naSpisku(10, 'PREDATO')]);
+    expect(document.querySelector('[data-ostali-testovi]')).toBeNull();
+  });
+
+  it('više nepredatih: ne ulazi sam ni u test čiju je stranu otvorio, nego nudi izbor', async () => {
+    await otvori(11, polaganje());
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11), naSpisku(12)]);
+    harness.detectChanges();
+    ostali([naSpisku(11), naSpisku(12)]);
+    http.expectNone(r => r.method === 'POST');
+    expect(document.querySelector('[data-udji]')).not.toBeNull();
+    expect(document.querySelector('[data-ostali-testovi] [data-izbor="12"]')).not.toBeNull();
+  });
+
+  it('iz čekaonice prelazi na pokrenut test', async () => {
+    await otvori(11, polaganje({ faza: 'CEKANJE' }));
+    ostali([{ ...naSpisku(11, 'CEKANJE'), pokrenut: false }, { ...naSpisku(12), pokrenut: true }]);
+    expect(document.querySelector('[data-cekaonica]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-ostali-testovi] [data-izbor]')).toHaveLength(1);
+    const pocni = document.querySelector<HTMLButtonElement>('[data-ostali-testovi] [data-pocni]')!;
+    expect(pocni.textContent).toBe('Počni');
+    pocni.click();
+    http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/12/ulaz`).flush(polaganje({ testId: 12, faza: 'U_TOKU' }));
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student/test/12');
+    http.expectOne(`${K}/testovi/12`).flush(polaganje({ testId: 12, faza: 'U_TOKU', rokMs: Date.now() + 600_000 }));
+  });
+
+  it('čekaonica: drugi test koji studentu već teče otvara se sam', async () => {
+    await otvori(11, polaganje({ faza: 'CEKANJE' }));
+    ostali([naSpisku(11, 'CEKANJE'), naSpisku(12, 'U_TOKU')]);
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student/test/12');
+    http.expectOne(`${K}/testovi/12`).flush(polaganje({ testId: 12, faza: 'U_TOKU', rokMs: Date.now() + 600_000 }));
+  });
+
+  it('posle predaje sa više preostalih testova: na izbor, ne u onaj koji server nudi kao sledeći', async () => {
+    await otvori(11, polaganje({
+      faza: 'PREDATO', predato: '2026-12-22T10:20:00', sledeci: { testId: 12, naziv: 'Zadaci', ulazOtvoren: true },
+    }));
+    http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'PREDATO'), naSpisku(12), naSpisku(13)]);
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student/test');
   });
 
   it('telefon ne ulazi sam', async () => {
@@ -102,6 +150,7 @@ describe('TestPage na računaru', () => {
     await otvori(11, polaganje());
     http.expectOne(`${K}/testovi`).flush([naSpisku(11, 'ULAZ', true)]);
     harness.detectChanges();
+    ostali([naSpisku(11, 'ULAZ', true)]);
     http.expectNone(`${K}/testovi/11/ulaz`);
     expect(document.querySelector('[data-kod]')).not.toBeNull();
   });
@@ -171,6 +220,7 @@ describe('TestPage na računaru', () => {
     expect(ulaz.request.body).toEqual({ kod: null, preuzmi: true });
     ulaz.flush(polaganje({ testId: 17, faza: 'CEKANJE' }));
     harness.detectChanges();
+    ostali([naSpisku(17, 'CEKANJE')]);
     expect(document.querySelector('[data-drugi-uredjaj]')).toBeNull();
     expect(document.querySelector('[data-cekaonica]')).not.toBeNull();
     localStorage.removeItem('gfs-racunar');
@@ -234,6 +284,21 @@ describe('TestPage na računaru', () => {
     potvrde()[0].click();
     (await vi.waitFor(() => http.expectOne(r => r.method === 'POST' && r.url === `${K}/odjava`))).flush(null);
     await vi.waitFor(() => expect(router.url).toBe('/r'));
+  });
+
+  it('sesija ugašena usred testa: računar na /r (QR), telefon na prijavu sa povratkom', async () => {
+    const istekla = () => http.expectOne(`${K}/testovi/11`).flush({ reason: 'Potrebna je prijava.' }, { status: 401, statusText: 'Unauthorized' });
+    localStorage.setItem('gfs-racunar', '1');
+    await harness.navigateByUrl('/student/test/11');
+    istekla();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/r');
+    expect(localStorage.getItem('gfs-racunar')).toBeNull();
+
+    await harness.navigateByUrl('/student/test/11');
+    istekla();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/student?nazad=student%2Ftest%2F11');
   });
 
   describe('prekid servera tokom testa', () => {

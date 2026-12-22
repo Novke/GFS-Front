@@ -27,7 +27,7 @@ const lokalno = (d = new Date()) =>
   `${d.getFullYear()}-${dva(d.getMonth() + 1)}-${dva(d.getDate())}T${dva(d.getHours())}:${dva(d.getMinutes())}:${dva(d.getSeconds())}`;
 
 const ZAHTEVI = [
-  { rb: 1, naziv: 'Strana i tekst', opis: 'Margine 2,5 cm; Times New Roman 12, prored 1,5.', poeni: 10, zvezdica: false, provera: 'STRANA_I_TEKST' },
+  { rb: 1, naziv: 'Strana i tekst', opis: 'Margine 2,5 cm (1"); Times New Roman 12, prored 1,5.', poeni: 10, zvezdica: false, provera: 'STRANA_I_TEKST' },
   { rb: 2, naziv: 'Čišćenje', opis: 'Nema praznog reda između pasusa.', poeni: 10, zvezdica: false, provera: 'CISCENJE' },
   { rb: 3, naziv: 'Slike', opis: 'Obe slike u redu sa tekstom, sa natpisom.', poeni: 10, zvezdica: false, provera: 'SLIKE' },
   { rb: 4, naziv: 'Numerisani naslovi', opis: 'Multilevel List vezana za Heading 1 i 2.', poeni: 10, zvezdica: true, provera: 'NUMERACIJA_NASLOVA' },
@@ -50,7 +50,7 @@ function nalaz(): ZahtevPrimerka[] {
   const stavka = (naziv: string, udeo: number, nadjeno: string, primeri: string[] = []) => ({ kljuc: naziv, naziv, tezina: 50, udeo, nadjeno, primeri });
   return [
     { ...osnova(0), stanje: 'OCENJENO', udeo: 0.75, poeni: 7.5, stavke: [
-      stavka('Margine 2,5 cm sa sve četiri strane', 1, 'Sve četiri margine su 2,5 cm.'),
+      stavka('Margine 2,5 cm (1") sa sve četiri strane', 1, 'Sve četiri margine su 2,5 cm (1").'),
       stavka('Font Times New Roman', 0.5, '82 % teksta je Times New Roman, traži se ceo tekst.', ['Uvod je napisan drugim fontom…'])] },
     { ...osnova(1), stanje: 'OCENJENO', udeo: 1, poeni: 10, stavke: [stavka('Bez praznih pasusa', 1, 'Nema praznih pasusa.')] },
     { ...osnova(2), stanje: 'OCENJENO', udeo: 0, poeni: 0, stavke: [stavka('Slike u redu sa tekstom', 0, 'Slika 1 ima „Square“, traži se „In Line with Text“.')] },

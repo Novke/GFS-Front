@@ -263,6 +263,8 @@ export interface StudentKonzole {
   napoljuOdMs?: number | null;
   /** Test sa fajlom: preuzimanje, otpremanje i pečat. */
   fajl?: FajlStudentaKonzole | null;
+  /** nije ušao, ali je prijavljen na računaru i nije ni u jednom testu: strana izbora čeka „Pokreni“; stariji server ga ne šalje */
+  biraTest?: boolean;
 }
 
 export interface KonzolaTesta {

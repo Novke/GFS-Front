@@ -1,4 +1,4 @@
-import type { GrupaTesta, Rezim, StanjeOnline, StanjePrimerka } from './online.models';
+import type { GrupaTesta, Rezim, StanjeOnline, StanjePrimerka, StudentKonzole } from './online.models';
 
 /*
  * Čista pravila online testa, nastavnik (bez Angular-a): sat, nazivi stanja, raspodela, provera stavke šablona. Javni deo
@@ -51,6 +51,15 @@ export const NAZIV_STANJA_PRIMERKA: Record<StanjePrimerka, string> = {
   PREDAO: 'Predao',
   PONISTEN: 'Poništen',
 };
+
+/** Nije ušao, ali sedi za računarom i bira test: spreman je, a u test ulazi tek kad je pokrenut (ili kad ga izabere). */
+export const BIRA_TEST = 'Na računaru, bira test';
+
+/** Stanje studenta u konzoli i Učionici (tekst i ton oznake). */
+export function stanjeUKonzoli(s: Pick<StudentKonzole, 'stanje' | 'biraTest'>): { tekst: string; ton: 'neutral' | 'info' | 'ok' | 'warn' | 'danger' | 'uToku' } {
+  if (s.stanje === 'NIJE_USAO' && s.biraTest) return { tekst: BIRA_TEST, ton: 'info' };
+  return { tekst: NAZIV_STANJA_PRIMERKA[s.stanje], ton: TON_STANJA_PRIMERKA[s.stanje] };
+}
 
 export const TON_STANJA_PRIMERKA: Record<StanjePrimerka, 'neutral' | 'info' | 'ok' | 'warn' | 'danger' | 'uToku'> = {
   NIJE_USAO: 'neutral',

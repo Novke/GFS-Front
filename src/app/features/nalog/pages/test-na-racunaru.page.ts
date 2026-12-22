@@ -11,17 +11,20 @@ import { porukaGreske } from '../data-access/nalog.pravila';
 import { status } from '../data-access/portal.pravila';
 import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
-import { IZBOR_TESTA_MS, NEMA_OTVORENOG_TESTA, testNaRacunaru } from '../data-access/testovi-studenta.pravila';
+import { TestNaNalogu } from '../data-access/testovi-studenta.models';
+import { IZBOR_TESTA, IZBOR_TESTA_MS, NEMA_OTVORENOG_TESTA, testNaRacunaru } from '../data-access/testovi-studenta.pravila';
+import { IzborTesta } from '../ui/izbor-testa.component';
 import { NalogOkvir } from '../ui/nalog-okvir.component';
 
-type Korak = 'ucitavanje' | 'ceka' | 'ispit' | 'greska';
+type Korak = 'ucitavanje' | 'ceka' | 'izbor' | 'ispit' | 'greska';
 
 /**
  * Izbor testa na računaru u učionici (`student/test`, 9.12.2026): jedina strana naloga koju vidi sesija RACUNAR (ostale vraća
- * čuvar `samoTestNaRacunaru`). Pita spisak otvorenih testova (`GET testovi`) i odmah prelazi na jedan test
- * (`testNaRacunaru`: započet pa najmanji id sa otvorenim ulazom; kad su svi predati, poslednji predat, zbog rezultata i
- * same odjave); strana testa zatim sama ulazi. Bez otvorenog testa piše {@link NEMA_OTVORENOG_TESTA} i pita na
- * {@link IZBOR_TESTA_MS}, pa ulazi čim nastavnik otvori ulaz. Na strani su samo ime studenta i „Odjavi se“ (vraća na `/r`).
+ * čuvar `samoTestNaRacunaru`). Pita spisak otvorenih testova (`GET testovi`) i po `testNaRacunaru` odmah prelazi na test koji
+ * studentu teče ili na jedini nepredat (strana testa zatim sama ulazi; kad su svi predati, na poslednji predat, zbog rezultata i
+ * same odjave). Kad je nepredatih više, student bira ({@link IzborTesta}): spisak se osvežava na {@link IZBOR_TESTA_MS}, pa se
+ * „Počni“ pojavi čim nastavnik pokrene test. Bez otvorenog testa piše {@link NEMA_OTVORENOG_TESTA} i pita isto toliko često, pa
+ * ulazi čim nastavnik otvori ulaz. Na strani su samo ime studenta i „Odjavi se“ (vraća na `/r`).
  * Sesija koja nije RACUNAR (telefon) ide na Početnu; bez sesije na `/r`. Zove samo `api/public/nalog/*`.
  * Zakazivanje ispita (spec, odeljak 6): pre spiska testova pita `GET ispiti/ulaz`; telo znači da je student u tuđoj smeni
  * (ili nije na spisku, ili ga je nastavnik odbio): strana piše zašto čeka i pita ponovo na {@link ULAZ_MS} (odbijen
@@ -30,7 +33,7 @@ type Korak = 'ucitavanje' | 'ceka' | 'ispit' | 'greska';
  */
 @Component({
   selector: 'app-test-na-racunaru-page',
-  imports: [MatButton, NalogOkvir],
+  imports: [IzborTesta, MatButton, NalogOkvir],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-nalog-okvir naslov="Test na računaru">
@@ -53,6 +56,10 @@ type Korak = 'ucitavanje' | 'ceka' | 'ispit' | 'greska';
               <p class="tiho">Ova strana sama ulazi u test kad te nastavnik pusti.</p>
             }
           }
+        }
+        @case ('izbor') {
+          <p data-izbor-testa>Izaberi koji test radiš prvi. Vreme ti teče samo na testu koji si počeo.</p>
+          <app-izbor-testa [testovi]="lista()" (odbijen)="zakazi(0)" />
         }
         @case ('ceka') {
           <p class="cekanje" role="status" data-nema-testa>{{ nemaTesta }}</p>
@@ -92,6 +99,7 @@ export class TestNaRacunaruPage {
   protected readonly odjavljuje = signal(false);
   protected readonly ulaz = signal<UlazIspita | null>(null);
   protected readonly tekst = tekstUlaza;
+  protected readonly lista = signal<TestNaNalogu[]>([]);
 
   private zahtev?: Subscription;
   private tajmer: ReturnType<typeof setTimeout> | null = null;
@@ -173,13 +181,14 @@ export class TestNaRacunaruPage {
     if (this.gotovo) return;
     this.zahtev = this.api.testovi().subscribe({
       next: lista => {
-        const id = testNaRacunaru(lista ?? []);
-        if (id !== null) {
-          this.idi(`student/test/${id}`);
+        const kuda = testNaRacunaru(lista ?? []);
+        if (typeof kuda === 'number') {
+          this.idi(`student/test/${kuda}`);
           return;
         }
         this.greska.set(null);
-        this.korak.set('ceka');
+        this.lista.set(lista ?? []);
+        this.korak.set(kuda === IZBOR_TESTA ? 'izbor' : 'ceka');
         this.zakazi();
       },
       error: (e: unknown) => this.greskaUpita(e),
@@ -213,7 +222,7 @@ export class TestNaRacunaruPage {
     }
   }
 
-  private zakazi(ms = IZBOR_TESTA_MS): void {
+  protected zakazi(ms = IZBOR_TESTA_MS): void {
     if (this.gotovo) return;
     if (this.tajmer !== null) clearTimeout(this.tajmer);
     this.tajmer = setTimeout(() => {

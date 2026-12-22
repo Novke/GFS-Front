@@ -219,7 +219,7 @@ export function ciljeviPotvrde(st: Pick<StudentUcionice, 'redovi'>): RedTesta[] 
 export function deloviReda(r: RedTesta, vreme: string): string[] {
   const s = r.s;
   switch (s.stanje) {
-    case 'NIJE_USAO': return ['nije ušao'];
+    case 'NIJE_USAO': return [s.biraTest ? 'na računaru, bira test' : 'nije ušao'];
     case 'PONISTEN': return ['poništen'];
     case 'CEKA': return ['čeka početak'];
     case 'RADI': return s.fajl ? [tokFajla(s.fajl), ...oznakeFajla(s.fajl).map(o => o.tekst), vreme] : [`${s.popunjeno}/${s.ukupnoPolja}`, vreme];

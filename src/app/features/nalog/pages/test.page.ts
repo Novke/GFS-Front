@@ -17,11 +17,12 @@ import { SesijaStudenta } from '../data-access/sesija-studenta';
 import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import {
-  ariaSata, CEKAONICA_MS, drugiTestZaUlaz, formatPoena, formatSata, JOS_TEST_TEKST, josTestNaslov, OSVEZAVANJE_TESTA_MS, popunjenost,
+  ariaSata, CEKAONICA_MS, drugiTestZaUlaz, formatPoena, formatSata, IZBOR_TESTA, JOS_TEST_TEKST, josTestNaslov, OSVEZAVANJE_TESTA_MS, popunjenost,
   PORUKA_IZLASKA, porukaBezVeze, POSLE_ROKA_MS, praznaPoljaTekst, preostaloMs, RASIPANJE_OSVEZAVANJA_MS, samaOdjavaKrece, SAMOSTALNA_ODJAVA_MS,
   oznakaSpiska, tekstOznakeSpiska, tekstTrake, udjiSamNaRacunaru, upozoriPosleIzlaska, UPOZORENJE_IZLASKA_MS, vremeIzIso,
   zadatakCekaVezu,
 } from '../data-access/testovi-studenta.pravila';
+import { OstaliTestovi } from '../ui/ostali-testovi.component';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 import { RezultatiDana } from '../ui/rezultati-dana.component';
 import { RadSaFajlom } from '../ui/fajl-test/rad-sa-fajlom.component';
@@ -52,7 +53,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
  */
 @Component({
   selector: 'app-test-page',
-  imports: [RadSaFajlom, RezultatFajla, RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
+  imports: [OstaliTestovi, RadSaFajlom, RezultatFajla, RouterLink, RezultatTesta, RezultatiDana, TestZadatak],
   providers: [PolaganjeStore, SlikeTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -244,6 +245,7 @@ const RAZMAK_IZNAD_TRAKE = 12;
             </div>
           }
         }
+        @if (p.racunar && (p.faza === 'CEKANJE' || (p.faza === 'ULAZ' && spisakStigao()))) { <app-ostali-testovi [trenutni]="p.testId" /> }
       }
     </div>
   `,
@@ -372,6 +374,8 @@ export class TestPage {
   protected readonly salje = signal(false);
   protected readonly trebaKod = signal(false);
   protected readonly trajanje = signal<number | null>(null);
+  /** U fazi ULAZ: spisak je pročitan, pa se zna da li strana ulazi sama; tada ispod mogu da stoje ostali testovi. */
+  protected readonly spisakStigao = signal(false);
   private readonly sada = signal(Date.now());
   private napustioMs: number | null = null;
   private potvrdaOtvorena = false;
@@ -454,6 +458,9 @@ export class TestPage {
         // N1: izbor zadatka ne prelazi u sledeći test (drugi test može imati manje zadataka)
         this.izabran.set(0);
         this.vidjenFajl.set(false);
+        this.spisakStigao.set(false);
+        // povratak u test čiju je čekaonicu student napustio: opet sme sam da uđe
+        this.samUsao.clear();
         this.najvisiZadatak.set(0);
         this.prekiniOdjavu();
         this.osvezenoPosleRoka = false;
@@ -502,10 +509,18 @@ export class TestPage {
         if (aktivno && this.zadatakEl()?.nativeElement.contains(aktivno)) this.poljeIznadTrake(aktivno);
       }, { injector: this.injector }));
     });
+    // istekla ili ugašena sesija: računar ide na svoju prijavu (QR), a izbor testa posle nje vraća u test koji teče
     effect(() => {
-      if (this.store.odjavljen()) {
-        void this.router.navigateByUrl(putanjaPrijave(this.router.url));
-      }
+      if (!this.store.odjavljen()) return;
+      untracked(() => {
+        if (!this.naRacunaru()) {
+          void this.router.navigateByUrl(putanjaPrijave(this.router.url));
+          return;
+        }
+        this.sesija.ja.set(null);
+        this.sesija.oznaciRacunar(false);
+        void this.router.navigateByUrl('r', { replaceUrl: true });
+      });
     });
     // ulazni kod i trajanje (PolaganjeStudenta ih nema): iz spiska otvorenih testova
     effect(() => {
@@ -517,8 +532,9 @@ export class TestPage {
             const t = l.find(x => x.testId === id);
             this.trebaKod.set(t?.trebaKod ?? false);
             this.trajanje.set(t?.trajanjeMin ?? null);
-            // računar u učionici ulazi sam (konzola odmah vidi studenta); test sa ulaznim kodom čeka da ga student ukuca
-            if (udjiSamNaRacunaru(this.store.polaganje(), t, this.samUsao.has(id))) {
+            this.spisakStigao.set(true);
+            // računar u učionici sam ulazi u jedini test (konzola odmah vidi studenta); test sa ulaznim kodom čeka da ga student ukuca
+            if (udjiSamNaRacunaru(this.store.polaganje(), l, this.samUsao.has(id))) {
               this.samUsao.add(id);
               void this.udji();
             }
@@ -540,10 +556,11 @@ export class TestPage {
         });
       }
     });
-    // drugi test istog termina: kad nastavnik otvori ulaz, pređi na njega (spec 24.14.2)
+    // drugi test istog termina: kad nastavnik otvori ulaz, pređi na njega (spec 24.14.2); računar odlučuje po spisku (`proveriDrugiTest`)
     effect(() => {
-      const s = this.store.polaganje()?.sledeci;
-      if (s?.ulazOtvoren && s.testId !== this.id()) {
+      const p = this.store.polaganje();
+      const s = p?.sledeci;
+      if (s?.ulazOtvoren && !p?.racunar && s.testId !== this.id()) {
         untracked(() => void this.router.navigateByUrl(`/student/test/${s.testId}`, { replaceUrl: true }));
       }
     });
@@ -614,7 +631,8 @@ export class TestPage {
 
   /**
    * Posle predaje: ima li drugi test u koji se ulazi (započet, i na drugom uređaju, pa otvoren ulaz; {@link drugiTestZaUlaz}).
-   * Ima: pređi na njega (strana testa ulazi sama ili nudi „Nastavi na ovom računaru“). Jedan upit u letu.
+   * Ima: pređi na njega (strana testa ulazi sama ili nudi „Nastavi na ovom računaru“), a sa više njih računar na izbor. Jedan
+   * upit u letu.
    */
   private proveriDrugiTest(): void {
     if (this.zahtevSpiska && !this.zahtevSpiska.closed) return;
@@ -624,7 +642,8 @@ export class TestPage {
         const p = this.store.polaganje();
         if (!p || this.cekaDrugi() !== id || this.id() !== id) return;
         const drugi = drugiTestZaUlaz(l ?? [], id, p.racunar);
-        if (drugi !== null) void this.router.navigateByUrl(`/student/test/${drugi}`, { replaceUrl: true });
+        if (drugi === null) return;
+        void this.router.navigateByUrl(drugi === IZBOR_TESTA ? '/student/test' : `/student/test/${drugi}`, { replaceUrl: true });
       },
       error: () => undefined,
     });

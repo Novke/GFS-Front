@@ -180,33 +180,66 @@ export function ukupnoDana(stavke: { poeni: number | null; maxPoena: number }[])
 
 // ------------------------------------------------------------------------------- računar u učionici: samo test (9.12.2026)
 
-/** Strana izbora testa na računaru (`student/test`) pita spisak testova na ovoliko dok nijedan nije otvoren. */
+/** Strana izbora testa na računaru (`student/test`) pita spisak testova na ovoliko (dok nijedan nije otvoren, i dok student bira). */
 export const IZBOR_TESTA_MS = 5_000;
 
 /** Tekst kad računar nema otvoren test. */
 export const NEMA_OTVORENOG_TESTA = 'Nemaš otvoren test. Sačekaj da nastavnik otvori ulaz.';
 
+/** Više nepredatih otvorenih testova: računar ne ulazi sam ni u jedan, student bira na strani izbora (`student/test`). */
+export const IZBOR_TESTA = 'izbor';
+
+type TestZaIzbor = Pick<TestNaNalogu, 'testId' | 'faza'>;
+
+const nepredat = (t: Pick<TestNaNalogu, 'faza'>) => t.faza === 'ULAZ' || t.faza === 'CEKANJE' || t.faza === 'U_TOKU';
+const najmanjiId = (testovi: readonly TestZaIzbor[]) => (testovi.length ? Math.min(...testovi.map(t => t.testId)) : null);
+
 /**
- * Test u koji računar (sesija RACUNAR) ulazi sam: **jedan**, nikad dva odjednom (ulaz pokreće studentov sat). Test koji je već
- * započet (čekaonica ili rad) ima prednost, da se ne otvori drugi sat; inače nepredat sa otvorenim ulazom. Među njima najmanji
- * `testId` (redosled kojim ih je nastavnik napravio). Bez takvog: `null`.
+ * Test u koji računar (sesija RACUNAR) ulazi sam. Test koji studentu već **teče** ima apsolutnu prednost (čekaonica ga nikad ne
+ * pobeđuje); inače jedini nepredat; kad ih je više {@link IZBOR_TESTA} (22.12.2026: računar je sam ulazio u čekaonicu starog
+ * testa, a do pokrenutog se moglo samo kucanjem adrese). Bez nepredatog: `null`.
  */
-export function testZaUlazNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza'>[]): number | null {
-  const najmanji = (f: (faza: FazaTesta) => boolean): number | null => testovi
-    .filter(t => f(t.faza)).reduce<number | null>((m, t) => (m === null || t.testId < m ? t.testId : m), null);
-  return najmanji(f => f === 'U_TOKU' || f === 'CEKANJE') ?? najmanji(f => f === 'ULAZ');
+export function testZaUlazNaRacunaru(testovi: readonly TestZaIzbor[]): number | typeof IZBOR_TESTA | null {
+  const teku = testovi.filter(t => t.faza === 'U_TOKU');
+  if (teku.length) return najmanjiId(teku);
+  const otvoreni = testovi.filter(nepredat);
+  return otvoreni.length > 1 ? IZBOR_TESTA : najmanjiId(otvoreni);
 }
 
 /**
- * Posle predaje (9.12.2026): drugi test u koji strana „Predato“ prelazi sama, iz spiska otvorenih (`GET testovi`), bez
- * trenutnog i, van sesije računara, bez testova „samo na računaru“ (telefon u njih ne može). Isto pravilo kao izbor testa na
- * računaru ({@link testZaUlazNaRacunaru}): započet (i na drugom uređaju; tada strana nudi „Nastavi na ovom računaru“), pa
- * otvoren ulaz, najmanji id. Ne zavisi od `sledeci` servera: server pre 9.12. bira najmanji id i kad mu ulaz nije otvoren, pa
+ * Posle predaje (9.12.2026): kuda strana „Predato“ prelazi sama, iz spiska otvorenih (`GET testovi`), bez trenutnog. Računar po
+ * istom pravilu kao izbor testa ({@link testZaUlazNaRacunaru}; test koji teče na drugom uređaju se ovde nastavlja), pa uz više
+ * preostalih na izbor. Telefon bez testova „samo na računaru“ (u njih ne može): test koji teče, pa čekaonica, pa otvoren ulaz,
+ * najmanji id. Ne zavisi od `sledeci` servera: server pre 9.12. bira najmanji id i kad mu ulaz nije otvoren, pa
  * je otvoren test ostajao iza „Sledi: … Sačekaj da nastavnik otvori ulaz“.
  */
 export function drugiTestZaUlaz(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza' | 'samoRacunar'>[], trenutniId: number,
-  racunar: boolean): number | null {
-  return testZaUlazNaRacunaru(testovi.filter(t => t.testId !== trenutniId && (racunar || !t.samoRacunar)));
+  racunar: boolean): number | typeof IZBOR_TESTA | null {
+  const drugi = testovi.filter(t => t.testId !== trenutniId && (racunar || !t.samoRacunar));
+  if (racunar) return testZaUlazNaRacunaru(drugi);
+  const saFazom = (faza: FazaTesta) => najmanjiId(drugi.filter(t => t.faza === faza));
+  return saFazom('U_TOKU') ?? saFazom('CEKANJE') ?? saFazom('ULAZ');
+}
+
+/** Ima li student, osim ovog, još nepredatih otvorenih testova (čekaonica ih tada pokazuje). */
+export function imaDrugihTestova(testovi: readonly TestZaIzbor[], trenutniId: number): boolean {
+  return testovi.some(t => t.testId !== trenutniId && nepredat(t));
+}
+
+/** Stanje testa na izboru. Bez `pokrenut` (stariji server) se ne zna da li otvoren test čeka „Pokreni“. */
+export function stanjeNaIzboru(t: Pick<TestNaNalogu, 'faza' | 'pokrenut'>): string {
+  switch (t.faza) {
+    case 'ULAZ': return t.pokrenut === undefined ? 'Ulaz je otvoren' : t.pokrenut ? 'Možeš da počneš' : 'Čeka početak';
+    case 'CEKANJE': return 'Čeka početak';
+    case 'U_TOKU': return 'U toku';
+    default: return 'Predat';
+  }
+}
+
+/** Dugme testa na izboru: samo pokrenut test može da počne; uz stariji server ulaz ostaje moguć. */
+export function dugmeNaIzboru(t: Pick<TestNaNalogu, 'faza' | 'pokrenut'>): 'Počni' | 'Uđi' | null {
+  if (t.faza !== 'ULAZ' || t.pokrenut === false) return null;
+  return t.pokrenut ? 'Počni' : 'Uđi';
 }
 
 /** Naslov potvrde pre odjave dok čeka još jedan test istog dana (`sledeci`). */
@@ -216,10 +249,10 @@ export function josTestNaslov(naziv: string): string {
 export const JOS_TEST_TEKST = 'Ne odjavljuj se. Ova strana sama prelazi na taj test čim nastavnik otvori ulaz.';
 
 /**
- * Kuda računar ide sa strane izbora: test za ulaz ({@link testZaUlazNaRacunaru}); kad su svi predati (smena još traje),
- * poslednji predat (najveći id), da se vidi rezultat i da teče sama odjava. `null`: nijedan test nije otvoren.
+ * Kuda računar ide sa strane izbora: test za ulaz ili izbor ({@link testZaUlazNaRacunaru}); kad su svi predati (smena još
+ * traje), poslednji predat (najveći id), da se vidi rezultat i da teče sama odjava. `null`: nijedan test nije otvoren.
  */
-export function testNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza'>[]): number | null {
+export function testNaRacunaru(testovi: readonly TestZaIzbor[]): number | typeof IZBOR_TESTA | null {
   const ulaz = testZaUlazNaRacunaru(testovi);
   if (ulaz !== null) return ulaz;
   const predati = testovi.filter(t => t.faza === 'PREDATO' || t.faza === 'ZAVRSEN').map(t => t.testId);
@@ -227,12 +260,13 @@ export function testNaRacunaru(testovi: readonly Pick<TestNaNalogu, 'testId' | '
 }
 
 /**
- * Strana testa na računaru ulazi sama (jednom po testu): sesija RACUNAR, faza ULAZ, test je na spisku otvorenih i ne traži
- * ulazni kod (kod se kuca ručno). Tako konzola odmah vidi da je student ušao.
+ * Strana testa na računaru ulazi sama (jednom po testu): sesija RACUNAR, faza ULAZ, test je **jedini** nepredat na spisku otvorenih
+ * i ne traži ulazni kod (kod se kuca ručno). Tako konzola odmah vidi da je student ušao.
  */
 export function udjiSamNaRacunaru(p: Pick<PolaganjeStudenta, 'testId' | 'faza' | 'racunar'> | null,
-  t: Pick<TestNaNalogu, 'testId' | 'trebaKod'> | undefined, vecProbao: boolean): boolean {
-  return !!p && !!t && p.racunar && p.faza === 'ULAZ' && t.testId === p.testId && !t.trebaKod && !vecProbao;
+  testovi: readonly Pick<TestNaNalogu, 'testId' | 'faza' | 'trebaKod'>[], vecProbao: boolean): boolean {
+  if (!p?.racunar || p.faza !== 'ULAZ' || vecProbao || testZaUlazNaRacunaru(testovi) !== p.testId) return false;
+  return !testovi.some(t => t.testId === p.testId && t.trebaKod);
 }
 
 /**
