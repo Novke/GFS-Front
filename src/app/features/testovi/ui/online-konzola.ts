@@ -15,7 +15,7 @@ import { jeTestSaFajlom } from '../data-access/fajl-test/fajl-test.pravila';
 import { OnlineTestoviApi } from '../data-access/online-testovi.api';
 import { KonzolaTesta, StanjeOnline, StudentKonzole } from '../data-access/online.models';
 import {
-  KONZOLA_MS, NAZIV_STANJA_PRIMERKA, PRAG_IZLASKA_S, TON_STANJA_PRIMERKA, formatPoena, formatSata, jeVanTestaSada, vanTestaTekst, vremeIzIso,
+  KONZOLA_MS, PRAG_IZLASKA_S, formatPoena, formatSata, jeVanTestaSada, stanjeUKonzoli, vanTestaTekst, vremeIzIso,
 } from '../data-access/online.pravila';
 import { FajlUKonzoli } from './fajl-test/fajl-u-konzoli';
 import { RadnjeFajla } from './fajl-test/radnje-fajla';
@@ -136,7 +136,7 @@ type FilterKonzole = 'potvrda' | 'izlazili' | null;
                   </td>
                 }
                 @if (!saFajlom()) { <td class="siroko">{{ s.grupaTesta ?? '—' }}</td> }
-                <td><app-status-chip [tekst]="stanjePrimerka(s)" [ton]="ton(s)" /></td>
+                <td><app-status-chip [tekst]="stanje(s).tekst" [ton]="stanje(s).ton" /></td>
                 @if (s.fajl; as f) { <td class="siroko"><app-fajl-u-konzoli [fajl]="f" /></td> }
                 @else { <td class="broj siroko">{{ s.popunjeno }}/{{ s.ukupnoPolja }}</td> }
                 <td class="broj siroko">{{ vreme(s) }}@if (s.produzenjeMin) { <span class="tiho"> (+{{ s.produzenjeMin }})</span> }</td>
@@ -278,8 +278,7 @@ export class OnlineKonzola {
   private readonly sada = signal(Date.now());
   protected readonly formatPoena = formatPoena;
   private zahtev?: Subscription;
-  protected readonly stanjePrimerka = (s: StudentKonzole) => NAZIV_STANJA_PRIMERKA[s.stanje];
-  protected readonly ton = (s: StudentKonzole) => TON_STANJA_PRIMERKA[s.stanje];
+  protected readonly stanje = stanjeUKonzoli;
   private readonly rok = computed(() => this.k()?.smena.rokMs ?? null);
   protected readonly vremeIzIso = vremeIzIso;
   protected readonly prikaz = signal<PrikazKonzole>(ucitajPrikaz());

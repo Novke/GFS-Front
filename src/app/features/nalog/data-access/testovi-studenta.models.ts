@@ -22,6 +22,8 @@ export interface TestNaNalogu {
   trebaKod: boolean;
   /** Test se radi samo na računaru (spec 24.2): kartica na telefonu nema dugme za ulaz. */
   samoRacunar: boolean;
+  /** Nastavnik je pritisnuo „Pokreni“: uz `faza` ULAZ „možeš da počneš“, inače „čeka početak“. Stariji server ga ne šalje. */
+  pokrenut?: boolean;
 }
 
 /** Drugi online test istog dana koji student još nije predao (spec 24.14): ekran „Predato“ čeka njegov ulaz. */

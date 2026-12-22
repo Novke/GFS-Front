@@ -77,6 +77,14 @@ describe('OnlineKonzola: izlasci', () => {
     expect(el.querySelectorAll('[data-primerak]')).toHaveLength(3);
   });
 
+  it('nije ušao, a bira test na računaru: piše u redu; bez oznake servera ostaje „Nije ušao“', async () => {
+    const { el } = await napravi([student(1, { stanje: 'NIJE_USAO', biraTest: true }), student(2, { stanje: 'NIJE_USAO' }), student(3, { biraTest: true })]);
+    const red = (id: number) => el.querySelector(`[data-primerak="${id}"]`)!.textContent;
+    expect(red(1)).toContain('Na računaru, bira test');
+    expect(red(2)).toContain('Nije ušao');
+    expect(red(3)).toContain('Radi');
+  });
+
   it('niko nije izlazio: „Izlazili: 0“, filter kaže da niko nije izlazio', async () => {
     const { f, el } = await napravi([student(1)]);
     el.querySelector<HTMLButtonElement>('[data-izlazili]')!.click();

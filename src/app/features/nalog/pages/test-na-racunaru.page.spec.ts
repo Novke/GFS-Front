@@ -24,6 +24,8 @@ const ja = (nacin: NacinPrijave): StudentJa => ({
 const test = (testId: number, faza: FazaTesta, trebaKod = false): TestNaNalogu => ({
   testId, naziv: `Test ${testId}`, predmet: 'UPR', datum: '2026-12-09', trajanjeMin: 30, faza, trebaKod, samoRacunar: true,
 });
+const saPokretanjem = (testId: number, faza: FazaTesta, pokrenut: boolean, trebaKod = false): TestNaNalogu =>
+  ({ ...test(testId, faza, trebaKod), pokrenut });
 
 /** Računar u učionici vidi samo test (9.12.2026): čuvar ruta naloga i strana izbora testa `student/test`. */
 describe('računar u učionici: samo test', () => {
@@ -105,13 +107,98 @@ describe('računar u učionici: samo test', () => {
   });
 
   describe('izbor testa (nalog/test)', () => {
-    it('dva otvorena testa: ulazi samo u onaj sa najmanjim id-jem', async () => {
+    const stavka = (id: number) => document.querySelector<HTMLElement>(`[data-izbor="${id}"]`)!;
+    const dugme = (id: number) => stavka(id).querySelector<HTMLButtonElement>('[data-pocni]');
+
+    it('više nepredatih: ne ulazi sam; „Počni“ se pojavi kad nastavnik pokrene test, klik ulazi u taj test', async () => {
+      sesija.ja.set(ja('RACUNAR'));
+      await harness.navigateByUrl('/student/test');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([saPokretanjem(9, 'PREDATO', true), saPokretanjem(11, 'CEKANJE', false), saPokretanjem(12, 'ULAZ', false)]);
+      harness.detectChanges();
+      expect(router.url).toBe('/student/test');
+      expect([9, 11, 12].map(id => stavka(id).querySelector('[data-stanje]')!.textContent)).toEqual(['Predat', 'Čeka početak', 'Čeka početak']);
+      expect(stavka(12).textContent).toContain('Test 12');
+      expect(stavka(12).textContent).toContain('30 min');
+      expect(document.querySelectorAll('[data-pocni]')).toHaveLength(0);
+      expect(tekst()).toContain('Sačekaj da nastavnik pokrene test.');
+
+      vi.advanceTimersByTime(5_000);
+      vi.useRealTimers();
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([saPokretanjem(11, 'CEKANJE', false), saPokretanjem(12, 'ULAZ', true)]);
+      harness.detectChanges();
+      expect(router.url).toBe('/student/test');
+      expect(stavka(12).querySelector('[data-stanje]')!.textContent).toBe('Možeš da počneš');
+      expect(dugme(11)).toBeNull();
+      dugme(12)!.click();
+      const ulaz = http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/12/ulaz`);
+      expect(ulaz.request.body).toEqual({ kod: null, preuzmi: false });
+      ulaz.flush({});
+      await harness.fixture.whenStable();
+      expect(router.url).toBe('/student/test/12');
+    });
+
+    it('test koji studentu teče ima prednost nad čekaonicom', async () => {
       sesija.ja.set(ja('RACUNAR'));
       await harness.navigateByUrl('/student/test');
       bezUlaza();
-      http.expectOne(`${K}/testovi`).flush([test(12, 'ULAZ'), test(11, 'ULAZ')]);
+      http.expectOne(`${K}/testovi`).flush([saPokretanjem(11, 'CEKANJE', false), saPokretanjem(12, 'U_TOKU', true)]);
+      await harness.fixture.whenStable();
+      expect(router.url).toBe('/student/test/12');
+    });
+
+    it('odbijen ulaz piše razlog servera i odmah čita spisak', async () => {
+      sesija.ja.set(ja('RACUNAR'));
+      await harness.navigateByUrl('/student/test');
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([saPokretanjem(11, 'ULAZ', true), saPokretanjem(12, 'ULAZ', true)]);
+      harness.detectChanges();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      dugme(12)!.click();
+      http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/12/ulaz`)
+        .flush({ reason: 'Prvo predaj test „Test 11“; dok on traje, drugi test ne može da počne.' }, { status: 409, statusText: 'Conflict' });
+      harness.detectChanges();
+      expect(document.querySelector('[data-izbor-greska]')?.textContent).toContain('Prvo predaj test „Test 11“');
+      vi.advanceTimersByTime(0);
+      vi.useRealTimers();
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([saPokretanjem(11, 'U_TOKU', true), saPokretanjem(12, 'ULAZ', true)]);
       await harness.fixture.whenStable();
       expect(router.url).toBe('/student/test/11');
+    });
+
+    it('test sa ulaznim kodom i test otvoren na drugom uređaju otvaraju svoju stranu', async () => {
+      sesija.ja.set(ja('RACUNAR'));
+      await harness.navigateByUrl('/student/test');
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([saPokretanjem(11, 'ULAZ', true, true), saPokretanjem(12, 'ULAZ', true)]);
+      harness.detectChanges();
+      dugme(11)!.click();
+      await harness.fixture.whenStable();
+      http.expectNone(`${K}/testovi/11/ulaz`);
+      expect(router.url).toBe('/student/test/11');
+
+      await harness.navigateByUrl('/student/test');
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([saPokretanjem(11, 'ULAZ', true, true), saPokretanjem(12, 'ULAZ', true)]);
+      harness.detectChanges();
+      dugme(12)!.click();
+      http.expectOne(r => r.method === 'POST' && r.url === `${K}/testovi/12/ulaz`)
+        .flush({ reason: 'Test je otvoren na drugom uređaju.' }, { status: 409, statusText: 'Conflict' });
+      await harness.fixture.whenStable();
+      expect(router.url).toBe('/student/test/12');
+    });
+
+    it('stariji server bez „pokrenut“: „Uđi“ na svakom otvorenom', async () => {
+      sesija.ja.set(ja('RACUNAR'));
+      await harness.navigateByUrl('/student/test');
+      bezUlaza();
+      http.expectOne(`${K}/testovi`).flush([test(11, 'ULAZ'), test(12, 'ULAZ')]);
+      harness.detectChanges();
+      expect(router.url).toBe('/student/test');
+      expect([dugme(11), dugme(12)].map(d => d?.textContent)).toEqual(['Uđi', 'Uđi']);
     });
 
     it('prvi predat: ulazi u drugi; svi predati: poslednji (rezultat i sama odjava)', async () => {

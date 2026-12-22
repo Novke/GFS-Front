@@ -5,7 +5,7 @@ import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/m
 import { StatusChip } from '../../../../shared/ui/status-chip';
 import { oznakeFajla, tokFajla } from '../../data-access/fajl-test/fajl-test.pravila';
 import { StanjeOnline, StudentKonzole } from '../../data-access/online.models';
-import { NAZIV_STANJA_PRIMERKA, TON_STANJA_PRIMERKA, formatPoena, jeVanTestaSada, vanTestaTekst, vremeIzIso } from '../../data-access/online.pravila';
+import { formatPoena, jeVanTestaSada, stanjeUKonzoli, vanTestaTekst, vremeIzIso } from '../../data-access/online.pravila';
 import {
   CelijaMreze, MAX_DIMENZIJA, MIN_DIMENZIJA, PrikazKonzole, Raspored, celijeMreze, dimenzijeEkrana, indeksCeka, napoljuDugo,
   sacuvajPrikaz, sacuvajRaspored, ucitajRaspored, usliBezMesta,
@@ -134,7 +134,7 @@ type Celija = CelijaMreze<StudentKonzole>;
                   <strong class="ime">{{ s.prezime }} {{ s.ime }}</strong>
                   <span class="indeks">{{ s.indeks }}@if (!s.fajl) { · grupa {{ s.grupaTesta ?? '—' }} }</span>
                   @if (van(s)) { <span class="van-sada" data-van-sada><span aria-hidden="true">● </span>{{ vanTekst()(s) }}</span> }
-                  <span class="red"><app-status-chip class="chip" [tekst]="stanje(s)" [ton]="ton(s)" />
+                  <span class="red"><app-status-chip class="chip" [tekst]="stanje(s).tekst" [ton]="stanje(s).ton" />
                     <span class="broj">{{ vreme()(s) }}</span></span>
                   @if (s.fajl; as f) {
                     @if (s.stanje !== 'NIJE_USAO') { <app-fajl-u-konzoli [fajl]="f" /> }
@@ -275,13 +275,12 @@ export class Ucionica {
     this.izmene.rotirajTablu();
   }
 
-  protected stanje(s: StudentKonzole): string { return NAZIV_STANJA_PRIMERKA[s.stanje]; }
-  protected ton(s: StudentKonzole) { return TON_STANJA_PRIMERKA[s.stanje]; }
+  protected readonly stanje = stanjeUKonzoli;
   protected napolju(s: StudentKonzole): boolean { return napoljuDugo(s); }
   protected van(s: StudentKonzole): boolean { return jeVanTestaSada(s); }
 
   protected opis(c: Celija, s: StudentKonzole): string {
-    const delovi = [`${c.naziv}: ${s.ime} ${s.prezime}`, s.indeks, `grupa ${s.grupaTesta ?? 'nema'}`, this.stanje(s)];
+    const delovi = [`${c.naziv}: ${s.ime} ${s.prezime}`, s.indeks, `grupa ${s.grupaTesta ?? 'nema'}`, this.stanje(s).tekst];
     if (s.fajl) {
       if (s.stanje !== 'NIJE_USAO') delovi.push(tokFajla(s.fajl), ...oznakeFajla(s.fajl).map(o => o.tekst), this.vreme()(s));
     } else if (s.stanje === 'RADI' || s.stanje === 'CEKA' || s.stanje === 'PREDAO') delovi.push(`popunjeno ${s.popunjeno} od ${s.ukupnoPolja}`, this.vreme()(s));

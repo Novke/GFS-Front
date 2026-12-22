@@ -198,6 +198,21 @@ test.describe('online test: nastavnik', () => {
     await expect(page.locator('[data-projektor-testa]')).not.toContainText('Primerović');
   });
 
+  test('student za računarom koji bira test: konzola piše „Na računaru, bira test“, a kad počne, „Radi“', async ({ page, mock }) => {
+    mock.studentPrijavljen = true;
+    mock.podaci.nalogStudenta.nacin = 'RACUNAR';
+    const id = mock.online.napravi('U_TOKU', {}, NOVA_PODESAVANJA);
+    await page.goto(`testovi/${id}`);
+    await page.locator('[data-tab="uzivo"]').click();
+    const red = page.locator(`[data-primerak="${mock.online.primerakStudenta(id)!.primerakId}"]`);
+    await expect(red).toContainText('Na računaru, bira test');
+    await expect(page.getByText('Na računaru, bira test')).toHaveCount(1);
+    await bezOzbiljnihKrsenja(page);
+    mock.online.usaoStudent(id);
+    await expect(red).toContainText('Radi', { timeout: 8_000 });
+    await expect(red).not.toContainText('bira test');
+  });
+
   test('dorada 4.12.: konzola na telefonu (360 px): čekaju potvrdu, Potvrdi -> ✓ hh:mm -> Povuci, meni reda, prijava računara', async ({ page, mock }) => {
     test.slow();
     await page.setViewportSize({ width: 360, height: 740 });

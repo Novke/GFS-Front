@@ -15,6 +15,7 @@ import type { CuvanjeCmd, DogadjajCmd, FazaTesta, UlazCmd } from '../src/app/fea
  * - uređaji kao na serveru (9.12.2026): svaka prijava (kod, odobren zahtev računara, {@link MockOnlineTestovi.novUredjaj}) je nov
  *   uređaj; primerak u čekaonici ili radu pripada uređaju koji je ušao, pa stanje, čuvanje i predaja sa drugog uređaja daju 409, a
  *   ulaz sa `preuzmi` ga prebacuje (promena uređaja u konzoli);
+ * - student je u najviše jednom testu: ulaz oslobađa čekaonicu drugog, a dok drugi teče je 409;
  * - `sledeci`: prvo započet, pa otvoren ulaz, pa najmanji id (`sledeciPoId`: kao server pre 9.12., samo najmanji id);
  * - zahtev računara: odobren zahtev na sledećem čitanju prijavljuje studenta sa načinom RACUNAR i troši se;
  * - dorada 4.12. (spec 24): „samo računar“ (403 iz sesije koja nije RACUNAR), potvrda indeksa (bez nje nema rezultata), rezultat
@@ -134,6 +135,8 @@ export class MockOnlineTestovi {
   private uredjaj = 1;
   /** `sledeci` kao server pre 9.12.2026: najmanji id i kad mu ulaz nije otvoren. */
   sledeciPoId = false;
+  /** Spisak bez polja `pokrenut`: server pre izbora testa (22.12.2026). */
+  bezPokrenut = false;
   /** Zahtev strane `/r`: `null` dok računar ne zatraži. */
   zahtev: { stanje: 'CEKA' | 'ODOBREN' | 'ISTEKAO'; broj: string } | null = null;
   /** „Prijavi računar umesto studenta“ redom (telo zahteva). */
@@ -419,7 +422,7 @@ export class MockOnlineTestovi {
         napustanja: p.dogadjaji.filter(d => d.vrsta === 'NAPUSTIO').length,
         napustanjaSekundi: p.dogadjaji.filter(d => d.vrsta === 'VRATIO').reduce((z, d) => z + (Number.parseInt(d.detalj ?? '0', 10) || 0), 0),
         drugaMreza: false,
-        prepisivao: p.prepisivao, poeni: this.poeni(t, p), identitetPotvrdjen: p.identitetPotvrdjen,
+        prepisivao: p.prepisivao, poeni: this.poeni(t, p), identitetPotvrdjen: p.identitetPotvrdjen, biraTest: this.biraTest(p),
       };
     });
     return {
@@ -559,6 +562,18 @@ export class MockOnlineTestovi {
       && x.primerci.some(q => q.studentId === p.studentId && (q.stanje === 'NIJE_USAO' || q.stanje === 'CEKA' || q.stanje === 'RADI')))
       .sort((a, b) => red(a) - red(b) || a.testId - b.testId)[0];
     return d ? { testId: d.testId, naziv: this.o.tipTesta(d.tipTestaId), ulazOtvoren: otvoren(d) } : null;
+  }
+
+  /** Primerci studenta na ostalim testovima čija smena nije zatvorena. */
+  private drugiTestovi(t: TestM | null, studentId: number): { t: TestM; p: PrimerakM }[] {
+    return [...this.testovi.values()].filter(x => x !== t && x.stanje !== 'ZAVRSEN')
+      .flatMap(x => x.primerci.filter(p => p.studentId === studentId).map(p => ({ t: x, p })));
+  }
+
+  /** Student je prijavljen na računaru, a nije ni u jednom testu (konzola: „Na računaru, bira test“). */
+  private biraTest(p: PrimerakM): boolean {
+    return p.stanje === 'NIJE_USAO' && p.studentId === this.o.idStudenta() && this.o.studentPrijavljen() && this.o.nacinStudenta() === 'RACUNAR'
+      && !this.drugiTestovi(null, p.studentId).some(d => d.p.stanje === 'CEKA' || d.p.stanje === 'RADI');
   }
 
   /** Primerak radi (čekaonica ili test) na uređaju koji nije uređaj ove prijave (server: 409 drugi uređaj). */
@@ -825,6 +840,7 @@ export class MockOnlineTestovi {
         return pr ? [{
           testId: t.testId, naziv: this.o.tipTesta(t.tipTestaId), predmet: this.o.predmet(t.predmetId), datum: t.datum,
           trajanjeMin: t.trajanjeMin, faza: this.faza(t, pr), trebaKod: t.ulazniKod !== null, samoRacunar: t.podesavanja.samoRacunar,
+          ...(this.bezPokrenut ? {} : { pokrenut: t.stanje === 'U_TOKU' }),
         }] : [];
       }))));
     post('public/nalog/testovi/:id/ulaz', moj((t, pr, z) => {
@@ -835,6 +851,10 @@ export class MockOnlineTestovi {
       if (this.drugiUredjaj && !cmd.preuzmi) return greska(409, 'Test je otvoren na drugom uređaju.');
       this.drugiUredjaj = false;
       if (pr.stanje === 'NIJE_USAO') {
+        const drugi = this.drugiTestovi(t, pr.studentId);
+        const tece = drugi.find(d => d.p.stanje === 'RADI');
+        if (tece) return greska(409, `Prvo predaj test „${this.o.tipTesta(tece.t.tipTestaId)}“; dok on traje, drugi test ne može da počne.`);
+        drugi.filter(d => d.p.stanje === 'CEKA').forEach(d => Object.assign(d.p, { stanje: 'NIJE_USAO', usao: null }));
         pr.stanje = t.stanje === 'U_TOKU' ? 'RADI' : 'CEKA';
         pr.usao = lokalno();
         pr.aktivniUredjaj = this.uredjaj;
