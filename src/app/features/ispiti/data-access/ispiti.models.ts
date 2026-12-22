@@ -2,8 +2,9 @@
  * Zakazivanje ispita, nastavnik (plan `2026-12-17-zakazivanje-ispita.md`, odeljak 1.3 u `Novke/GFS-deploy`): DTO-i tačno po
  * ugovoru API-ja (imena polja kao na serveru), uz dopunu posle pregleda odluka (mesto po smeni). Putanje `api/ispiti/*`
  * (ADMIN, nikad pod `api/public`). Datumi `yyyy-MM-dd`, vremena smena `HH:mm` (server sme da pošalje i `HH:mm:ss`).
- * Zahtevi za ulaz (`ZahtevUlaza`) su u `core/api/zahtevi-ulaza.models`, jer ih prikazuju i konzola testa i Učionica uživo.
+ * Zahtevi za ulaz (`ZahtevUlaza`) su u `core/api/zahtevi-ulaza.api`, jer ih prikazuju i konzola testa i Učionica uživo.
  */
+import type { ZahtevUlaza } from '../../../core/api/zahtevi-ulaza.api';
 
 export type StanjeIspita = 'NACRT' | 'NAJAVLJEN' | 'RASPORED_OBJAVLJEN' | 'TESTOVI_PRIPREMLJENI' | 'ODRZAN' | 'OTKAZAN';
 export type IzvorNaSpisku = 'SPISAK' | 'PRIJAVA' | 'NASTAVNIK';
@@ -133,7 +134,7 @@ export interface DanIspita {
   datum: string | null;
   smene: SmenaDana[];
   /** Zahtevi za ulaz ovog ispita (`ZahtevUlaza`, `core/api`); ekran ih čita kroz zajedničku traku. */
-  zahtevi: unknown[];
+  zahtevi: ZahtevUlaza[];
 }
 
 /** Telo `PUT ispiti/{id}/studenti/{studentId}`. */

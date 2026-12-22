@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { IspitDetails, IspitStudent } from './ispiti.models';
 import {
-  brojPoTestu, cmdIspita, karticaIzUpita, mozeRasporediti, opisDatuma, opisSmene, ponovljenoVreme, porukaObavestavanja, razlogBezObjave,
+  brojPoTestu, cmdIspita, karticaIzUpita, mozeRasporediti, opisDatuma, opisSmene, ponovljenoVreme, uticajIzmene, porukaObavestavanja, razlogBezObjave,
   studentiPoSmeni, vrednostiIzIspita, zakljucanoPosleTestova,
 } from './ispiti.pravila';
 
@@ -83,5 +83,19 @@ describe('ispiti.pravila', () => {
     expect(zakljucanoPosleTestova(ispit())).toBe(false);
     expect(zakljucanoPosleTestova(ispit({ napravljeniTestovi: [{ testId: 1, ispitTestId: 1, smenaId: 7, opis: 'x', stanje: 'PRIPREMA' }] })))
       .toBe(true);
+  });
+
+  it('uticajIzmene: kome server javlja izmenu (isto pravilo kao server)', () => {
+    const i = ispit({ najavljen: '2026-12-17T10:00:00', rasporedObjavljen: '2026-12-18T10:00:00' });
+    i.smene = i.smene.map(s => ({ ...s, brojStudenata: 2 }));
+    const cmd = cmdIspita(vrednostiIzIspita(i));
+    expect(uticajIzmene(i, cmd)).toBeNull();
+    expect(uticajIzmene(i, { ...cmd, datum: '2026-12-29' })).toBe('SVI');
+    expect(uticajIzmene(i, { ...cmd, mesto: 'amfiteatar' })).toBe('SVI');
+    const novaSmena = { ...cmd, smene: cmd.smene.map((s, n) => (n === 0 ? { ...s, pocetak: '09:00' } : s)) };
+    expect(uticajIzmene(i, novaSmena)).toBe('SMENA');
+    expect(uticajIzmene({ ...i, rasporedObjavljen: null }, novaSmena)).toBeNull();
+    expect(uticajIzmene({ ...i, najavljen: null }, { ...cmd, datum: null })).toBeNull();
+    expect(uticajIzmene({ ...i, smene: i.smene.map(s => ({ ...s, brojStudenata: 0 })) }, novaSmena)).toBeNull();
   });
 });

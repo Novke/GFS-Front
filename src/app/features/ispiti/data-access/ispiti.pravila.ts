@@ -181,3 +181,17 @@ export function ponovljenoVreme(smene: readonly { pocetak: string }[]): string |
 export function zakljucanoPosleTestova(d: Pick<IspitDetails, 'napravljeniTestovi'> | null): boolean {
   return (d?.napravljeniTestovi.length ?? 0) > 0;
 }
+
+/**
+ * Kome server javlja izmenu ispita (isto pravilo kao `IspitService.izmeni`): posle najave promena datuma ili mesta ide svima sa
+ * spiska, a posle objave rasporeda promena vremena ili mesta postojeće smene njenim studentima; `null` = nikome.
+ */
+export function uticajIzmene(i: IspitDetails, cmd: SacuvajIspitCmd): 'SVI' | 'SMENA' | null {
+  if (!i.najavljen || i.otkazan) return null;
+  if (cmd.datum !== i.datum || cmd.mesto !== i.mesto) return 'SVI';
+  if (!i.rasporedObjavljen) return null;
+  return cmd.smene.some(s => {
+    const stara = i.smene.find(x => x.id === s.id);
+    return !!stara && stara.brojStudenata > 0 && (hhmm(stara.pocetak) !== s.pocetak || (stara.mesto ?? null) !== s.mesto);
+  }) ? 'SMENA' : null;
+}

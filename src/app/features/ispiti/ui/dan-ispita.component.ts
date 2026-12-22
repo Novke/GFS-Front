@@ -25,7 +25,7 @@ export const DAN_ISPITA_MS = 10_000;
     @let i = store.ispit()!;
     <app-zahtevi-ulaza [ispitId]="i.id" (promena)="store.ucitajDan()" />
     @if (store.dan(); as d) {
-      <p class="tiho">{{ opisDatuma(d.datum) }}. Ulaz otvori kad studenti smene sednu; ostalo radiš u konzoli testa.</p>
+      <p class="tiho">{{ opisDatuma(d.datum) }} · Ulaz otvori kad studenti smene sednu; ostalo radiš u konzoli testa.</p>
       @if (d.smene.length === 0 || nemaTestova()) {
         <p class="tiho" data-dan-prazan>Testovi još nisu napravljeni (kartica „Testovi”, „Pripremi testove”).</p>
       }

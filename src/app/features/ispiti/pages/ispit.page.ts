@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, untracked, viewChild } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { PORUKA_SISTEM, toApiError } from '../../../core/api/api-error';
 import { NemaNesacuvanih } from '../../../shared/forms/unsaved-changes.guard';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { ErrorPanel, SkeletonRows } from '../../../shared/ui/list-states';
@@ -13,7 +15,7 @@ import { isoDatum } from '../../../shared/util/termin';
 import { IspitStore } from '../data-access/ispit.store';
 import { SacuvajIspitCmd } from '../data-access/ispiti.models';
 import {
-  KARTICE_ISPITA, karticaIzUpita, KarticaIspita, NAZIV_STANJA_ISPITA, opisDatuma, TON_STANJA_ISPITA,
+  KARTICE_ISPITA, karticaIzUpita, KarticaIspita, NAZIV_STANJA_ISPITA, opisDatuma, TON_STANJA_ISPITA, uticajIzmene,
 } from '../data-access/ispiti.pravila';
 import { DanIspita } from '../ui/dan-ispita.component';
 import { IspitForma } from '../ui/ispit-forma.component';
@@ -51,7 +53,7 @@ import { TestoviIspita } from '../ui/testovi-ispita.component';
           } @else if (!i.najavljen) {
             <p class="okvir" data-nacrt>Nacrt: studenti ne vide ispit dok ga ne najaviš.</p>
           }
-          <app-ispit-forma [ispit]="i" [salje]="store.radi() === 'cuvanje'" [greska]="greskaForme" (sacuvaj)="sacuvaj($event)">
+          <app-ispit-forma [ispit]="i" [salje]="store.radi() === 'cuvanje'" [greska]="greskaForme()" (sacuvaj)="sacuvaj($event)">
             @if (!i.najavljen && !i.otkazan) {
               <button matButton="outlined" type="button" [disabled]="store.radi() !== null" (click)="najavi()" data-najavi>Najavi</button>
             }
@@ -105,7 +107,8 @@ export class IspitPage implements NemaNesacuvanih {
   protected readonly kartice = KARTICE_ISPITA;
   protected readonly nazivStanja = NAZIV_STANJA_ISPITA;
   protected readonly tonStanja = TON_STANJA_ISPITA;
-  protected greskaForme: string | null = null;
+  /** Odgovor servera na neuspelo čuvanje (npr. 409 `Neki studenti polažu samo taj test; ...`), u traci forme. */
+  protected readonly greskaForme = signal<string | null>(null);
 
   protected readonly kartica = computed<KarticaIspita>(() => karticaIzUpita(this.k(), this.store.ispit(), isoDatum(new Date())));
   protected readonly podnaslov = computed(() => {
@@ -130,19 +133,22 @@ export class IspitPage implements NemaNesacuvanih {
   protected sacuvaj(cmd: SacuvajIspitCmd): void {
     const i = this.store.ispit();
     if (!i || this.store.radi() !== null) return;
+    this.greskaForme.set(null);
     const posalji = (c: SacuvajIspitCmd) => this.store.sacuvaj(c).subscribe({
       next: () => this.forma()?.oznaciSacuvano(),
-      error: () => undefined,
+      error: (e: unknown) => this.greskaForme.set(e instanceof HttpErrorResponse ? toApiError(e).reason : PORUKA_SISTEM),
     });
-    // Posle najave promena datuma ili mesta javlja svima sa spiska (spec 3.3): pitaj pre slanja, sa kućicom za mejl.
-    const promenaZaStudente = !!i.najavljen && !i.otkazan && ((cmd.datum ?? null) !== i.datum || (cmd.mesto ?? null) !== i.mesto);
-    if (!promenaZaStudente) {
+    // Izmena koju server javlja studentima (spec 3.3): pitaj pre slanja, sa kućicom za mejl.
+    const uticaj = uticajIzmene(i, cmd);
+    if (!uticaj) {
       posalji(cmd);
       return;
     }
     PotvrdaMejlaDialog.otvori(this.dialog, {
       naslov: 'Sačuvati promenu?', potvrdi: 'Sačuvaj',
-      tekst: ['Ispit je najavljen: svi sa spiska dobijaju obaveštenje sa novim datumom i mestom.'],
+      tekst: [uticaj === 'SVI'
+        ? 'Ispit je najavljen: svi sa spiska dobijaju obaveštenje sa novim datumom i mestom.'
+        : 'Raspored je objavljen: studenti izmenjene smene dobijaju obaveštenje sa novim vremenom i mestom.'],
     }).subscribe(izbor => {
       if (izbor) posalji({ ...cmd, posaljiMejl: izbor.posaljiMejl });
     });

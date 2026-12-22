@@ -76,7 +76,7 @@ export const IspitStore = signalStore(
           error: (e: unknown) => patchState(store, { ucitava: false, greskaUcitavanja: poruka(e) }),
         }));
       },
-      /** Čuvanje forme (Podaci); vraća tok da forma zna kad je gotovo i pokaže grešku u svojoj traci. */
+      /** Čuvanje forme (Podaci); vraća tok da stranica zna kad je gotovo i pokaže grešku u traci forme. */
       sacuvaj(cmd: SacuvajIspitCmd): Observable<IspitDetails> {
         patchState(store, { radi: 'cuvanje' });
         return store._api.izmeni(id(), cmd, { tiho: true }).pipe(tap({
@@ -161,7 +161,8 @@ export const IspitStore = signalStore(
       ucitajDan(): void {
         store._veze.add(store._api.dan(id(), { tiho: true }).subscribe({
           next: d => patchState(store, { dan: d }),
-          error: (e: unknown) => store._poruke.greska(poruka(e)),
+          // osvežavanje na 10 s: prolazna greška zadržava poslednje stanje i ne puni traku poruka
+          error: (e: unknown) => { if (!store.dan()) store._poruke.greska(poruka(e)); },
         }));
       },
       otvoriUlaz(smenaId: number): void {

@@ -130,17 +130,17 @@ type SmenaGrupa = FormGroup<{
               <mat-form-field appearance="outline" class="broj">
                 <mat-label>Trajanje (min)</mat-label>
                 <input matInput type="number" min="5" max="300" formControlName="trajanjeMin" data-trajanje />
-                <mat-hint>Prazno = iz šablona</mat-hint>
+                <mat-hint>Prazno: iz šablona</mat-hint>
                 @if (poruka(t.controls.trajanjeMin, 'Trajanje'); as m) { <mat-error>{{ m }}</mat-error> }
               </mat-form-field>
-              <button matIconButton type="button" class="ukloni" [disabled]="zakljucano() || testovi.length <= 1"
+              <button matIconButton type="button" class="ukloni" [disabled]="zakljucano() || otkazan() || testovi.length <= 1"
                       [attr.aria-label]="'Ukloni test ' + (i + 1)" (click)="ukloniTest(i)" data-ukloni-test>
                 <mat-icon svgIcon="delete" aria-hidden="true" />
               </button>
             </li>
           }
         </ol>
-        <button matButton="outlined" type="button" [disabled]="zakljucano() || testovi.length >= maxTestova" (click)="dodajTest()" data-dodaj-test>
+        <button matButton="outlined" type="button" [disabled]="zakljucano() || otkazan() || testovi.length >= maxTestova" (click)="dodajTest()" data-dodaj-test>
           <mat-icon svgIcon="add" aria-hidden="true" />Dodaj test
         </button>
       </section>
@@ -169,7 +169,7 @@ type SmenaGrupa = FormGroup<{
                 <mat-label>Mesto smene</mat-label>
                 <input matInput formControlName="mesto" [maxlength]="maxMesto" autocomplete="off" data-mesto-smene />
               </mat-form-field>
-              <button matIconButton type="button" class="ukloni" [disabled]="zakljucano() || smene.length <= 1"
+              <button matIconButton type="button" class="ukloni" [disabled]="zakljucano() || otkazan() || smene.length <= 1"
                       [attr.aria-label]="'Ukloni smenu ' + (i + 1)" (click)="ukloniSmenu(i)" data-ukloni-smenu>
                 <mat-icon svgIcon="delete" aria-hidden="true" />
               </button>
@@ -177,7 +177,7 @@ type SmenaGrupa = FormGroup<{
           }
         </ol>
         @if (ponovljeno(); as v) { <p class="greska-polja" role="alert">Dve smene počinju u {{ v }}; vremena moraju biti različita.</p> }
-        <button matButton="outlined" type="button" [disabled]="zakljucano() || smene.length >= maxSmena" (click)="dodajSmenu()" data-dodaj-smenu>
+        <button matButton="outlined" type="button" [disabled]="zakljucano() || otkazan() || smene.length >= maxSmena" (click)="dodajSmenu()" data-dodaj-smenu>
           <mat-icon svgIcon="add" aria-hidden="true" />Dodaj smenu
         </button>
       </section>
@@ -186,7 +186,7 @@ type SmenaGrupa = FormGroup<{
         <h2 id="if-prijava">Prijava studenata</h2>
         <mat-checkbox formControlName="prijava" data-prijava>Studenti se prijavljuju i biraju testove</mat-checkbox>
         <p class="napomena">Bez prijave na spisak ulaze svi studenti grupe sa svim testovima ispita (pri najavi). Sa prijavom spisak je
-          prazan dok se studenti ne prijave.</p>
+          prazan dok se studenti ne prijave.@if (najavljen()) { Posle najave se prijava više ne uključuje ni isključuje. }</p>
         @if (forma.controls.prijava.value) {
           <div class="red">
             <mat-form-field appearance="outline">
@@ -210,7 +210,7 @@ type SmenaGrupa = FormGroup<{
 
       <div class="dugmad">
         <ng-content />
-        <button matButton="filled" type="submit" [disabled]="salje()" data-sacuvaj>
+        <button matButton="filled" type="submit" [disabled]="salje() || otkazan()" data-sacuvaj>
           @if (salje()) { <mat-progress-spinner mode="indeterminate" diameter="18" aria-hidden="true" /> }
           Sačuvaj
         </button>
@@ -222,14 +222,14 @@ type SmenaGrupa = FormGroup<{
     .forma { display: flex; flex-direction: column; gap: 16px; }
     .kartica { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); min-width: 0; }
     h2 { margin: 0 0 12px; font-size: 17px; }
-    .red { display: flex; flex-wrap: wrap; gap: 0 12px; }
+    .red { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 8px; }
     .red mat-form-field { flex: 1 1 220px; }
     .siroko { flex: 2 1 320px; }
     .cela { width: 100%; }
     .napomena { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
     .greska-polja { margin: 0 0 12px; color: var(--danger); font-size: 13px; }
     .stavke { margin: 0 0 12px; padding: 0; list-style: none; }
-    .stavke li { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.4fr) 140px auto; gap: 0 10px; align-items: start;
+    .stavke li { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.4fr) 150px auto; gap: 8px 10px; align-items: start;
       padding-top: 8px; border-top: 1px solid var(--line); }
     .stavke li.smena { grid-template-columns: 80px 140px 120px minmax(160px, 1fr) auto; }
     .stavke li:first-child { border-top: 0; }
@@ -282,6 +282,8 @@ export class IspitForma implements OnInit {
 
   protected readonly najavljen = computed(() => !!this.ispit()?.najavljen);
   protected readonly zakljucano = computed(() => zakljucanoPosleTestova(this.ispit()));
+  /** Otkazan ispit se samo čita (server svaku izmenu odbija). */
+  protected readonly otkazan = computed(() => !!this.ispit()?.otkazan);
   private readonly vrednost = toSignal(this.forma.valueChanges, { initialValue: null });
   protected readonly predmetId = toSignal(this.forma.controls.predmetId.valueChanges, { initialValue: null as number | null });
   protected readonly tipovi = computed(() => {
@@ -391,7 +393,7 @@ export class IspitForma implements OnInit {
       prijava: v.prijava, rokDatum: lokalniDatum(v.rokDatum), rokVreme: vremeIzHhmm(v.rokVreme),
     });
     const najavljen = !!d.najavljen;
-    for (const k of [this.forma.controls.predmetId, this.forma.controls.grupaId]) {
+    for (const k of [this.forma.controls.predmetId, this.forma.controls.grupaId, this.forma.controls.prijava]) {
       if (najavljen) k.disable({ emitEvent: false }); else k.enable({ emitEvent: false });
     }
     if (zakljucanoPosleTestova(d)) {
@@ -399,6 +401,7 @@ export class IspitForma implements OnInit {
       this.smene.controls.forEach(s => s.controls.pocetak.disable({ emitEvent: false }));
     }
     this.uskladiRok();
+    if (d.otkazan) this.forma.disable({ emitEvent: false });
     this.forma.markAsPristine();
     this.forma.markAsUntouched();
   }

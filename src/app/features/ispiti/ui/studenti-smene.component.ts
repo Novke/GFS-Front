@@ -60,7 +60,7 @@ interface Kolona { id: number | null; naslov: string; kapacitet: number | null; 
 
       <div class="kolone">
         @for (k of kolone(); track k.id) {
-          <section class="kolona" [class.bez]="k.id === null" [attr.aria-label]="k.naslov" [attr.data-kolona]="k.id ?? 'bez'">
+          <section class="kolona" [class.bez]="k.id === null && k.studenti.length > 0" [attr.aria-label]="k.naslov" [attr.data-kolona]="k.id ?? 'bez'">
             <h3>{{ k.naslov }} <span class="broj">{{ k.studenti.length }}@if (k.kapacitet) { / {{ k.kapacitet }} }</span></h3>
             <ul>
               @for (s of k.studenti; track s.studentId) {

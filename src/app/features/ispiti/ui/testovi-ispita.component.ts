@@ -71,7 +71,7 @@ interface GrupaTestova { smenaId: number; naslov: string; testovi: NapravljenTes
   `,
   styles: `
     :host { display: block; }
-    .vrh { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; justify-content: space-between; }
+    .vrh { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-bottom: 12px; justify-content: space-between; }
     .tiho { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; max-width: 72ch; }
     .okvir { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); }
     .upozorenje { border-color: var(--warn); border-left-width: 4px; }
