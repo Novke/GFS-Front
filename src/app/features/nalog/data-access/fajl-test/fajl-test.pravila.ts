@@ -20,7 +20,7 @@ export const MAX_ZALBA = 1000;
 /** Razlog zbog kog se fajl ni ne šalje, ili `null`. */
 export function greskaIzbora(f: Pick<File, 'name' | 'size'>, vrsta: VrstaPredatog, maxVelicina: number): string | null {
   const ime = f.name.toLowerCase();
-  if (vrsta === 'PDF' && !ime.endsWith('.pdf')) return 'Ovo nije PDF. U Wordu izaberi File → Save As → PDF.';
+  if (vrsta === 'PDF' && !ime.endsWith('.pdf')) return 'Ovo nije PDF.';
   if (vrsta === 'DOCX') {
     if (ime.startsWith('~$')) return 'Ovo je privremeni Wordov fajl. Izaberi svoj dokument, bez „~$“ na početku imena.';
     if (ime.endsWith('.doc')) return 'Ovo je stari format (.doc). U Wordu izaberi File → Save As → Word Document (.docx).';

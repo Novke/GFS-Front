@@ -12,7 +12,7 @@ describe('pravila testa sa fajlom (student)', () => {
     expect(g('rad.doc')).toContain('stari format');
     expect(g('~$rad.docx')).toContain('privremeni');
     expect(g('rad.odt')).toContain('Word dokument');
-    expect(g('rad.docx', 10, 'PDF')).toContain('nije PDF');
+    expect(g('rad.docx', 10, 'PDF')).toBe('Ovo nije PDF.');
     expect(g('rad.docx', 0)).toContain('prazan');
     expect(g('rad.docx', 1001)).toContain('veći od');
   });
