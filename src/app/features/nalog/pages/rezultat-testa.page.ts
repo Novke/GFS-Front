@@ -9,6 +9,7 @@ import { TestoviStudentaApi } from '../data-access/testovi-studenta.api';
 import { RezultatTestaStudenta } from '../data-access/testovi-studenta.models';
 import { PracenjePosete } from '../data-access/ucenje/pracenje-posete';
 import { UcenjeApi } from '../data-access/ucenje/ucenje.api';
+import { RezultatFajla } from '../ui/fajl-test/rezultat-fajla.component';
 import { RezultatTesta } from '../ui/rezultat-testa.component';
 
 /**
@@ -21,14 +22,14 @@ import { RezultatTesta } from '../ui/rezultat-testa.component';
  */
 @Component({
   selector: 'app-rezultat-testa-page',
-  imports: [RouterLink, RezultatTesta],
+  imports: [RezultatFajla, RouterLink, RezultatTesta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="nazad" routerLink="/student/predmeti">← Predmeti</a>
     @if (greska(); as g) {
       <p class="greska" role="alert" data-greska>{{ g }}</p>
     } @else if (r(); as r) {
-      <app-rezultat-testa [rezultat]="r" />
+      @if (r.fajl) { <app-rezultat-fajla [rezultat]="r" (novo)="this.r.set($event)" /> } @else { <app-rezultat-testa [rezultat]="r" /> }
     } @else {
       <p class="tiho">Učitavam…</p>
     }

@@ -61,7 +61,13 @@ const RAST_MERACA_PREGLEDA = 7_800;
  */
 const RAST_DORADE_MERACA_GZIP = 150;
 const RAST_MERACA_PREGLEDA_GZIP = 3_200 + RAST_DORADE_MERACA_GZIP;
-const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1) + RAST_MERACA_PREGLEDA;
+/**
+ * Test sa fajlom (T2c, izmereno 2026-12-21 na oba builda): 106 526 -> 106 561 B. Stranica pregleda nije menjana: uputstvo testa koristi isti
+ * `uzivo/ui/markdown`, pa ga rollup izdvaja iz chunka prikaza slajda u svoj (+35 B zaglavlja i uvoza), 12 B preko granice. Novicina
+ * odluka čeka; nije nova opšta rezerva.
+ */
+const RAST_TESTA_SA_FAJLOM = 50;
+const BUDZET_PREGLEDA = Math.floor(IZMERENO_PREGLED * 1.1) + RAST_MERACA_PREGLEDA + RAST_TESTA_SA_FAJLOM;
 const BUDZET_PREGLEDA_GZIP = Math.floor(IZMERENO_PREGLED_GZIP * 1.1) + REZERVA_2026_11_20_GZIP + REZERVA_2026_12_05_GZIP + RAST_ONLINE_TESTOVA_GZIP
   + RAST_MERACA_PREGLEDA_GZIP;
 

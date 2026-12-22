@@ -1,3 +1,4 @@
+import type { FajlOnlineTesta, FajlStudentaKonzole } from './fajl-test/fajl-test.models';
 import type { OdgovorPolja, PoljeZadatka as PoljeSeme, TipPoljaZadatka } from '../../uzivo/ui/polja-zadatka';
 
 /*
@@ -227,6 +228,8 @@ export interface OnlineTest {
   potvrdaIdentiteta: boolean;
   prikazPoena: PrikazPoena;
   prikazNetacnih: boolean;
+  /** Test sa fajlom; `null` (ili bez polja, stariji server) za običan online test. */
+  fajl?: FajlOnlineTesta | null;
 }
 
 // ------------------------------------------------------------------------------------------------ 4.3 tok i konzola
@@ -258,6 +261,8 @@ export interface StudentKonzole {
   identitetPotvrdjen: string | null;
   /** epoch ms poslednjeg „napustio“ bez „vratio“ posle njega dok primerak radi (student je SADA van testa); stariji server ga ne šalje */
   napoljuOdMs?: number | null;
+  /** Test sa fajlom: preuzimanje, otpremanje i pečat. */
+  fajl?: FajlStudentaKonzole | null;
 }
 
 export interface KonzolaTesta {

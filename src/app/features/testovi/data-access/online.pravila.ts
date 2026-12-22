@@ -117,15 +117,15 @@ export function svgUrl(id: string): string {
   return `api/public/mediji/${encodeURIComponent(id)}`;
 }
 
-export type TabOnline = 'priprema' | 'uzivo' | 'studenti' | 'zadaci';
+export type TabOnline = 'priprema' | 'uzivo' | 'studenti' | 'zadaci' | 'pregled';
 
 /** Tab koji se otvara kad nastavnik dođe na test: priprema pre ulaza, konzola dok traje, rezultati posle. */
-export function podrazumevaniTab(stanje: StanjeOnline): TabOnline {
-  return stanje === 'PRIPREMA' ? 'priprema' : stanje === 'ZAVRSEN' ? 'studenti' : 'uzivo';
+export function podrazumevaniTab(stanje: StanjeOnline, saFajlom = false): TabOnline {
+  return stanje === 'PRIPREMA' ? 'priprema' : stanje !== 'ZAVRSEN' ? 'uzivo' : saFajlom ? 'pregled' : 'studenti';
 }
 
 export function tabIzUpita(v: string | null | undefined): TabOnline | null {
-  return v === 'priprema' || v === 'uzivo' || v === 'studenti' || v === 'zadaci' ? v : null;
+  return v === 'priprema' || v === 'uzivo' || v === 'studenti' || v === 'zadaci' || v === 'pregled' ? v : null;
 }
 
 /** `★★☆` za nivo 1-3. */

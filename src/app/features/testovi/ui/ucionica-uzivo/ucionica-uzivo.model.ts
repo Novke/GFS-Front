@@ -1,5 +1,6 @@
 import type { StanjeOnlineTesta, TestListItem } from '../../../../core/api/testovi.models';
 import type { KonzolaTesta, StanjeOnline, StudentKonzole } from '../../data-access/online.models';
+import { oznakeFajla, tokFajla } from '../../data-access/fajl-test/fajl-test.pravila';
 import { PRAG_IZLASKA_S, formatPoena, jeVanTestaSada } from '../../data-access/online.pravila';
 import { indeksCeka, jeUsao, skladiste } from '../ucionica/ucionica.model';
 
@@ -221,8 +222,8 @@ export function deloviReda(r: RedTesta, vreme: string): string[] {
     case 'NIJE_USAO': return ['nije ušao'];
     case 'PONISTEN': return ['poništen'];
     case 'CEKA': return ['čeka početak'];
-    case 'RADI': return [`${s.popunjeno}/${s.ukupnoPolja}`, vreme];
-    case 'PREDAO': return ['predao', s.poeni !== null ? `${formatPoena(s.poeni)}/${formatPoena(r.maxPoena)}` : `${s.popunjeno}/${s.ukupnoPolja}`];
+    case 'RADI': return s.fajl ? [tokFajla(s.fajl), ...oznakeFajla(s.fajl).map(o => o.tekst), vreme] : [`${s.popunjeno}/${s.ukupnoPolja}`, vreme];
+    case 'PREDAO': return ['predao', ...(s.fajl ? oznakeFajla(s.fajl).map(o => o.tekst) : []), s.poeni !== null ? `${formatPoena(s.poeni)}/${formatPoena(r.maxPoena)}` : s.fajl ? tokFajla(s.fajl) : `${s.popunjeno}/${s.ukupnoPolja}`];
   }
 }
 

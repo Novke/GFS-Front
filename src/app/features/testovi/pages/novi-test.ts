@@ -22,6 +22,7 @@ import { PageHeader } from '../../../shared/ui/page-header';
 import { PORUKA_PRAGA } from '../data-access/test.store';
 import { TestoviApi } from '../../../core/api/testovi.api';
 import { VARIJANTE } from '../../../core/api/testovi.models';
+import { NoviFajlTest } from '../ui/fajl-test/novi-fajl-test';
 import { NoviOnlineTest } from '../ui/novi-online-test';
 
 /** Vrednost izbora tipa za "Nov tip…" (pravi id je uvek pozitivan). */
@@ -54,6 +55,14 @@ const LABELE: Record<ImeKontrole, string> = {
   pragProlaza: 'Prag prolaza',
 };
 
+type VrstaTesta = 'PAPIR' | 'ONLINE' | 'FAJL';
+
+const OPIS_VRSTE: Record<VrstaTesta, string> = {
+  PAPIR: 'Posle čuvanja dodaješ ispitanike i unosiš poene u tabelu.',
+  ONLINE: 'Studenti rade test na računaru; zadaci se izvlače iz banke po šablonu.',
+  FAJL: 'Student preuzme fajl, uredi ga u Wordu i otpremi; program pregleda zahteve.',
+};
+
 /**
  * Nov test (`/testovi/novo?predmet&grupa`): predmet, grupa, tip (postojeći aktivni tip predmeta ili "Nov tip…" sa
  * nazivom), datum, varijante A-D (segmentirano), max poena (1-100) i opcioni prag prolaza (poeni, 0-max; prazno = bez
@@ -77,7 +86,7 @@ const LABELE: Record<ImeKontrole, string> = {
     MatOption,
     MatProgressSpinner,
     MatSelect,
-    NoviOnlineTest,
+    NoviFajlTest, NoviOnlineTest,
     PageHeader,
     ReactiveFormsModule,
     RouterLink,
@@ -88,15 +97,18 @@ const LABELE: Record<ImeKontrole, string> = {
 
     <div class="kartica">
       <div class="nacin">
-        <mat-button-toggle-group [value]="online() ? 'ONLINE' : 'PAPIR'" (change)="promeniNacin($event.value)" aria-label="Način testa"
+        <mat-button-toggle-group [value]="vrsta()" (change)="promeniNacin($event.value)" aria-label="Način testa"
                                  [hideSingleSelectionIndicator]="true" data-nacin>
           <mat-button-toggle value="PAPIR" data-nacin-papir>Na papiru</mat-button-toggle>
           <mat-button-toggle value="ONLINE" data-nacin-online>Online</mat-button-toggle>
+          <mat-button-toggle value="FAJL" data-nacin-fajl>Sa fajlom</mat-button-toggle>
         </mat-button-toggle-group>
-        <p class="nacin-opis" data-nacin-opis>{{ online() ? 'Studenti rade test na računaru; zadaci se izvlače iz banke po šablonu.' : 'Posle čuvanja dodaješ ispitanike i unosiš poene u tabelu.' }}</p>
+        <p class="nacin-opis" data-nacin-opis>{{ opisVrste[vrsta()] }}</p>
       </div>
 
-    @if (online()) {
+    @if (vrsta() === 'FAJL') {
+      <app-novi-fajl-test [pocetniPredmet]="idPredmeta()" [pocetnaGrupa]="idGrupe()" [pocetniZadatak]="idZadatka()" />
+    } @else if (vrsta() === 'ONLINE') {
       <app-novi-online-test [pocetniPredmet]="idPredmeta()" [pocetnaGrupa]="idGrupe()" />
     } @else {
 
@@ -249,10 +261,16 @@ export class NoviTest implements OnInit, NemaNesacuvanih {
   /** Predizbor iz linka (`?predmet=&grupa=`); neispravna ili nepostojeća vrednost se ignoriše. */
   readonly predmet = input<string>();
   readonly grupa = input<string>();
-  /** `?nacin=papir` otvara formu testa na papiru (podrazumevano online). */
+  /** `?nacin=papir` i `?nacin=fajl` otvaraju te forme (podrazumevano online). */
   readonly nacin = input<string>();
 
-  protected readonly online = signal(true);
+  /** `?zadatak=` predizbor zadatka sa fajlom. */
+  readonly zadatak = input<string>();
+
+  protected readonly vrsta = signal<VrstaTesta>('ONLINE');
+  protected readonly opisVrste = OPIS_VRSTE;
+  protected readonly idZadatka = computed(() => idIzParametra(this.zadatak()));
+  private readonly fajlForma = viewChild(NoviFajlTest);
   protected readonly idPredmeta = computed(() => idIzParametra(this.predmet()));
   protected readonly idGrupe = computed(() => idIzParametra(this.grupa()));
   private readonly onlineForma = viewChild(NoviOnlineTest);
@@ -304,7 +322,7 @@ export class NoviTest implements OnInit, NemaNesacuvanih {
   constructor() {
     effect(() => {
       const n = this.nacin();
-      untracked(() => this.online.set(n !== 'papir'));
+      untracked(() => this.vrsta.set(n === 'papir' ? 'PAPIR' : n === 'fajl' ? 'FAJL' : 'ONLINE'));
     });
     this.forma.controls.novTip.disable();
     effect(() => {
@@ -345,15 +363,18 @@ export class NoviTest implements OnInit, NemaNesacuvanih {
   }
 
   imaNesacuvanihIzmena(): boolean {
-    if (this.online()) {
+    if (this.vrsta() === 'FAJL') {
+      return this.fajlForma()?.dirnuto ?? false;
+    }
+    if (this.vrsta() === 'ONLINE') {
       return this.onlineForma()?.dirnuto ?? false;
     }
     return this.forma.dirty && !this.poslato;
   }
 
-  protected promeniNacin(v: 'PAPIR' | 'ONLINE'): void {
-    this.online.set(v === 'ONLINE');
-    void this.router.navigate([], { queryParams: { nacin: v === 'PAPIR' ? 'papir' : null }, queryParamsHandling: 'merge', replaceUrl: true });
+  protected promeniNacin(v: VrstaTesta): void {
+    this.vrsta.set(v);
+    void this.router.navigate([], { queryParams: { nacin: v === 'PAPIR' ? 'papir' : v === 'FAJL' ? 'fajl' : null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   private predizbor(kontrola: FormControl<number | null>, id: number | null, postojeci: number[]): void {

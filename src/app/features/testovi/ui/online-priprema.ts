@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { RouterLink } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
 
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
@@ -19,14 +20,21 @@ const KLJUC = (g: string | null, z: ZadatakIzbora) => `${g ?? '-'}:${z.stavkaId}
  */
 @Component({
   selector: 'app-online-priprema',
-  imports: [MatButton, MatIcon],
+  imports: [MatButton, MatIcon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let t = test();
-    @if (!menja()) {
+    @if (t.fajl; as f) {
+      <section class="studenti" data-fajl-pripreme>
+        <h2>Zadatak: <a class="veza" [routerLink]="['/testovi/fajl-zadaci', f.zadatakId]">{{ f.naziv }}</a></h2>
+        <ol class="lista">
+          @for (z of f.zahtevi; track z.rb) { <li><span>{{ z.rb }}. {{ z.naziv }}</span><span class="tiho">{{ formatPoena(z.poeni) }} p</span></li> }
+        </ol>
+      </section>
+    } @else if (!menja()) {
       <p class="napomena">Test je počeo: izvučeni zadaci se više ne menjaju.</p>
     }
-    @for (g of t.izbor; track g.grupaTesta ?? '-') {
+    @for (g of t.fajl ? [] : t.izbor; track g.grupaTesta ?? '-') {
       <section class="grupa" [attr.data-grupa-testa]="g.grupaTesta ?? 'sve'">
         <h2>{{ g.grupaTesta ? 'Grupa ' + g.grupaTesta : 'Varijante po mestima' }} <span class="tiho">· {{ g.studenata }} studenata</span></h2>
         <div class="zadaci">
@@ -124,6 +132,7 @@ const KLJUC = (g: string | null, z: ZadatakIzbora) => `${g ?? '-'}:${z.stavkaId}
     .varijanta { min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
       color: var(--ink); font: inherit; cursor: pointer; }
     .varijanta.trenutna { border-color: var(--primary); }
+    .veza { color: var(--primary); }
     .studenti { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
     .lista { display: flex; flex-direction: column; margin: 8px 0 0; padding: 0; list-style: none; }
     .lista li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; border-top: 1px solid var(--line); }
