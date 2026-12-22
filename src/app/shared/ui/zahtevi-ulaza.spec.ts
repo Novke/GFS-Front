@@ -96,4 +96,28 @@ describe('ZahteviUlaza (traka)', () => {
     expect(el.querySelector('[data-zahtev-greska]')!.textContent).toContain('Zahtev je već rešen.');
     expect(el.querySelector('[data-zahtevi-ulaza]')).toBeNull();
   });
+
+  it('server promeni smenu zahteva dok čeka: isti red pokazuje svežu trenutnu smenu', async () => {
+    const f = await napravi();
+    http.expectOne(r => r.url.endsWith('ispiti/zahtevi')).flush([zahtev(1)]);
+    f.detectChanges();
+    const red = () => (f.nativeElement as HTMLElement).querySelector('[data-zahtev="1"]')!;
+    expect(red().textContent).toContain('sada smena 10:10');
+    f.componentInstance.osvezi();
+    http.expectOne(r => r.url.endsWith('ispiti/zahtevi')).flush([zahtev(1, { trenutnaSmenaId: 8, trenutnaSmena: '13:00' })]);
+    f.detectChanges();
+    expect(red().textContent).toContain('sada smena 13:00');
+  });
+
+  it('409 posle „Pusti” sa nepoznatim tekstom servera („Ulaz u smenu je zatvoren.”) ide nastavniku doslovno', async () => {
+    const f = await napravi();
+    http.expectOne(r => r.url.endsWith('ispiti/zahtevi')).flush([zahtev(1)]);
+    f.detectChanges();
+    (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-pusti]')!.click();
+    http.expectOne(r => r.url.endsWith('ispiti/zahtevi/1/pusti'))
+      .flush({ reason: 'Ulaz u smenu je zatvoren.' }, { status: 409, statusText: 'Conflict' });
+    http.expectOne(r => r.url.endsWith('ispiti/zahtevi')).flush([zahtev(1)]);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('[data-zahtev-greska]')!.textContent).toContain('Ulaz u smenu je zatvoren.');
+  });
 });

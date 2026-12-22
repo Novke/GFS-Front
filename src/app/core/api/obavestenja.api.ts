@@ -11,8 +11,10 @@ import type { OpcijeZahteva } from './opcije-zahteva';
 /**
  * `NE_STIZE_KOD`: student je kliknuo "Ne stiže mi kod"; `PREVISE_KODOVA`: student je pogodio limit kodova (najviše 1 dnevno);
  * `MNOGO_NAJAVA`: za jedan termin rasporeda je odsustvo najavilo više studenata od praga perioda (jednom po terminu).
+
+ * `ULAZ_VAN_SMENE`: student je na računaru za vreme smene ispita koja nije njegova i čeka „Pusti” ili „Odbij”.
  */
-export type VrstaObavestenja = 'NE_STIZE_KOD' | 'PREVISE_KODOVA' | 'MNOGO_NAJAVA';
+export type VrstaObavestenja = 'NE_STIZE_KOD' | 'PREVISE_KODOVA' | 'MNOGO_NAJAVA' | 'ULAZ_VAN_SMENE';
 
 /** `podaci` obaveštenja (JSON na serveru); svako polje može da nedostaje. */
 export interface PodaciObavestenja {
@@ -31,6 +33,12 @@ export interface PodaciObavestenja {
   grupa?: string;
   broj?: number;
   prag?: number;
+  /** `ULAZ_VAN_SMENE`: ispit, da li je student na spisku i vremena smena `HH:mm`. */
+  ispitId?: number;
+  ispit?: string;
+  naSpisku?: boolean;
+  smenaStudenta?: string | null;
+  trenutnaSmena?: string | null;
 }
 
 /** Ogleda backend `ObavestenjeInfo` (`GET api/obavestenja`). */
@@ -62,7 +70,7 @@ export const NAJVISE_OTVORENIH = 10;
 /**
  * Tekst stavke: `NE_STIZE_KOD` -> "Ne stiže kod: <Ime Prezime ili indeks>" (+ " · nema mejl", + " · nepoznat uređaj"),
  * `PREVISE_KODOVA` -> "Previše zahteva za kod: <ime>", `MNOGO_NAJAVA` -> "Mnogo najava odsustva: <predmet> · <grupa> ·
- * sreda 4. 11. (6)".
+ * sreda 4. 11. (6)", `ULAZ_VAN_SMENE` -> "Čeka ulaz: <ime> · 1. kolokvijum · raspoređen u 11:40".
  */
 export function tekstObavestenja(o: ObavestenjeInfo): string {
   if (o.vrsta === 'MNOGO_NAJAVA') {
@@ -73,6 +81,11 @@ export function tekstObavestenja(o: ObavestenjeInfo): string {
   const indeks = o.indeks?.trim() || o.podaci?.indeks?.trim();
   const saGodinom = indeks && typeof o.godina === 'number' && !indeks.includes('/') ? `${indeks}/${o.godina}` : indeks;
   const ko = o.studentIme?.trim() || saGodinom || '—';
+  if (o.vrsta === 'ULAZ_VAN_SMENE') {
+    const p = o.podaci ?? {};
+    const razlog = p.naSpisku === false ? 'nije na spisku' : p.smenaStudenta ? `raspoređen u ${p.smenaStudenta}` : 'bez smene';
+    return [`Čeka ulaz: ${ko}`, p.ispit, razlog].filter(x => !!x).join(' · ');
+  }
   if (o.vrsta === 'PREVISE_KODOVA') {
     return `Previše zahteva za kod: ${ko}`;
   }
@@ -86,7 +99,7 @@ export function tekstObavestenja(o: ObavestenjeInfo): string {
   return delovi.join(' · ');
 }
 
-/** Kuda vodi stavka: kartica studenta, ili termini rasporeda od dana termina (`MNOGO_NAJAVA`); `null` kad nema veze. */
+/** Kuda vodi stavka: kartica studenta, ili termini rasporeda od dana termina (`MNOGO_NAJAVA`), ili dan ispita (`ULAZ_VAN_SMENE`); `null` kad nema veze. */
 export interface VezaObavestenja {
   putanja: (string | number)[];
   query: Record<string, string> | null;
@@ -100,6 +113,12 @@ export function vezaObavestenja(o: ObavestenjeInfo): VezaObavestenja | null {
     return typeof datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(datum)
       ? { putanja: ['/raspored/termini'], query: { od: datum }, oznaka: 'Termin' }
       : { putanja: ['/raspored/termini'], query: null, oznaka: 'Termini' };
+  }
+  if (o.vrsta === 'ULAZ_VAN_SMENE') {
+    const id = o.podaci?.ispitId;
+    return typeof id === 'number'
+      ? { putanja: ['/ispiti', id], query: { k: 'dan' }, oznaka: 'Ispit' }
+      : { putanja: ['/ispiti'], query: null, oznaka: 'Ispiti' };
   }
   return o.studentId !== null ? { putanja: ['/studenti', o.studentId], query: null, oznaka: 'Kartica' } : null;
 }

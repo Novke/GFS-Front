@@ -22,7 +22,8 @@ export interface ZahtevUlaza {
   smenaStudenta: string | null;
   trenutnaSmenaId: number;
   trenutnaSmena: string;
-  stanje: 'CEKA' | 'PUSTEN' | 'ODBIJEN';
+  /** `ZATVOREN` = student više nema šta da čeka (ili je ispit otkazan); traka prikazuje samo `CEKA`. */
+  stanje: 'CEKA' | 'PUSTEN' | 'ODBIJEN' | 'ZATVOREN';
   kreirano: string;
   resen: string | null;
 }
