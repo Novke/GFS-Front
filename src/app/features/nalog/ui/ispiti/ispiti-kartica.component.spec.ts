@@ -6,6 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { IspitiStudenta } from '../../data-access/ispiti/ispiti-studenta.store';
 import type { IspitStudenta } from '../../data-access/ispiti/ispiti-studenta.models';
 import { IspitiKartica } from './ispiti-kartica.component';
 
@@ -48,6 +49,15 @@ describe('IspitiKartica', () => {
   it('bez ispita ne crta ništa', async () => {
     await otvori([]);
     expect(el().querySelector('[data-ispiti-kartica]')).toBeNull();
+  });
+
+  it('spisak koji je kalendar već pročitao se ne čita drugi put', () => {
+    TestBed.inject(IspitiStudenta).ucitaj();
+    http.expectOne(URL).flush([ispit({ id: 1 })]);
+    fixture = TestBed.createComponent(IspitiKartica);
+    fixture.detectChanges();
+    http.expectNone(URL);
+    expect(el().querySelector('[data-ispit-studenta="1"]')).not.toBeNull();
   });
 
   it('najavljen bez datuma: „Datum uskoro”; posle objave njegova smena; otkazan stoji kao „Otkazan”', async () => {

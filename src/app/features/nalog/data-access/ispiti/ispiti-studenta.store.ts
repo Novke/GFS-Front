@@ -11,8 +11,7 @@ export type StatusIspita = 'ne' | 'ucitavanje' | 'ok' | 'greska';
 /**
  * Ispiti studenta, jedan spisak za karticu „Ispiti” i kalendar „Naredni časovi” na Početnoj (oba su na istoj strani, pa jedan
  * `GET`). Root: lista živi dok je student u nalogu; svaki `ucitaj()` čita iznova, a dok je čitanje u toku drugi poziv ne pravi
- * nov zahtev. Greška čitanja (i 401 pre preusmerenja na prijavu) ostavlja prazan spisak: ni kartica ni kalendar ne pokazuju
- * ispite.
+ * nov zahtev. Greška čitanja zadržava poslednji spisak; 401 i odjava (`zaboravi`) ga brišu.
  */
 @Injectable({ providedIn: 'root' })
 export class IspitiStudenta {
@@ -34,8 +33,25 @@ export class IspitiStudenta {
         this.ispiti.set(l ?? []);
         this.status.set('ok');
       },
-      error: () => this.status.set('greska'),
+      error: (e: unknown) => {
+        if (e instanceof HttpErrorResponse && e.status === 401) this.zaboravi();
+        this.status.set('greska');
+      },
     });
+  }
+
+  /** Kartica se na Početnoj pojavi posle kalendara, koji je spisak već zatražio: ne pita drugi put. */
+  ucitajAkoTreba(): void {
+    if (this.status() === 'ne' || this.status() === 'greska') this.ucitaj();
+  }
+
+  /** Odjava ili istekla sesija: sledeći student na istom telefonu ne sme da vidi tuđe ispite ni poruke. */
+  zaboravi(): void {
+    this.citanje?.unsubscribe();
+    this.citanje = null;
+    this.ispiti.set([]);
+    this.poruka.set(null);
+    this.status.set('ne');
   }
 
   /** Prijava ili izmena prijave sa izabranim testovima. */

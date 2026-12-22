@@ -136,7 +136,7 @@ export class IspitiKartica {
   protected readonly moji = mojiTestovi;
 
   constructor() {
-    this.store.ucitaj();
+    this.store.ucitajAkoTreba();
   }
 
   /** Jedan test: prijava odmah; više: izbor (svi označeni, a kod izmene oni koje već polaže). */
