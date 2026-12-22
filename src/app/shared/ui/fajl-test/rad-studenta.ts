@@ -10,7 +10,7 @@ import { DokumentPrikaz } from './dokument-prikaz';
 export interface FajlRada { id: number; vrsta: 'DOCX' | 'PDF'; naziv: string; }
 
 /**
- * Predat rad sa jezičcima „Dokument“ i „PDF“ i preuzimanjem (spec 7.3 i 8.4), isti kod studenta i nastavnika. Fajl se čita tek kad je
+ * Predat rad sa jezičcima „Dokument“ i „PDF“ (spec 7.3 i 8.4), isti kod studenta i nastavnika. Fajl se čita tek kad je
  * njegov jezičak otvoren; `ucitaj` daje feature (student zove samo `api/public/*`).
  */
 @Component({
@@ -29,7 +29,9 @@ export interface FajlRada { id: number; vrsta: 'DOCX' | 'PDF'; naziv: string; }
           }
         </div>
       }
-      <button type="button" class="preuzmi" [disabled]="!sadrzaj()" (click)="preuzmi()" data-preuzmi-rad>⬇ Preuzmi</button>
+      @if (preuzimanje()) {
+        <button type="button" class="preuzmi" [disabled]="!sadrzaj()" (click)="preuzmi()" data-preuzmi-rad>⬇ Preuzmi</button>
+      }
     </div>
     @if (greska(); as g) {
       <div class="greska" role="alert" data-rad-greska><p>{{ g }}</p>
@@ -37,7 +39,7 @@ export interface FajlRada { id: number; vrsta: 'DOCX' | 'PDF'; naziv: string; }
     } @else if (izabran()?.vrsta === 'PDF') {
       @if (pdf(); as url) { <iframe [src]="url" title="Predati PDF" data-pdf></iframe> } @else { <p class="tiho" role="status">Učitavam PDF…</p> }
     } @else if (izabran()) {
-      <app-dokument-prikaz [fajl]="sadrzaj()?.blob ?? null" oznaka="Predati dokument" />
+      <app-dokument-prikaz [fajl]="sadrzaj()?.blob ?? null" oznaka="Predati dokument" [preuzimanje]="preuzimanje()" />
     } @else {
       <p class="tiho" data-bez-fajla>Fajl nije predat.</p>
     }
@@ -61,6 +63,8 @@ export interface FajlRada { id: number; vrsta: 'DOCX' | 'PDF'; naziv: string; }
 })
 export class RadStudenta {
   readonly fajlovi = input.required<readonly FajlRada[]>();
+  /** Dugme „Preuzmi“: ima ga samo nastavnik, student svoj rad ovde gleda. */
+  readonly preuzimanje = input(false);
   readonly ucitaj = input.required<(f: FajlRada) => Observable<PreuzetFajl>>();
 
   private readonly dokument = inject(DOCUMENT);

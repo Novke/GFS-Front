@@ -73,6 +73,9 @@ test.describe('test sa fajlom: student', () => {
     await expect(page.locator('[data-privremeno]')).toBeVisible();
     await expect(page.locator('[data-dokument]')).toHaveAttribute('data-dokument', 'spremno', { timeout: 20_000 });
     await expect(page.frameLocator('iframe[title="Predati dokument"]').locator('section').first()).toContainText('Snimanje terena dronom');
+    await expect(page.locator('[data-preuzmi-rad]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Preuzmi' })).toHaveCount(0);
+    await expect(page.locator('[data-zahtev="3"] [data-stavka-ton]')).toHaveCount(3);
     await expect(page.locator('[data-zahtev="1"]')).toHaveAttribute('data-ton', 'deo');
     await expect(page.locator('[data-zahtev="1"]')).toContainText('82 % teksta je Times New Roman');
     await expect(page.locator('[data-zahtev="4"]')).toHaveAttribute('data-ton', 'ceka');

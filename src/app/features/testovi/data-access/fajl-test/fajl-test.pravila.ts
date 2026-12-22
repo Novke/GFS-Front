@@ -6,7 +6,8 @@ import { sRecju } from '../../../../shared/util/mnozina';
 import type { StudentKonzole, StudentKratko } from '../online.models';
 import { vremeIzIso } from '../online.pravila';
 import type {
-  CelijaPregleda, FajlOnlineTesta, FajlStudentaKonzole, PregledFajlTesta, PreocenaFajlTesta, StudentPregleda, VezaFajla, ZahtevPrimerka,
+  CelijaPregleda, DeoZahteva, FajlOnlineTesta, FajlStudentaKonzole, PregledFajlTesta, PreocenaFajlTesta, StudentPregleda, VezaFajla, ZahtevPrimerka,
+  ZahtevZadatka,
 } from './fajl-test.models';
 
 /* Čista pravila testa sa fajlom, nastavnik (spec 8). */
@@ -135,6 +136,11 @@ export function zadatakNoviji(f: Pick<FajlOnlineTesta, 'prepisano' | 'zadatakIzm
 /** Parametri provere kao parovi za prikaz; ugnežđena vrednost ide kao JSON. */
 export function parametriTekst(p: Record<string, unknown>): [string, string][] {
   return Object.entries(p).map(([k, v]) => [k, typeof v === 'string' ? v : typeof v === 'boolean' ? (v ? 'da' : 'ne') : JSON.stringify(v)]);
+}
+
+/** Koliko poena zahteva nosi jedan njegov deo. */
+export function poeniDela(z: Pick<ZahtevZadatka, 'poeni' | 'delovi'>, d: DeoZahteva): number {
+  return z.poeni * d.tezina / z.delovi.reduce((s, x) => s + x.tezina, 0);
 }
 
 /** Nesačuvan unos nastavnika za jedan zahtev jednog primerka; čuva se dok je pregled otvoren. */

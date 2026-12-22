@@ -55,6 +55,11 @@ test.describe('test sa fajlom: nastavnik', () => {
     await page.locator('[data-otvori-zadatak]').click();
     await expect(page.locator('[data-zahtev-zadatka="1"] dl')).toContainText('margineCm');
     await expect(page.locator('[data-zahtev-zadatka="1"] dl')).toContainText('Times New Roman');
+    const delovi = page.locator('[data-zahtev-zadatka="3"] dl');
+    await expect(delovi).toHaveCount(3);
+    await expect(delovi.nth(0)).toContainText('LISTA · 5 p');
+    await expect(delovi.nth(1)).toContainText('TABELA · 2,5 p');
+    await expect(delovi.nth(1)).toContainText('zaglavljePodebljano');
     await page.locator('[data-polje-fajla="proba"]').setInputFiles(docx('bilo-koji.docx'));
     await expect(page.locator('[data-proba-zbir]')).toHaveText('17,5 / 40 poena');
     await expect(page.locator('app-dokument-prikaz iframe').contentFrame().locator('.docx').first()).toBeVisible();
@@ -134,6 +139,7 @@ test.describe('test sa fajlom: nastavnik', () => {
     await expect(page.locator('[data-metapodaci]')).toContainText('uređivan 37 min');
     await page.reload();
     await expect(page.locator('[data-metapodaci]')).toBeVisible();
+    await expect(page.locator('[data-preuzmi-rad]')).toBeVisible();
     await expect(page.locator('.glava [data-pecat]')).toHaveText(/^⚠ otpremio tuđ fajl: \S+ \S+/);
     const prvi = page.locator('[data-zahtev="1"]');
     await expect(prvi.locator('[data-zalba]')).toContainText('Font je svuda isti');

@@ -19,7 +19,7 @@ import { sacuvajNaDisk } from '../../../../shared/util/preuzimanje';
 import { renderMarkdown } from '../../../uzivo/ui/markdown';
 import { FajlTestApi } from '../../data-access/fajl-test/fajl-test.api';
 import { FajlZadatakDetails, IzvestajProvere, UvozFajlZadatka } from '../../data-access/fajl-test/fajl-test.models';
-import { parametriTekst, razlogGreske } from '../../data-access/fajl-test/fajl-test.pravila';
+import { parametriTekst, poeniDela, razlogGreske } from '../../data-access/fajl-test/fajl-test.pravila';
 import { IzborFajla } from '../../ui/fajl-test/izbor-fajla';
 import { UvozIzvestaj } from '../../ui/fajl-test/uvoz-izvestaj';
 
@@ -79,10 +79,13 @@ import { UvozIzvestaj } from '../../ui/fajl-test/uvoz-izvestaj';
             <li [attr.data-zahtev-zadatka]="q.rb">
               <h3>{{ q.rb }}. {{ q.naziv }} <span class="tiho">{{ poeni(q.poeni) }} p@if (q.zvezdica) { · ★ za višu ocenu }</span></h3>
               <p>{{ q.opis }}</p>
-              <dl [attr.aria-label]="'Ocenjuje se po (' + q.provera + ')'">
-                <dt>provera</dt><dd>{{ q.provera }}</dd>
-                @for (p of parametri(q.vazeciParametri ?? q.parametri); track p[0]) { <dt>{{ p[0] }}</dt><dd>{{ p[1] }}</dd> }
-              </dl>
+              @for (d of q.delovi; track $index) {
+                <dl [attr.aria-label]="'Ocenjuje se po (' + d.provera + ')'">
+                  <dt>provera</dt><dd>{{ d.provera }}@if (q.delovi.length > 1) { · {{ poeni(poeniDela(q, d)) }} p }</dd>
+                  <dt>stavke</dt><dd>{{ d.stavke.join(', ') }}</dd>
+                  @for (p of parametri(d.parametri); track p[0]) { <dt>{{ p[0] }}</dt><dd>{{ p[1] }}</dd> }
+                </dl>
+              }
             </li>
           }
         </ol>
@@ -144,6 +147,7 @@ export class FajlZadatak {
   protected readonly poeni = poeniTekst;
   protected readonly datum = formatDatum;
   protected readonly parametri = parametriTekst;
+  protected readonly poeniDela = poeniDela;
   private readonly idBroj = computed(() => Number(this.id()));
   private zahtev?: Subscription;
 

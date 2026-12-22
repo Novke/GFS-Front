@@ -8,7 +8,7 @@ smena, rokovi, identitet, računar i objava rade postojećim kodom.
 ## Gde je šta
 - **Zajedničko** (`shared/ui/fajl-test/`, na spisku dozvoljenih za `features/nalog`): `fajl-nalaz` (oblik nalaza i čista pravila: ručni poeni
   pobeđuju automatske, `null` = čeka pregled), `zahtevi-izvestaj` (izveštaj; `dodatak` = mesto za žalbu ili ocenu), `rad-studenta` (jezičci
-  Dokument / PDF, preuzimanje), `dokument-prikaz`. `shared/util/preuzimanje`: blob, ime iz `Content-Disposition`, `reason` iz blob greške.
+  Dokument / PDF; dugme „Preuzmi“ samo uz `[preuzimanje]="true"`, dakle kod nastavnika), `dokument-prikaz`. `shared/util/preuzimanje`: blob, ime iz `Content-Disposition`, `reason` iz blob greške.
 - **Student** (`features/nalog/{data-access,ui}/fajl-test/`): `RadSaFajlomStore` preuzima i otprema; važeće stanje fajla drži `PolaganjeStore`
   (`primiFajl`, zakasneli odgovor ne vraća stariji fajl). `pages/test.page` i `pages/rezultat-testa.page` granaju se po `fajl`.
 - **Nastavnik** (`features/testovi/{data-access,ui,pages}/fajl-test/`): `FajlTestApi`, `fajl-test.pravila`; strane `/testovi/fajl-zadaci`,
@@ -26,6 +26,8 @@ smena, rokovi, identitet, računar i objava rade postojećim kodom.
 - Izlazak iz prozora se kod ovog testa ne meri: student mora u Word. Kvačice zahteva su u `localStorage` po testu i studentu, brišu se predajom.
 - Ručni poeni se čuvaju dugmetom; nesačuvan unos živi dok je tab Pregled otvoren, i preko prelaska na drugog studenta.
 - „Po zahtevu“ čita primerak svakog studenta (po četiri odjednom), jer `pregled` nema udele stavki.
+- Zahtev zadatka ima `delovi` (provera, težina, stavke, važeći parametri); u nalazu ključ stavke tada počinje rednim brojem dela (`2.centrirana`). Student
+  o delovima, težinama i parametrima ne dobija ništa: vidi samo stavke nalaza.
 - „Oceni ponovo“ uvek prvo šalje `proba: true`; upis tek posle potvrde sa brojkama.
 
 ## Testovi

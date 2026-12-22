@@ -1,6 +1,7 @@
 import { CelijaPregleda, PregledFajlTesta, StudentPregleda, ZahtevPrimerka } from './fajl-test.models';
 import {
-  filtrirani, greskaUsvajanja, grupeNalaza, oznakeFajla, oznakeReda, parametriTekst, rucniPoeni, sledecaZalba, tekstPreocene, tokFajla, zadatakNoviji,
+  filtrirani, greskaUsvajanja, grupeNalaza, oznakeFajla, oznakeReda, parametriTekst, poeniDela, rucniPoeni, sledecaZalba, tekstPreocene, tokFajla,
+  zadatakNoviji,
 } from './fajl-test.pravila';
 
 const celija = (o: Partial<CelijaPregleda> = {}): CelijaPregleda => ({ rb: 1, stanje: 'OCENJENO', udeo: 0.5, poeni: 5, rucniPoeni: null, ...o });
@@ -78,6 +79,13 @@ describe('pravila testa sa fajlom (nastavnik)', () => {
     const g = grupeNalaza(p, 1, nalazi);
     expect(g.map(x => x.studenti.map(y => y.primerakId))).toEqual([[1, 3], [2]]);
     expect(g[0].opis).toEqual(['margine: 0 %']);
+  });
+
+  it('deo zahteva nosi poene po svojoj težini', () => {
+    const deo = (tezina: number) => ({ provera: 'LISTA', tezina, stavke: ['automatska'], parametri: {} });
+    const delovi = [deo(50), deo(25), deo(25)];
+    expect(delovi.map(d => poeniDela({ poeni: 10, delovi }, d))).toEqual([5, 2.5, 2.5]);
+    expect(poeniDela({ poeni: 10, delovi: [deo(1)] }, deo(1))).toBe(10);
   });
 
   it('tekst preocene, noviji zadatak i parametri', () => {

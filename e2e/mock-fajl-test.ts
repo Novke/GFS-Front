@@ -26,11 +26,16 @@ const dva = (n: number) => String(n).padStart(2, '0');
 const lokalno = (d = new Date()) =>
   `${d.getFullYear()}-${dva(d.getMonth() + 1)}-${dva(d.getDate())}T${dva(d.getHours())}:${dva(d.getMinutes())}:${dva(d.getSeconds())}`;
 
+const deo = (provera: string, tezina: number, stavke: string[], parametri: Record<string, unknown> = {}) => ({ provera, tezina, stavke, parametri });
+
 const ZAHTEVI = [
-  { rb: 1, naziv: 'Strana i tekst', opis: 'Margine 2,5 cm (1"); Times New Roman 12, prored 1,5.', poeni: 10, zvezdica: false, provera: 'STRANA_I_TEKST' },
-  { rb: 2, naziv: 'Čišćenje', opis: 'Nema praznog reda između pasusa.', poeni: 10, zvezdica: false, provera: 'CISCENJE' },
-  { rb: 3, naziv: 'Slike', opis: 'Obe slike u redu sa tekstom, sa natpisom.', poeni: 10, zvezdica: false, provera: 'SLIKE' },
-  { rb: 4, naziv: 'Numerisani naslovi', opis: 'Multilevel List vezana za Heading 1 i 2.', poeni: 10, zvezdica: true, provera: 'NUMERACIJA_NASLOVA' },
+  { rb: 1, naziv: 'Strana i tekst', opis: 'Margine 2,5 cm (1"); Times New Roman 12, prored 1,5.', poeni: 10, zvezdica: false,
+    delovi: [deo('STRANA_I_TEKST', 1, ['margine', 'font'], { margineCm: 2.5, font: 'Times New Roman' })] },
+  { rb: 2, naziv: 'Čišćenje', opis: 'Nema praznog reda između pasusa.', poeni: 10, zvezdica: false, delovi: [deo('CISCENJE', 1, ['prazniPasusi'])] },
+  { rb: 3, naziv: 'Lista i tabela', opis: 'Otkucane stavke su automatska lista. Zaglavlje tabele je podebljano, a tabela centrirana.', poeni: 10, zvezdica: false,
+    delovi: [deo('LISTA', 50, ['automatska', 'bezRucnih']), deo('TABELA', 25, ['zaglavljePodebljano'], { redniBroj: 1 }), deo('TABELA', 25, ['centrirana'], { redniBroj: 1 })] },
+  { rb: 4, naziv: 'Numerisani naslovi', opis: 'Naslovi su automatski numerisani u više nivoa.', poeni: 10, zvezdica: true,
+    delovi: [deo('NUMERACIJA_NASLOVA', 1, ['automatski', 'poNivoima', 'bezBroja'])] },
 ];
 
 interface Primerak {
@@ -53,7 +58,9 @@ function nalaz(): ZahtevPrimerka[] {
       stavka('Margine 2,5 cm (1") sa sve četiri strane', 1, 'Sve četiri margine su 2,5 cm (1").'),
       stavka('Font Times New Roman', 0.5, '82 % teksta je Times New Roman, traži se ceo tekst.', ['Uvod je napisan drugim fontom…'])] },
     { ...osnova(1), stanje: 'OCENJENO', udeo: 1, poeni: 10, stavke: [stavka('Bez praznih pasusa', 1, 'Nema praznih pasusa.')] },
-    { ...osnova(2), stanje: 'OCENJENO', udeo: 0, poeni: 0, stavke: [stavka('Slike u redu sa tekstom', 0, 'Slika 1 ima „Square“, traži se „In Line with Text“.')] },
+    { ...osnova(2), stanje: 'OCENJENO', udeo: 0, poeni: 0, stavke: [
+      stavka('Stavke su u automatskoj listi', 0, 'U automatskoj listi je 0 od 3 stavki.'), stavka('Zaglavlje je podebljano', 0, 'Prvi red tabele nije podebljan.'),
+      stavka('Tabela je centrirana', 0, 'Tabela nije centrirana.')] },
     { ...osnova(3), stanje: 'GRESKA_PROVERE', udeo: null, poeni: null, stavke: [] },
   ];
 }
@@ -122,7 +129,7 @@ export class MockFajlTest {
     return {
       id, predmetId: 1, naziv: 'Priprema za test iz Worda (probni test)', trajanjeMin: 45, maxPoena: 40, brojZahteva: 4, traziPdf: true,
       arhiviran: false, brojTestova: 1, uputstvo: 'Napravi **uredan rad** po zahtevima ispod.', sidra: { naslovRada: 'Snimanje terena dronom' },
-      zahtevi: ZAHTEVI.map(z => ({ ...z, parametri: {}, vazeciParametri: z.rb === 1 ? { margineCm: 2.5, font: 'Times New Roman' } : {} })),
+      zahtevi: ZAHTEVI,
       pocetni: { naziv: 'pocetni.docx', velicina: 94_593, sha256: 'ab'.repeat(32) }, izmenjen: '2026-12-21T18:00:00',
     };
   }
